@@ -2,13 +2,14 @@ package com.harudle.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.any;
 
 import com.harudle.auth.presentation.AuthenticationRequiredException;
 import com.harudle.notification.query.NotificationCursor;
@@ -30,7 +31,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -200,19 +200,18 @@ class NotificationServiceTest {
     }
 
     @Test
-    void marksAllReadUsingStartTimeEvenWhenMemberValidationTakesTime() {
+    void capturesBulkReadTimeBeforeValidatingMembership() {
         Clock time = mock(Clock.class);
-        AtomicReference<Instant> now = new AtomicReference<>(NOW);
-        when(time.instant()).thenAnswer(invocation -> now.get());
-        when(repository.isActiveMember(RECIPIENT)).thenAnswer(invocation -> {
-            now.set(NOW.plusSeconds(60));
-            return true;
-        });
+        when(time.instant()).thenReturn(NOW);
+        when(repository.isActiveMember(RECIPIENT)).thenReturn(true);
         var timedService = new NotificationService(repository, profileProvider, codec, time);
 
         timedService.markAllRead(RECIPIENT);
 
-        verify(repository).markAllRead(RECIPIENT, NOW);
+        var order = inOrder(time, repository);
+        order.verify(time).instant();
+        order.verify(repository).isActiveMember(RECIPIENT);
+        order.verify(repository).markAllRead(RECIPIENT, NOW);
         verifyNoInteractions(profileProvider, profiles, codec);
     }
 

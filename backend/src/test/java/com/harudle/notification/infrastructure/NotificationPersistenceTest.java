@@ -179,29 +179,32 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
     @Test
     @DisplayName("전체 읽기는 페이지 밖 본인 알림도 처리하고 기존 읽음 시각과 다른 수신자는 보존한다")
     void markAllOwnUnreadNotificationsAcrossPages() throws Exception {
-        List<UUID> notices = IntStream.range(0, 23).mapToObj(index ->
+        List<UUID> comments = IntStream.range(0, 22).mapToObj(index ->
                 insertNotification(recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME.plusSeconds(index))).toList();
-        UUID alreadyRead = notices.getFirst();
+        UUID like = insertNotification(recipientId, actorId, feedId, "LIKE", FIXTURE_TIME.minusSeconds(1));
+        UUID alreadyRead = comments.getFirst();
         jdbc.update("UPDATE notifications SET read_at = ? WHERE id = ?", Timestamp.from(FIXTURE_TIME), alreadyRead);
         UUID foreign = insertNotification(otherRecipientId, actorId, feedId, "COMMENT", FIXTURE_TIME);
+        String readAllPath = listPath() + "/read-all";
 
         mockMvc.perform(recipient(get(listPath()).param("size", "1")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].id").value(comments.getLast().toString()))
                 .andExpect(jsonPath("$.unreadCount").value(22));
         profiles.resetCallCount();
-        mockMvc.perform(withCsrf(recipient(patch(listPath() + "/read-all"))))
+        mockMvc.perform(withCsrf(recipient(patch(readAllPath))))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
-        Instant firstReadAt = readAt(notices.getLast());
+        Instant firstReadAt = readAt(like);
         assertThat(firstReadAt).isNotNull();
-        assertThat(notices.subList(1, notices.size())).allSatisfy(id -> assertThat(readAt(id)).isEqualTo(firstReadAt));
+        assertThat(comments.subList(1, comments.size())).allSatisfy(id -> assertThat(readAt(id)).isEqualTo(firstReadAt));
         assertThat(readAt(alreadyRead)).isEqualTo(FIXTURE_TIME);
         assertThat(readAt(foreign)).isNull();
         assertThat(repository.countUnread(recipientId)).isZero();
         assertThat(repository.countUnread(otherRecipientId)).isEqualTo(1);
         assertThat(profiles.callCount()).isZero();
 
-        mockMvc.perform(withCsrf(recipient(patch(listPath() + "/read-all")))).andExpect(status().isNoContent());
-        assertThat(readAt(notices.getLast())).isEqualTo(firstReadAt);
+        mockMvc.perform(withCsrf(recipient(patch(readAllPath)))).andExpect(status().isNoContent());
+        assertThat(readAt(like)).isEqualTo(firstReadAt);
         assertThat(readAt(alreadyRead)).isEqualTo(FIXTURE_TIME);
     }
 
@@ -226,10 +229,11 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
     @ParameterizedTest
     @ValueSource(strings = {"DELETED_FEED", "DELETED_DIARY", "WITHDRAWN_AUTHOR", "BLOCKED_ACTOR",
             "BLOCKING_ACTOR", "BLOCKED_AUTHOR", "BLOCKING_AUTHOR", "RESTRICTED_FEED", "RESTRICTED_COMMENT",
-            "CANCELED_LIKE", "MISMATCHED_LIKE"})
+            "CANCELED_LIKE", "MISMATCHED_FEED_LIKE", "MISMATCHED_ACTOR_LIKE"})
     @DisplayName("전체 읽기도 삭제·양방향 차단·관리자 숨김·원인 좋아요 가시성 조건을 따른다")
     void bulkReadLeavesHiddenNotificationsUnchanged(String hiddenReason) {
-        UUID visible = insertNotification(recipientId, createMember(), feedId, "COMMENT", FIXTURE_TIME);
+        UUID visibleActor = createMember();
+        UUID visible = insertNotification(recipientId, visibleActor, feedId, "COMMENT", FIXTURE_TIME);
         UUID hiddenDiary = createDiary(otherRecipientId);
         UUID hiddenFeed = createFeed(hiddenDiary);
         String type = hiddenReason.endsWith("LIKE") ? "LIKE" : "COMMENT";
@@ -252,8 +256,10 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
                         hiddenReason.endsWith("FEED") ? "FEED" : "COMMENT",
                         hiddenReason.endsWith("FEED") ? hiddenFeed : sourceAction);
                 case "CANCELED_LIKE" -> jdbc.update("DELETE FROM feed_likes WHERE id = ?", sourceAction);
-                case "MISMATCHED_LIKE" -> jdbc.update("UPDATE notifications SET source_action_id = ? WHERE id = ?",
-                        UUID.randomUUID(), hidden);
+                case "MISMATCHED_FEED_LIKE" -> jdbc.update("UPDATE notifications SET source_action_id = ? WHERE id = ?",
+                        validLikeSource(actorId, feedId, FIXTURE_TIME), hidden);
+                case "MISMATCHED_ACTOR_LIKE" -> jdbc.update("UPDATE notifications SET source_action_id = ? WHERE id = ?",
+                        validLikeSource(visibleActor, hiddenFeed, FIXTURE_TIME), hidden);
                 default -> throw new AssertionError("알림 숨김 조건을 확인하세요.");
             }
             assertThat(repository.findVisibleById(hidden)).isEmpty();
