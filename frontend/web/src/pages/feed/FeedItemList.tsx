@@ -115,7 +115,7 @@ const feedItemListStyle = css`
   padding: 0 ${FEED_HORIZONTAL_PADDING}px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: ${theme.colors.stroke.outline} transparent;
+  scrollbar-color: ${theme.colors.background.scrollbarThumb} transparent;
 `;
 
 const loadMoreStyle = css`
