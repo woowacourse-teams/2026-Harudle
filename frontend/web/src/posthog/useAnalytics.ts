@@ -101,10 +101,6 @@ interface AnalyticsEventMap {
   landing_trial_login_clicked: {
     location: 'result' | 'already_used';
   };
-  pwa_install_clicked: {
-    method: 'native_prompt' | 'ios_guide';
-  };
-  pwa_first_launched: undefined;
   guest_trial_guide_viewed: undefined;
   guest_trial_submitted: undefined;
   guest_trial_result_viewed: {

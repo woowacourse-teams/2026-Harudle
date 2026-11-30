@@ -50,10 +50,6 @@ jest.mock('../../shared/BottomNavigationLayout', () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('./PwaInstallButton', () => ({
-  __esModule: true,
-  default: () => null,
-}));
 jest.mock('./useLogout', () => ({
   __esModule: true,
   default: () => ({ request: { status: 'idle' }, handleLogout: jest.fn() }),

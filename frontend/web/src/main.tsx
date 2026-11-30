@@ -8,7 +8,6 @@ import { BrowserRouter } from 'react-router';
 import posthog from 'posthog-js';
 import { PostHogProvider } from '@posthog/react';
 import { PostHogErrorBoundary } from '@posthog/react';
-import { PwaInstallProvider } from './pages/setting/PwaInstallContext';
 import { ToastProvider } from './shared/ToastContext';
 import { enableMocking } from './mocks/enableMocking';
 import { initializePostHog } from './posthog/posthog';
@@ -31,15 +30,13 @@ void enableMocking().then(() => {
   createRoot(root).render(
     <StrictMode>
       <ToastProvider>
-        <PwaInstallProvider>
-          {isPostHogInitialized ? (
-            <PostHogProvider client={posthog}>
-              <PostHogErrorBoundary>{app}</PostHogErrorBoundary>
-            </PostHogProvider>
-          ) : (
-            app
-          )}
-        </PwaInstallProvider>
+        {isPostHogInitialized ? (
+          <PostHogProvider client={posthog}>
+            <PostHogErrorBoundary>{app}</PostHogErrorBoundary>
+          </PostHogProvider>
+        ) : (
+          app
+        )}
       </ToastProvider>
     </StrictMode>,
   );
