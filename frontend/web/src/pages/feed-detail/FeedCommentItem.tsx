@@ -100,6 +100,7 @@ const publishedAtStyle = css`
 
 const textStyle = css`
   font-size: 14px;
+  line-height: 20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 `;

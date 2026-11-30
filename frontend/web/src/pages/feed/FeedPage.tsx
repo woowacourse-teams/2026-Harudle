@@ -11,6 +11,7 @@ import useFeedList from './useFeedList';
 import plusIcon from '../../assets/icons/plus.svg';
 import { theme } from '../../styles/theme';
 import { FEED_COPY } from './copy';
+import { FEED_HORIZONTAL_PADDING } from './feedLayout';
 import useDiaryGenerationId from '../../shared/useDiaryGenerationId';
 import type { BottomSheetHandle } from '../../shared/BottomSheet';
 import NeedLoginBottomSheet from '../../shared/NeedLoginBottomSheet';
@@ -201,7 +202,7 @@ const feedPageContentStyle = css`
   display: flex;
   flex-direction: column;
   min-height: 0px;
-  padding: 4px 20px 0 20px;
+  padding: 4px ${FEED_HORIZONTAL_PADDING}px 0 ${FEED_HORIZONTAL_PADDING}px;
   font-size: 12px;
   line-height: 1.5;
 `;
