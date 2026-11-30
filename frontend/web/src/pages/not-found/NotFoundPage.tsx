@@ -1,10 +1,25 @@
 import { css } from '@emotion/react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import requestFailImage from '../../assets/images/request-fail.png';
 import { theme } from '../../styles/theme';
 
+// SPA는 없는 경로에도 200으로 index.html을 내려주므로, 검색엔진이 Soft 404로
+// 판단하지 않고 색인에서 제외하도록 이 화면에서만 noindex를 지정한다.
+const useNoIndex = (): void => {
+  useEffect(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex';
+    document.head.appendChild(meta);
+
+    return () => meta.remove();
+  }, []);
+};
+
 const NotFoundPage = () => {
   const navigate = useNavigate();
+  useNoIndex();
 
   return (
     <main css={notFoundPageStyle}>
