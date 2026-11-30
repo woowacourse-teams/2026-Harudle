@@ -1,4 +1,5 @@
 import './styles/reset.css';
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './styles/global.css';
 import './assets/images/harudle-og.jpg';
 import { StrictMode } from 'react';
