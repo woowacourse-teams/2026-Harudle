@@ -59,7 +59,9 @@ const DiaryGenerationNotice = () => {
                 label: '보러가기',
                 onClick: (): void => {
                   deleteToast(toastId);
-                  void navigate(`/diary/${generationStatus.diaryId}`);
+                  void navigate(`/diary/${generationStatus.diaryId}`, {
+                    state: { fromGeneration: true },
+                  });
                 },
               },
             });
@@ -75,7 +77,9 @@ const DiaryGenerationNotice = () => {
                   label: '보러가기',
                   onClick: (): void => {
                     deleteToast(toastId);
-                    void navigate(`/diary/${generationStatus.diaryId}`);
+                    void navigate(`/diary/${generationStatus.diaryId}`, {
+                      state: { fromGeneration: true },
+                    });
                   },
                 },
                 onClose: () => {
