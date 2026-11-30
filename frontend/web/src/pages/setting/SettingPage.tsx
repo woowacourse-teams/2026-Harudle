@@ -12,7 +12,6 @@ import SettingError from './SettingError';
 import callMadeIcon from '../../assets/icons/call_made.svg';
 import logoutIcon from '../../assets/icons/logout.svg';
 import articlePersonIcon from '../../assets/icons/article_person.svg';
-import PwaInstallButton from './PwaInstallButton';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 import blockIcon from '../../assets/icons/block.svg';
 import NotificationToggle from './NotificationToggle';
@@ -175,7 +174,6 @@ const SettingPageContent = ({ push }: Props) => {
       </div>
 
       <NotificationToggle push={push} />
-      <PwaInstallButton />
 
       <button
         type="button"
