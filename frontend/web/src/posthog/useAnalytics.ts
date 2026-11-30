@@ -3,6 +3,7 @@ import { usePostHog } from '@posthog/react';
 
 import { identifyCurrentUserForPostHog, isPostHogEnabled } from './posthog';
 import type { FeedSort } from '../domain/feeds/feedList';
+import type { AppStorePlatform } from '../shared/appStore';
 import { readGuestTrialDiaryId } from '../pages/feed/guest-trial/guestTrialStorage';
 
 let hasConfirmedSession = false;
@@ -93,6 +94,12 @@ interface AnalyticsEventMap {
   diary_image_downloaded: undefined;
   diary_image_copied: {
     diary_id: string;
+  };
+  app_download_sheet_viewed: {
+    platform: AppStorePlatform;
+  };
+  app_download_store_clicked: {
+    platform: AppStorePlatform;
   };
   landing_direct_login_clicked: {
     location: 'hero' | 'final';

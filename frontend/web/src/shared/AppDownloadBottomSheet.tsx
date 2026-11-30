@@ -10,6 +10,7 @@ import {
 } from './appDownloadSheet';
 import { isNativeApp } from './bridge';
 import appIcon from '../assets/images/favicon.png';
+import { useAnalytics } from '../posthog/useAnalytics';
 
 // 생성 결과를 먼저 볼 수 있도록 화면에 들어온 뒤 잠시 기다렸다가 연다.
 const OPEN_DELAY_MS = 3000;
@@ -17,18 +18,23 @@ const OPEN_DELAY_MS = 3000;
 const AppDownloadBottomSheet = () => {
   const sheetRef = useRef<BottomSheetHandle>(null);
   const appStore = getAppStore();
+  const { track } = useAnalytics();
 
   useEffect(() => {
     if (isNativeApp() || !appStore || !canShowAppDownloadSheet()) return;
 
     const timerId = window.setTimeout(() => {
+      // 다른 창을 쓰는 중이면 겹쳐 열지 않고, 기록도 남기지 않아 다음 생성 때 다시 보여준다.
+      if (document.querySelector('dialog[open]')) return;
+
       if (markAppDownloadSheetShown()) {
         sheetRef.current?.open();
+        track('app_download_sheet_viewed', { platform: appStore.platform });
       }
     }, OPEN_DELAY_MS);
 
     return () => window.clearTimeout(timerId);
-  }, [appStore]);
+  }, [appStore, track]);
 
   if (!appStore) return null;
 
@@ -45,7 +51,12 @@ const AppDownloadBottomSheet = () => {
         <a
           href={appStore.url}
           css={downloadButtonStyle}
-          onClick={() => sheetRef.current?.close()}
+          onClick={() => {
+            track('app_download_store_clicked', {
+              platform: appStore.platform,
+            });
+            sheetRef.current?.close();
+          }}
         >
           {APP_DOWNLOAD_COPY.downloadAction[appStore.platform]}
         </a>
