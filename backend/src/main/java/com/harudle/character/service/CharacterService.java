@@ -2,6 +2,7 @@ package com.harudle.character.service;
 
 import com.harudle.auth.application.InvalidCurrentUserException;
 import com.harudle.character.domain.CharacterRole;
+import com.harudle.character.domain.ExtraDescriptionTranslation;
 import com.harudle.character.domain.UserCharacter;
 import com.harudle.character.repository.UserCharacterRepository;
 import com.harudle.character.service.exception.CharacterLimitExceededException;
@@ -85,6 +86,25 @@ public class CharacterService {
         );
         validateAgainstOthers(character, others);
         return save(character);
+    }
+
+    /**
+     * 추가 특징 변환 결과를 저장한다. 변환하는 동안 원문이 바뀌었거나 캐릭터가 삭제됐으면 저장하지 않고
+     * 현재 캐릭터를 반환한다.
+     */
+    @Transactional
+    public UserCharacter applyExtraDescriptionTranslation(
+            UUID userId,
+            UUID characterId,
+            String sourceText,
+            ExtraDescriptionTranslation translation
+    ) {
+        UserCharacter character = repository.findByIdAndUserId(characterId, userId)
+                .orElseThrow(CharacterNotFoundException::new);
+        if (character.applyExtraDescriptionTranslation(sourceText, translation)) {
+            return save(character);
+        }
+        return character;
     }
 
     @Transactional

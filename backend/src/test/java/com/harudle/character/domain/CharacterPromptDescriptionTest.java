@@ -92,7 +92,7 @@ class CharacterPromptDescriptionTest {
 
         assertThat(CharacterPromptDescription.from(character).appearance()).isEqualTo("human-form");
 
-        character.applyExtraDescriptionTranslation("별 귀걸이", "small star-shaped earrings");
+        character.applyExtraDescriptionTranslation("별 귀걸이", new ExtraDescriptionTranslation(true, "small star-shaped earrings", null));
 
         assertThat(CharacterPromptDescription.from(character).appearance())
                 .isEqualTo("human-form; small star-shaped earrings");

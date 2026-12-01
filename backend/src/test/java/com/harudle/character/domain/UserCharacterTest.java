@@ -104,7 +104,7 @@ class UserCharacterTest {
     void resetTranslationWhenExtraDescriptionChanges() {
         UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), HUMAN,
                 "별 귀걸이");
-        character.applyExtraDescriptionTranslation("별 귀걸이", "small star-shaped earrings");
+        character.applyExtraDescriptionTranslation("별 귀걸이", new ExtraDescriptionTranslation(true, "small star-shaped earrings", null));
 
         character.update(CharacterRole.FRIEND, "민지", List.of(), HUMAN, "별 귀걸이");
         assertThat(character.getExtraDescriptionEn()).isEqualTo("small star-shaped earrings");
@@ -119,7 +119,7 @@ class UserCharacterTest {
         UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), HUMAN,
                 "곰돌이 티셔츠");
 
-        character.applyExtraDescriptionTranslation("별 귀걸이", "small star-shaped earrings");
+        character.applyExtraDescriptionTranslation("별 귀걸이", new ExtraDescriptionTranslation(true, "small star-shaped earrings", null));
 
         assertThat(character.getExtraDescriptionEn()).isNull();
     }

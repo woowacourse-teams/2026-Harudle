@@ -1,6 +1,7 @@
 package com.harudle.character.presentation;
 
 import com.harudle.auth.presentation.AuthenticatedUserIdResolver;
+import com.harudle.character.service.CharacterRegistrationService;
 import com.harudle.character.service.CharacterService;
 import com.harudle.common.error.ApiErrorResponses;
 import com.harudle.common.error.ErrorType;
@@ -29,10 +30,16 @@ import org.springframework.web.bind.annotation.RestController;
 class CharacterController {
 
     private final CharacterService characterService;
+    private final CharacterRegistrationService registrationService;
     private final AuthenticatedUserIdResolver userIdResolver;
 
-    CharacterController(CharacterService characterService, AuthenticatedUserIdResolver userIdResolver) {
+    CharacterController(
+            CharacterService characterService,
+            CharacterRegistrationService registrationService,
+            AuthenticatedUserIdResolver userIdResolver
+    ) {
         this.characterService = characterService;
+        this.registrationService = registrationService;
         this.userIdResolver = userIdResolver;
     }
 
@@ -61,13 +68,13 @@ class CharacterController {
     @ResponseStatus(HttpStatus.CREATED)
     CharacterResponse create(Authentication authentication, @Valid @RequestBody CharacterRequest request) {
         return CharacterResponse.from(
-                characterService.create(userIdResolver.resolve(authentication), request.toCommand())
+                registrationService.create(userIdResolver.resolve(authentication), request.toCommand())
         );
     }
 
     @Operation(
             summary = "캐릭터 전체 수정",
-            description = "조회한 version을 함께 보냅니다. 추가 특징이 바뀌면 그림 반영 여부가 다시 false가 됩니다."
+            description = "조회한 version을 함께 보냅니다. 추가 특징이 바뀌면 다시 변환하며, 변환하지 못하면 PENDING으로 남습니다."
     )
     @ApiErrorResponses({
             ErrorType.UNAUTHORIZED,
@@ -84,7 +91,7 @@ class CharacterController {
             @PathVariable UUID characterId,
             @Valid @RequestBody UpdateCharacterRequest request
     ) {
-        return CharacterResponse.from(characterService.update(
+        return CharacterResponse.from(registrationService.update(
                 userIdResolver.resolve(authentication), characterId, request.version(), request.toCommand()
         ));
     }

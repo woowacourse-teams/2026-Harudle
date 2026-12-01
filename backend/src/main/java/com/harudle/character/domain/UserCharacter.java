@@ -62,6 +62,13 @@ public class UserCharacter {
     @Column(name = "extra_description_en", length = 300)
     private String extraDescriptionEn;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "extra_description_status", nullable = false, length = 20)
+    private ExtraDescriptionStatus extraDescriptionStatus;
+
+    @Column(name = "extra_description_note", length = ExtraDescriptionTranslation.MAX_NOTE_LENGTH)
+    private String extraDescriptionNote;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -88,8 +95,13 @@ public class UserCharacter {
         this.id = UUID.randomUUID();
         this.userId = Objects.requireNonNull(userId, "회원 ID는 필수입니다.");
         apply(role, name, aliases, appearance, extraDescription);
+        resetExtraDescriptionTranslation();
     }
 
+    /**
+     * 캐릭터를 전체 수정한다. 추가 특징 원문이나 사람·반려동물 구분이 바뀌면 이전 변환 결과를 지우고
+     * 다시 변환할 때까지 그림에 반영하지 않는다.
+     */
     public void update(
             CharacterRole role,
             String name,
@@ -98,18 +110,41 @@ public class UserCharacter {
             String extraDescription
     ) {
         String previousExtraDescription = this.extraDescription;
+        boolean previousPet = this.role.pet();
         apply(role, name, aliases, appearance, extraDescription);
-        if (!Objects.equals(previousExtraDescription, this.extraDescription)) {
-            this.extraDescriptionEn = null;
+        if (!Objects.equals(previousExtraDescription, this.extraDescription) || previousPet != this.role.pet()) {
+            resetExtraDescriptionTranslation();
         }
     }
 
-    /** 추가 특징의 영어 변환 결과를 저장한다. 원문이 바뀌면 다시 변환해야 하므로 원문이 같을 때만 저장한다. */
-    public void applyExtraDescriptionTranslation(String sourceText, String translatedText) {
-        if (!Objects.equals(extraDescription, sourceText)) {
-            return;
+    /** 변환이 필요한 추가 특징이 있는지 여부다. */
+    public boolean needsExtraDescriptionTranslation() {
+        return extraDescriptionStatus == ExtraDescriptionStatus.PENDING;
+    }
+
+    /**
+     * 추가 특징의 변환 결과를 저장한다. 변환 중 원문이 바뀌었을 수 있으므로 변환에 쓴 원문이 현재 원문과
+     * 같을 때만 저장한다. 저장했으면 true를 반환한다.
+     */
+    public boolean applyExtraDescriptionTranslation(String sourceText, ExtraDescriptionTranslation translation) {
+        if (extraDescription == null || !extraDescription.equals(sourceText)) {
+            return false;
         }
-        this.extraDescriptionEn = translatedText == null || translatedText.isBlank() ? null : translatedText.strip();
+        Objects.requireNonNull(translation, "추가 특징 변환 결과는 필수입니다.");
+        this.extraDescriptionStatus = translation.applied()
+                ? ExtraDescriptionStatus.APPLIED
+                : ExtraDescriptionStatus.REJECTED;
+        this.extraDescriptionEn = translation.english();
+        this.extraDescriptionNote = translation.note();
+        return true;
+    }
+
+    private void resetExtraDescriptionTranslation() {
+        this.extraDescriptionEn = null;
+        this.extraDescriptionNote = null;
+        this.extraDescriptionStatus = extraDescription == null
+                ? ExtraDescriptionStatus.NONE
+                : ExtraDescriptionStatus.PENDING;
     }
 
     /** 일기 본문에서 이 캐릭터를 찾을 때 쓰는 이름과 별칭이다. */
@@ -225,6 +260,14 @@ public class UserCharacter {
 
     public String getExtraDescriptionEn() {
         return extraDescriptionEn;
+    }
+
+    public ExtraDescriptionStatus getExtraDescriptionStatus() {
+        return extraDescriptionStatus;
+    }
+
+    public String getExtraDescriptionNote() {
+        return extraDescriptionNote;
     }
 
     public Long getVersion() {
