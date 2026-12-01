@@ -178,11 +178,6 @@ const VALIDATION = {
   MONTH_CONVERSION_FAILED: 'month 변환에 실패했습니다. month 범위를 확인하세요',
 } as const;
 
-const PWA = {
-  PWA_INSTALL_PROVIDER_REQUIRED:
-    'usePwaInstall은 PwaInstallProvider 내부에서만 사용할 수 있습니다.',
-} as const;
-
 const TOAST = {
   TOAST_PROVIDER_REQUIRED:
     'useToastContext는 ToastProvider 내부에서만 사용할 수 있습니다.',
@@ -209,6 +204,5 @@ export const ERROR_MESSAGES = {
   ...GUEST,
   ...ADMIN,
   ...VALIDATION,
-  ...PWA,
   ...TOAST,
 } as const;
