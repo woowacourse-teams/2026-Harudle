@@ -635,11 +635,7 @@ test.describe('일기 생성', (): void => {
     await expect(page).toHaveURL('/');
     await expect(page.getByRole('combobox')).toBeVisible();
 
-    // 로그아웃 후 첫 폴링은 인증 오류로 정리되고 공개 피드를 다시 불러온다.
-    const redirected = page.waitForEvent('load');
-    await page.clock.fastForward(5_000);
-    await redirected;
-    await expect(page.getByRole('combobox')).toBeVisible();
+    // 로그아웃이 생성 기록을 바로 지워 이후에는 상태 조회가 시작되지 않는다.
     await expectGenerationCleared(page);
     await expect(page.getByText(LOADING_MESSAGE)).toHaveCount(0);
 
