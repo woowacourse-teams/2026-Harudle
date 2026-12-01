@@ -54,7 +54,8 @@ class CharacterController {
 
     @Operation(
             summary = "캐릭터 등록",
-            description = "회원당 최대 8명, 주인공은 1명까지 등록합니다. 이름과 별칭은 다른 캐릭터와 겹칠 수 없습니다."
+            description = "회원당 최대 8명, 주인공은 1명까지 등록합니다. 이름과 별칭은 다른 캐릭터와 겹칠 수 없습니다. "
+                    + "외형 설명은 저장할 때 그림용으로 변환하며, 변환하지 못하면 PENDING으로 남습니다."
     )
     @ApiErrorResponses({
             ErrorType.UNAUTHORIZED,
@@ -74,7 +75,7 @@ class CharacterController {
 
     @Operation(
             summary = "캐릭터 전체 수정",
-            description = "조회한 version을 함께 보냅니다. 추가 특징이 바뀌면 다시 변환하며, 변환하지 못하면 PENDING으로 남습니다."
+            description = "조회한 version을 함께 보냅니다. 외형 설명이 바뀌면 다시 변환하며, 변환하지 못하면 PENDING으로 남습니다."
     )
     @ApiErrorResponses({
             ErrorType.UNAUTHORIZED,

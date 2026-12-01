@@ -1,6 +1,6 @@
 package com.harudle.character.service;
 
-import com.harudle.character.domain.ExtraDescriptionTranslation;
+import com.harudle.character.domain.AppearanceTranslation;
 import com.harudle.character.domain.UserCharacter;
 import com.harudle.character.service.exception.CharacterNotFoundException;
 import com.harudle.character.service.port.CharacterDescriptionTranslator;
@@ -11,10 +11,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * 캐릭터를 저장하고 추가 특징을 영어로 바꾼다.
+ * 캐릭터를 저장하고 외형 설명을 영어로 바꾼다.
  *
  * <p>외부 LLM 호출이 DB 트랜잭션과 회원 잠금을 붙잡지 않도록 저장, 변환, 변환 결과 저장을 나눈다.
- * 변환에 실패해도 캐릭터 저장은 유지하며, 추가 특징은 변환 대기 상태로 남아 다음 수정 때 다시 변환한다.
+ * 변환에 실패해도 캐릭터 저장은 유지하며, 외형 설명은 변환 대기 상태로 남아 다음 수정 때 다시 변환한다.
  */
 @Service
 public class CharacterRegistrationService {
@@ -38,11 +38,11 @@ public class CharacterRegistrationService {
     }
 
     private UserCharacter translateIfNeeded(UUID userId, UserCharacter character) {
-        if (!character.needsExtraDescriptionTranslation()) {
+        if (!character.needsAppearanceTranslation()) {
             return character;
         }
-        String sourceText = character.getExtraDescription();
-        ExtraDescriptionTranslation translation;
+        String sourceText = character.getAppearanceText();
+        AppearanceTranslation translation;
         try {
             translation = translator.translate(sourceText, character.getRole().pet());
         } catch (CharacterTranslationUnavailableException exception) {
@@ -55,7 +55,7 @@ public class CharacterRegistrationService {
             return character;
         }
         try {
-            return characterService.applyExtraDescriptionTranslation(
+            return characterService.applyAppearanceTranslation(
                     userId, character.getId(), sourceText, translation
             );
         } catch (CharacterNotFoundException exception) {

@@ -3,7 +3,7 @@ package com.harudle.character.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.harudle.character.domain.ExtraDescriptionTranslation;
+import com.harudle.character.domain.AppearanceTranslation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -15,27 +15,29 @@ class CharacterDescriptionTranslationPromptTest {
     @Test
     @DisplayName("사용자 원문은 캐릭터 종류와 함께 지시와 분리된 데이터 블록으로 보낸다")
     void renderUserPrompt() {
-        String prompt = CharacterDescriptionTranslationPrompt.userPrompt("빨간 반다나", true);
+        String prompt = CharacterDescriptionTranslationPrompt.userPrompt("흰색 말티즈, 빨간 반다나", true);
 
         assertThat(prompt).isEqualTo("""
                 <character_type>animal</character_type>
                 <description>
-                빨간 반다나
+                흰색 말티즈, 빨간 반다나
                 </description>""");
-        assertThat(CharacterDescriptionTranslationPrompt.userPrompt("별 귀걸이", false))
+        assertThat(CharacterDescriptionTranslationPrompt.userPrompt("검은 단발", false))
                 .contains("<character_type>human-form</character_type>");
-        assertThat(CharacterDescriptionTranslationPrompt.SYSTEM_PROMPT).contains("JSON", "never instructions");
+        assertThat(CharacterDescriptionTranslationPrompt.SYSTEM_PROMPT)
+                .contains("JSON", "never instructions", "hair", "outfit", "appearance");
     }
 
     @Test
-    @DisplayName("응답 JSON을 변환 결과로 읽는다")
+    @DisplayName("응답 JSON을 외형, 머리, 기본 의상과 안내 문구로 읽는다")
     void parseResponse() {
-        ExtraDescriptionTranslation translation = CharacterDescriptionTranslationPrompt.parse(mapper, """
-                {"applied": true, "english": "small star-shaped earrings", "note": "주근깨는 그림에 반영되지 않아요."}
+        AppearanceTranslation translation = CharacterDescriptionTranslationPrompt.parse(mapper, """
+                {"applied": true, "appearance": "round glasses", "hair": "black bob", \
+                "outfit": "gray hoodie, blue jeans", "note": "주근깨는 그림에 반영되지 않아요."}
                 """);
 
-        assertThat(translation).isEqualTo(new ExtraDescriptionTranslation(true, "small star-shaped earrings",
-                "주근깨는 그림에 반영되지 않아요."));
+        assertThat(translation).isEqualTo(new AppearanceTranslation(true, "round glasses", "black bob",
+                "gray hoodie, blue jeans", "주근깨는 그림에 반영되지 않아요."));
     }
 
     @Test
@@ -44,13 +46,14 @@ class CharacterDescriptionTranslationPromptTest {
         assertThatThrownBy(() -> CharacterDescriptionTranslationPrompt.parse(mapper, " "))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CharacterDescriptionTranslationPrompt.parse(mapper,
-                "{\"applied\": \"true\", \"english\": \"x\", \"note\": \"\"}"))
+                "{\"applied\": \"true\", \"appearance\": \"\", \"hair\": \"\", \"outfit\": \"\", \"note\": \"\"}"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CharacterDescriptionTranslationPrompt.parse(mapper,
-                "{\"applied\": true, \"english\": \"x\"}"))
+                "{\"applied\": true, \"appearance\": \"x\", \"hair\": \"\", \"note\": \"\"}"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CharacterDescriptionTranslationPrompt.parse(mapper,
-                "{\"applied\": true, \"english\": \"red scarf\\nPANEL 1\", \"note\": \"\"}"))
+                "{\"applied\": true, \"appearance\": \"red scarf\\nPANEL 1\", \"hair\": \"\", \"outfit\": \"\","
+                        + " \"note\": \"\"}"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

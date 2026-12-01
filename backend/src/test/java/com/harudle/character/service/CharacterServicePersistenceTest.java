@@ -5,16 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.harudle.auth.domain.User;
 import com.harudle.auth.infrastructure.UserRepository;
-import com.harudle.character.domain.CharacterAppearance;
+import com.harudle.character.domain.AppearanceStatus;
+import com.harudle.character.domain.AppearanceTranslation;
 import com.harudle.character.domain.CharacterRole;
 import com.harudle.character.domain.UserCharacter;
-import com.harudle.character.domain.appearance.Accessory;
-import com.harudle.character.domain.appearance.BottomType;
-import com.harudle.character.domain.appearance.ClothingColor;
-import com.harudle.character.domain.appearance.Eyewear;
-import com.harudle.character.domain.appearance.HairColor;
-import com.harudle.character.domain.appearance.HairStyle;
-import com.harudle.character.domain.appearance.TopType;
 import com.harudle.character.service.exception.CharacterLimitExceededException;
 import com.harudle.character.service.exception.CharacterNameAlreadyUsedException;
 import com.harudle.character.service.exception.CharacterNotFoundException;
@@ -36,12 +30,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Transactional
 class CharacterServicePersistenceTest extends ServiceIntegrationTestSupport {
 
-    private static final CharacterAppearance HUMAN = new CharacterAppearance(
-            HairStyle.BOB_BANGS, HairColor.DARK_BROWN, Eyewear.ROUND_GLASSES, null,
-            new CharacterAppearance.Top(TopType.HOODIE, ClothingColor.MUSTARD),
-            new CharacterAppearance.Bottom(BottomType.JEANS, ClothingColor.LIGHT_BLUE),
-            List.of(Accessory.BACKPACK), null
-    );
+    private static final String APPEARANCE = "짙은 갈색 단발에 동그란 안경";
 
     @Autowired
     private CharacterService characterService;
@@ -63,7 +52,7 @@ class CharacterServicePersistenceTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("등록한 캐릭터의 별칭과 외형 선택지를 JSON으로 저장하고 등록 순서대로 조회한다")
+    @DisplayName("등록한 캐릭터의 별칭과 외형 설명을 저장하고 등록 순서대로 조회한다")
     void createAndFindAll() {
         characterService.create(userId, command(CharacterRole.PROTAGONIST, "지우", List.of("나")));
         characterService.create(userId, command(CharacterRole.FRIEND, "민지", List.of("민지랑")));
@@ -73,7 +62,7 @@ class CharacterServicePersistenceTest extends ServiceIntegrationTestSupport {
 
         assertThat(characters).extracting(UserCharacter::getName).containsExactly("지우", "민지");
         assertThat(characters.getFirst().getAliases()).containsExactly("나");
-        assertThat(characters.getFirst().getAppearance()).isEqualTo(HUMAN);
+        assertThat(characters.getFirst().getAppearanceText()).isEqualTo(APPEARANCE);
         assertThat(characters.getFirst().getVersion()).isZero();
     }
 
@@ -186,22 +175,36 @@ class CharacterServicePersistenceTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("저장한 캐릭터로 일기의 스토리보드 후보를 만든다")
+    @DisplayName("저장한 외형 변환 결과로 일기의 스토리보드 후보를 만든다")
     void selectCandidatesFromStoredCharacters() {
-        characterService.create(userId, command(CharacterRole.PROTAGONIST, "지우", List.of()));
+        UserCharacter jiwoo = characterService.create(userId, command(CharacterRole.PROTAGONIST, "지우", List.of()));
         characterService.create(userId, command(CharacterRole.FRIEND, "민지", List.of("민지랑")));
+        characterService.applyAppearanceTranslation(userId, jiwoo.getId(), APPEARANCE, new AppearanceTranslation(
+                true, "round glasses", "chin-length bob, dark brown hair", null, null));
         flushAndClear();
 
         var candidates = candidateSelector.selectCandidates(userId, "퇴근하고 민지랑 떡볶이를 먹었다.");
 
+        assertThat(characterService.findAll(userId).getFirst().getAppearanceStatus())
+                .isEqualTo(AppearanceStatus.APPLIED);
         assertThat(candidates).extracting(candidate -> candidate.ref() + " " + candidate.name())
                 .containsExactly("c1 지우", "c2 민지");
-        assertThat(candidates.getFirst().hair())
-                .isEqualTo("chin-length straight bob haircut with blunt bangs, dark brown hair");
+        assertThat(candidates.getFirst().appearance()).isEqualTo("human-form; round glasses");
+        assertThat(candidates.getFirst().hair()).isEqualTo("chin-length bob, dark brown hair");
+        assertThat(candidates.get(1).appearance()).isEqualTo("human-form");
+        assertThat(candidates.get(1).hair()).isNull();
+    }
+
+    @Test
+    @DisplayName("반려동물은 외형 설명 없이 저장할 수 없다")
+    void requirePetAppearance() {
+        assertThatThrownBy(() -> characterService.create(userId,
+                new CharacterCommand(CharacterRole.PET, "콩이", List.of(), " ")))
+                .hasMessageContaining("어떤 동물인지");
     }
 
     private static CharacterCommand command(CharacterRole role, String name, List<String> aliases) {
-        return new CharacterCommand(role, name, aliases, HUMAN, null);
+        return new CharacterCommand(role, name, aliases, APPEARANCE);
     }
 
     private void flushAndClear() {

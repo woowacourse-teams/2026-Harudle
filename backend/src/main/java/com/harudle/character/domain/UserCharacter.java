@@ -21,7 +21,10 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 /**
- * 회원이 등록한 캐릭터다. 주인공과 자주 나오는 인물, 반려동물의 이름, 별칭과 외형을 둔다.
+ * 회원이 등록한 캐릭터다. 주인공과 자주 나오는 인물, 반려동물의 이름, 별칭과 외형 설명을 둔다.
+ *
+ * <p>외형 설명은 사용자가 쓴 한국어 원문이다. 그림에는 저장 시 영어로 나눠 바꾼 외형, 머리와 기본 의상만 쓴다.
+ * 반려동물은 어떤 동물인지 알아야 그릴 수 있으므로 외형 설명이 필수다.
  *
  * <p>이름과 별칭은 스토리보드 요청의 등록 캐릭터 목록에 그대로 들어가므로 프롬프트 구조를 바꾸는 문자를 막는다.
  * {@code version}은 동시 수정 충돌 검사와 생성 작업의 후보 스냅샷에 함께 쓴다.
@@ -32,7 +35,9 @@ public class UserCharacter {
 
     public static final int MAX_NAME_LENGTH = 20;
     public static final int MAX_ALIAS_COUNT = 10;
-    public static final int MAX_EXTRA_DESCRIPTION_LENGTH = 50;
+    public static final int MAX_APPEARANCE_TEXT_LENGTH = 150;
+    static final String UNKNOWN_PET_NOTE = "어떤 동물인지 알 수 있게 적어 주세요.";
+    static final String NOTHING_DRAWABLE_NOTE = "그림에 반영할 외형이 없어 기본 모습으로 그려요.";
     private static final String FORBIDDEN_NAME_CHARACTERS = "<>|,";
 
     @Id
@@ -52,22 +57,24 @@ public class UserCharacter {
     @Column(nullable = false, columnDefinition = "jsonb")
     private List<String> aliases;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
-    private CharacterAppearance appearance;
-
-    @Column(name = "extra_description", length = MAX_EXTRA_DESCRIPTION_LENGTH)
-    private String extraDescription;
-
-    @Column(name = "extra_description_en", length = 300)
-    private String extraDescriptionEn;
+    @Column(name = "appearance_text", length = MAX_APPEARANCE_TEXT_LENGTH)
+    private String appearanceText;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "extra_description_status", nullable = false, length = 20)
-    private ExtraDescriptionStatus extraDescriptionStatus;
+    @Column(name = "appearance_status", nullable = false, length = 20)
+    private AppearanceStatus appearanceStatus;
 
-    @Column(name = "extra_description_note", length = ExtraDescriptionTranslation.MAX_NOTE_LENGTH)
-    private String extraDescriptionNote;
+    @Column(name = "appearance_note", length = AppearanceTranslation.MAX_NOTE_LENGTH)
+    private String appearanceNote;
+
+    @Column(name = "prompt_appearance", length = AppearanceTranslation.MAX_APPEARANCE_LENGTH)
+    private String promptAppearance;
+
+    @Column(name = "prompt_hair", length = AppearanceTranslation.MAX_HAIR_LENGTH)
+    private String promptHair;
+
+    @Column(name = "prompt_outfit", length = AppearanceTranslation.MAX_OUTFIT_LENGTH)
+    private String promptOutfit;
 
     @Version
     @Column(nullable = false)
@@ -89,62 +96,66 @@ public class UserCharacter {
             CharacterRole role,
             String name,
             List<String> aliases,
-            CharacterAppearance appearance,
-            String extraDescription
+            String appearanceText
     ) {
         this.id = UUID.randomUUID();
         this.userId = Objects.requireNonNull(userId, "회원 ID는 필수입니다.");
-        apply(role, name, aliases, appearance, extraDescription);
-        resetExtraDescriptionTranslation();
+        apply(role, name, aliases, appearanceText);
+        resetAppearanceTranslation();
     }
 
     /**
-     * 캐릭터를 전체 수정한다. 추가 특징 원문이나 사람·반려동물 구분이 바뀌면 이전 변환 결과를 지우고
-     * 다시 변환할 때까지 그림에 반영하지 않는다.
+     * 캐릭터를 전체 수정한다. 외형 설명 원문이나 사람·반려동물 구분이 바뀌면 이전 변환 결과를 지우고
+     * 다시 변환할 때까지 기본 모습으로 그린다.
      */
-    public void update(
-            CharacterRole role,
-            String name,
-            List<String> aliases,
-            CharacterAppearance appearance,
-            String extraDescription
-    ) {
-        String previousExtraDescription = this.extraDescription;
+    public void update(CharacterRole role, String name, List<String> aliases, String appearanceText) {
+        String previousAppearanceText = this.appearanceText;
         boolean previousPet = this.role.pet();
-        apply(role, name, aliases, appearance, extraDescription);
-        if (!Objects.equals(previousExtraDescription, this.extraDescription) || previousPet != this.role.pet()) {
-            resetExtraDescriptionTranslation();
+        apply(role, name, aliases, appearanceText);
+        if (!Objects.equals(previousAppearanceText, this.appearanceText) || previousPet != this.role.pet()) {
+            resetAppearanceTranslation();
         }
     }
 
-    /** 변환이 필요한 추가 특징이 있는지 여부다. */
-    public boolean needsExtraDescriptionTranslation() {
-        return extraDescriptionStatus == ExtraDescriptionStatus.PENDING;
+    /** 변환이 필요한 외형 설명이 있는지 여부다. 변환에 실패했던 설명도 다음 저장 때 다시 변환한다. */
+    public boolean needsAppearanceTranslation() {
+        return appearanceStatus == AppearanceStatus.PENDING;
     }
 
     /**
-     * 추가 특징의 변환 결과를 저장한다. 변환 중 원문이 바뀌었을 수 있으므로 변환에 쓴 원문이 현재 원문과
+     * 외형 설명의 변환 결과를 저장한다. 변환 중 원문이 바뀌었을 수 있으므로 변환에 쓴 원문이 현재 원문과
      * 같을 때만 저장한다. 저장했으면 true를 반환한다.
+     *
+     * <p>반려동물은 머리와 의상을 쓰지 않으며, 어떤 동물인지 나오지 않으면 반영하지 않는다.
      */
-    public boolean applyExtraDescriptionTranslation(String sourceText, ExtraDescriptionTranslation translation) {
-        if (extraDescription == null || !extraDescription.equals(sourceText)) {
+    public boolean applyAppearanceTranslation(String sourceText, AppearanceTranslation translation) {
+        if (appearanceText == null || !appearanceText.equals(sourceText)) {
             return false;
         }
-        Objects.requireNonNull(translation, "추가 특징 변환 결과는 필수입니다.");
-        this.extraDescriptionStatus = translation.applied()
-                ? ExtraDescriptionStatus.APPLIED
-                : ExtraDescriptionStatus.REJECTED;
-        this.extraDescriptionEn = translation.english();
-        this.extraDescriptionNote = translation.note();
+        Objects.requireNonNull(translation, "외형 변환 결과는 필수입니다.");
+        AppearanceTranslation result = translation;
+        if (!translation.applied() && translation.note() == null) {
+            result = AppearanceTranslation.rejected(NOTHING_DRAWABLE_NOTE);
+        }
+        if (role.pet() && translation.applied()) {
+            result = translation.appearance() == null
+                    ? AppearanceTranslation.rejected(UNKNOWN_PET_NOTE)
+                    : new AppearanceTranslation(true, translation.appearance(), null, null, translation.note());
+        }
+        this.appearanceStatus = result.applied() ? AppearanceStatus.APPLIED : AppearanceStatus.REJECTED;
+        this.promptAppearance = result.appearance();
+        this.promptHair = result.hair();
+        this.promptOutfit = result.outfit();
+        this.appearanceNote = result.note();
         return true;
     }
 
-    private void resetExtraDescriptionTranslation() {
-        this.extraDescriptionEn = null;
-        this.extraDescriptionNote = null;
-        this.extraDescriptionStatus = extraDescription == null
-                ? ExtraDescriptionStatus.NONE
-                : ExtraDescriptionStatus.PENDING;
+    private void resetAppearanceTranslation() {
+        this.promptAppearance = null;
+        this.promptHair = null;
+        this.promptOutfit = null;
+        this.appearanceNote = null;
+        this.appearanceStatus = appearanceText == null ? AppearanceStatus.NONE : AppearanceStatus.PENDING;
     }
 
     /** 일기 본문에서 이 캐릭터를 찾을 때 쓰는 이름과 별칭이다. */
@@ -159,22 +170,21 @@ public class UserCharacter {
             CharacterRole role,
             String name,
             List<String> aliases,
-            CharacterAppearance appearance,
-            String extraDescription
+            String appearanceText
     ) {
         if (role == null) {
             throw new InvalidCharacterException("role", "캐릭터 관계는 필수입니다.");
         }
-        if (appearance == null) {
-            throw new InvalidCharacterException("appearance", "캐릭터 외형은 필수입니다.");
-        }
-        appearance.validateFor(role);
         String normalizedName = normalizeName(name, "name", "캐릭터 이름");
+        List<String> normalizedAliases = normalizeAliases(aliases, normalizedName);
+        String normalizedAppearance = normalizeAppearanceText(appearanceText);
+        if (role.pet() && normalizedAppearance == null) {
+            throw new InvalidCharacterException("appearance", "반려동물은 어떤 동물인지 외형에 적어 주세요.");
+        }
         this.role = role;
         this.name = normalizedName;
-        this.aliases = normalizeAliases(aliases, normalizedName);
-        this.appearance = appearance;
-        this.extraDescription = normalizeExtraDescription(extraDescription);
+        this.aliases = normalizedAliases;
+        this.appearanceText = normalizedAppearance;
     }
 
     private static String normalizeName(String rawName, String field, String subject) {
@@ -215,17 +225,17 @@ public class UserCharacter {
         return List.copyOf(aliases);
     }
 
-    private static String normalizeExtraDescription(String rawText) {
+    private static String normalizeAppearanceText(String rawText) {
         if (rawText == null || rawText.isBlank()) {
             return null;
         }
         String normalized = Normalizer.normalize(rawText.strip(), Normalizer.Form.NFC);
-        if (normalized.codePointCount(0, normalized.length()) > MAX_EXTRA_DESCRIPTION_LENGTH) {
-            throw new InvalidCharacterException("extraDescription",
-                    "추가 특징은 %d자 이하여야 합니다.".formatted(MAX_EXTRA_DESCRIPTION_LENGTH));
+        if (normalized.codePointCount(0, normalized.length()) > MAX_APPEARANCE_TEXT_LENGTH) {
+            throw new InvalidCharacterException("appearance",
+                    "외형은 %d자 이하여야 합니다.".formatted(MAX_APPEARANCE_TEXT_LENGTH));
         }
         if (normalized.chars().anyMatch(Character::isISOControl)) {
-            throw new InvalidCharacterException("extraDescription", "추가 특징은 한 줄이어야 합니다.");
+            throw new InvalidCharacterException("appearance", "외형은 한 줄이어야 합니다.");
         }
         return normalized;
     }
@@ -250,24 +260,28 @@ public class UserCharacter {
         return List.copyOf(aliases);
     }
 
-    public CharacterAppearance getAppearance() {
-        return appearance;
+    public String getAppearanceText() {
+        return appearanceText;
     }
 
-    public String getExtraDescription() {
-        return extraDescription;
+    public AppearanceStatus getAppearanceStatus() {
+        return appearanceStatus;
     }
 
-    public String getExtraDescriptionEn() {
-        return extraDescriptionEn;
+    public String getAppearanceNote() {
+        return appearanceNote;
     }
 
-    public ExtraDescriptionStatus getExtraDescriptionStatus() {
-        return extraDescriptionStatus;
+    public String getPromptAppearance() {
+        return promptAppearance;
     }
 
-    public String getExtraDescriptionNote() {
-        return extraDescriptionNote;
+    public String getPromptHair() {
+        return promptHair;
+    }
+
+    public String getPromptOutfit() {
+        return promptOutfit;
     }
 
     public Long getVersion() {

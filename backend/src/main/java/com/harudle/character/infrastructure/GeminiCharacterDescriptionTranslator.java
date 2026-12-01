@@ -5,13 +5,13 @@ import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
 import com.google.genai.types.Part;
-import com.harudle.character.domain.ExtraDescriptionTranslation;
+import com.harudle.character.domain.AppearanceTranslation;
 import com.harudle.character.service.port.CharacterDescriptionTranslator;
 import com.harudle.character.service.port.CharacterTranslationUnavailableException;
 import java.util.Objects;
 import tools.jackson.databind.ObjectMapper;
 
-/** Gemini로 추가 특징을 변환한다. 응답 JSON 스키마를 지정한다. */
+/** Gemini로 외형 설명을 변환한다. 응답 JSON 스키마를 지정한다. */
 final class GeminiCharacterDescriptionTranslator implements CharacterDescriptionTranslator, AutoCloseable {
 
     private static final int MAX_OUTPUT_TOKENS = 1024;
@@ -35,13 +35,13 @@ final class GeminiCharacterDescriptionTranslator implements CharacterDescription
     }
 
     @Override
-    public ExtraDescriptionTranslation translate(String sourceText, boolean pet) {
+    public AppearanceTranslation translate(String sourceText, boolean pet) {
         try {
             GenerateContentResponse response = client.models.generateContent(
                     model, CharacterDescriptionTranslationPrompt.userPrompt(sourceText, pet), config);
             return CharacterDescriptionTranslationPrompt.parse(mapper, response == null ? null : response.text());
         } catch (RuntimeException exception) {
-            throw new CharacterTranslationUnavailableException("Gemini 추가 특징 변환에 실패했습니다.", exception);
+            throw new CharacterTranslationUnavailableException("Gemini 외형 변환에 실패했습니다.", exception);
         }
     }
 

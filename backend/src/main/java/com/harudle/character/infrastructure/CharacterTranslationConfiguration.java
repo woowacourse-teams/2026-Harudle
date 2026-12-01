@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 추가 특징 변환 제공자를 고른다.
+ * 외형 설명 변환 제공자를 고른다.
  *
  * <p>{@code none}이면 변환하지 않는다. {@code gemini}는 생성 어댑터의 Gemini 클라이언트 설정이 켜져 있어야 한다.
  */
@@ -36,7 +36,7 @@ class CharacterTranslationConfiguration {
             case "gemini" -> {
                 GeminiClientFactory factory = geminiClientFactory.getIfAvailable();
                 if (factory == null) {
-                    throw new IllegalStateException("Gemini로 캐릭터 추가 특징을 변환하려면 생성 어댑터를 켜야 합니다.");
+                    throw new IllegalStateException("Gemini로 캐릭터 외형을 변환하려면 생성 어댑터를 켜야 합니다.");
                 }
                 HttpOptions httpOptions = HttpOptions.builder()
                         .timeout(Math.toIntExact(properties.timeout().toMillis()))

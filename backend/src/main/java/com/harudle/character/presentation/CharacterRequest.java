@@ -12,11 +12,12 @@ public record CharacterRequest(
         @NotNull(message = "캐릭터 관계는 필수입니다.") CharacterRole role,
         @NotBlank(message = "캐릭터 이름은 필수입니다.") String name,
         @Schema(description = "일기에서 이 캐릭터를 부르는 다른 표현, 최대 10개") List<String> aliases,
-        @NotNull(message = "캐릭터 외형은 필수입니다.") CharacterAppearancePayload appearance,
-        @Schema(description = "선택지에 없는 추가 특징, 50자 이하") String extraDescription
+        @Schema(description = "자유롭게 쓴 외형 설명, 150자 이하. 사람은 비우면 기본 모습으로 그리며 반려동물은 필수입니다.",
+                example = "검은 단발에 동그란 안경, 주로 회색 후드티에 청바지")
+        String appearance
 ) {
 
     CharacterCommand toCommand() {
-        return new CharacterCommand(role, name, aliases, appearance.toDomain(), extraDescription);
+        return new CharacterCommand(role, name, aliases, appearance);
     }
 }

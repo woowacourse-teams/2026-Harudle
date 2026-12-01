@@ -2,16 +2,6 @@ package com.harudle.character.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.harudle.character.domain.appearance.Accessory;
-import com.harudle.character.domain.appearance.BottomType;
-import com.harudle.character.domain.appearance.ClothingColor;
-import com.harudle.character.domain.appearance.Eyewear;
-import com.harudle.character.domain.appearance.HairColor;
-import com.harudle.character.domain.appearance.HairStyle;
-import com.harudle.character.domain.appearance.Headwear;
-import com.harudle.character.domain.appearance.PetColor;
-import com.harudle.character.domain.appearance.PetSpecies;
-import com.harudle.character.domain.appearance.TopType;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -20,81 +10,60 @@ import org.junit.jupiter.api.Test;
 class CharacterPromptDescriptionTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
+    private static final String APPEARANCE = "짙은 갈색 단발에 동그란 안경, 겨자색 후드티와 청바지";
 
     @Test
-    @DisplayName("사람 캐릭터의 외형, 머리와 기본 의상을 표현 사전의 영어 문장으로 만든다")
+    @DisplayName("사람 캐릭터는 변환된 외형, 머리와 기본 의상을 쓰고 한국어 원문은 넣지 않는다")
     void describeHuman() {
-        CharacterAppearance appearance = new CharacterAppearance(
-                HairStyle.BOB_BANGS, HairColor.DARK_BROWN, Eyewear.ROUND_GLASSES, Headwear.BERET,
-                new CharacterAppearance.Top(TopType.HOODIE, ClothingColor.MUSTARD),
-                new CharacterAppearance.Bottom(BottomType.JEANS, ClothingColor.LIGHT_BLUE),
-                List.of(Accessory.BACKPACK), null
-        );
+        UserCharacter character = new UserCharacter(USER_ID, CharacterRole.PROTAGONIST, "지우", List.of(),
+                APPEARANCE);
+        character.applyAppearanceTranslation(APPEARANCE, new AppearanceTranslation(true, "round glasses",
+                "chin-length bob, dark brown hair", "mustard hoodie, blue jeans", null));
 
-        CharacterPromptDescription description = CharacterPromptDescription.from(
-                new UserCharacter(USER_ID, CharacterRole.PROTAGONIST, "지우", List.of(), appearance, null));
+        CharacterPromptDescription description = CharacterPromptDescription.from(character);
 
-        assertThat(description.appearance())
-                .isEqualTo("human-form; round black-rimmed glasses; small beret; backpack worn on both shoulders");
-        assertThat(description.hair())
-                .isEqualTo("chin-length straight bob haircut with blunt bangs, dark brown hair");
-        assertThat(description.defaultOutfit()).isEqualTo("mustard yellow hoodie, light blue jeans");
+        assertThat(description).isEqualTo(new CharacterPromptDescription("human-form; round glasses",
+                "chin-length bob, dark brown hair", "mustard hoodie, blue jeans"));
     }
 
     @Test
-    @DisplayName("고르지 않은 사람 항목은 비우고 머리가 없으면 기본 참조 머리를 쓰도록 null로 둔다")
-    void describeMinimalHuman() {
-        CharacterAppearance appearance = new CharacterAppearance(null, null, null, null,
-                new CharacterAppearance.Top(TopType.T_SHIRT, null), null, List.of(), null);
+    @DisplayName("소품이 없으면 사람 표시만 남기고 머리가 없으면 기본 참조 머리를 쓰도록 비운다")
+    void describeHumanWithoutExtras() {
+        UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "도윤", List.of(), "흰 티셔츠");
+        character.applyAppearanceTranslation("흰 티셔츠",
+                new AppearanceTranslation(true, null, null, "white t-shirt", null));
 
-        CharacterPromptDescription description = CharacterPromptDescription.from(
-                new UserCharacter(USER_ID, CharacterRole.FRIEND, "도윤", List.of(), appearance, null));
+        CharacterPromptDescription description = CharacterPromptDescription.from(character);
 
-        assertThat(description.appearance()).isEqualTo("human-form");
-        assertThat(description.hair()).isNull();
-        assertThat(description.defaultOutfit()).isEqualTo("short-sleeve T-shirt");
+        assertThat(description).isEqualTo(new CharacterPromptDescription("human-form", null, "white t-shirt"));
     }
 
     @Test
-    @DisplayName("민머리는 머리색을 붙이지 않는다")
-    void describeBald() {
-        CharacterAppearance appearance = new CharacterAppearance(HairStyle.BALD, HairColor.BLACK, null, null,
-                null, null, List.of(), null);
+    @DisplayName("설명이 없거나 변환 전이거나 반영할 수 없으면 기본 모습으로 그린다")
+    void describeDefaultHuman() {
+        UserCharacter none = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), null);
+        UserCharacter pending = new UserCharacter(USER_ID, CharacterRole.FRIEND, "도윤", List.of(), APPEARANCE);
+        UserCharacter rejected = new UserCharacter(USER_ID, CharacterRole.FRIEND, "서연", List.of(), "아이유처럼");
+        rejected.applyAppearanceTranslation("아이유처럼", AppearanceTranslation.rejected("실제 인물은 그릴 수 없어요."));
 
-        CharacterPromptDescription description = CharacterPromptDescription.from(
-                new UserCharacter(USER_ID, CharacterRole.FAMILY, "아빠", List.of(), appearance, null));
-
-        assertThat(description.hair()).isEqualTo("bald head with no hair");
+        CharacterPromptDescription expected = new CharacterPromptDescription("human-form", null, null);
+        assertThat(CharacterPromptDescription.from(none)).isEqualTo(expected);
+        assertThat(CharacterPromptDescription.from(pending)).isEqualTo(expected);
+        assertThat(CharacterPromptDescription.from(rejected)).isEqualTo(expected);
     }
 
     @Test
-    @DisplayName("반려동물은 사람이 아님을 밝히고 종, 색과 목줄만 적는다")
+    @DisplayName("반려동물은 사람이 아님을 밝히고, 변환 전에는 기본 반려동물로 그린다")
     void describePet() {
-        CharacterAppearance appearance = CharacterAppearance.pet(PetSpecies.MALTESE, PetColor.WHITE,
-                ClothingColor.PINK);
+        UserCharacter pet = new UserCharacter(USER_ID, CharacterRole.PET, "콩이", List.of(), "흰색 말티즈, 분홍 목줄");
 
-        CharacterPromptDescription description = CharacterPromptDescription.from(
-                new UserCharacter(USER_ID, CharacterRole.PET, "콩이", List.of(), appearance, null));
+        assertThat(CharacterPromptDescription.from(pet))
+                .isEqualTo(new CharacterPromptDescription("nonhuman: small pet animal", null, null));
 
-        assertThat(description.appearance()).isEqualTo(
-                "nonhuman: white small Maltese dog with a round fluffy head and floppy ears; pink collar");
-        assertThat(description.hair()).isNull();
-        assertThat(description.defaultOutfit()).isNull();
-    }
+        pet.applyAppearanceTranslation("흰색 말티즈, 분홍 목줄",
+                new AppearanceTranslation(true, "white maltese dog, pink collar", null, null, null));
 
-    @Test
-    @DisplayName("추가 특징은 변환된 영어 문장만 외형 끝에 붙이고 한국어 원문은 넣지 않는다")
-    void appendTranslatedExtraDescriptionOnly() {
-        CharacterAppearance appearance = new CharacterAppearance(null, null, null, null, null, null, List.of(),
-                null);
-        UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), appearance,
-                "별 귀걸이");
-
-        assertThat(CharacterPromptDescription.from(character).appearance()).isEqualTo("human-form");
-
-        character.applyExtraDescriptionTranslation("별 귀걸이", new ExtraDescriptionTranslation(true, "small star-shaped earrings", null));
-
-        assertThat(CharacterPromptDescription.from(character).appearance())
-                .isEqualTo("human-form; small star-shaped earrings");
+        assertThat(CharacterPromptDescription.from(pet))
+                .isEqualTo(new CharacterPromptDescription("nonhuman: white maltese dog, pink collar", null, null));
     }
 }

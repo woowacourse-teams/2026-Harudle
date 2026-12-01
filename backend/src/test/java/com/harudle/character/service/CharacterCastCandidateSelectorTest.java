@@ -5,14 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.harudle.character.config.CharacterGenerationProperties;
-import com.harudle.character.domain.CharacterAppearance;
+import com.harudle.character.domain.AppearanceTranslation;
 import com.harudle.character.domain.CharacterRole;
 import com.harudle.character.domain.UserCharacter;
-import com.harudle.character.domain.appearance.ClothingColor;
-import com.harudle.character.domain.appearance.HairColor;
-import com.harudle.character.domain.appearance.HairStyle;
-import com.harudle.character.domain.appearance.PetColor;
-import com.harudle.character.domain.appearance.PetSpecies;
 import com.harudle.character.repository.UserCharacterRepository;
 import com.harudle.generation.diary.service.port.dto.CastCandidate;
 import java.util.List;
@@ -24,9 +19,7 @@ import org.junit.jupiter.api.Test;
 class CharacterCastCandidateSelectorTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
-    private static final CharacterAppearance HUMAN = new CharacterAppearance(
-            HairStyle.HIGH_PONYTAIL, HairColor.BLACK, null, null, null, null, List.of(), null
-    );
+    private static final String PONYTAIL = "검은 높은 포니테일";
 
     @Test
     @DisplayName("주인공은 항상 넣고 다른 캐릭터는 이름이나 별칭이 처음 나온 순서로 넣는다")
@@ -48,16 +41,17 @@ class CharacterCastCandidateSelectorTest {
     }
 
     @Test
-    @DisplayName("후보에는 표현 사전으로 만든 외형, 머리와 기본 의상을 담는다")
+    @DisplayName("후보에는 변환해 둔 외형, 머리와 기본 의상을 담는다")
     void fillPromptDescription() {
-        UserCharacter pet = new UserCharacter(USER_ID, CharacterRole.PET, "콩이", List.of(),
-                CharacterAppearance.pet(PetSpecies.MALTESE, PetColor.WHITE, ClothingColor.PINK), null);
+        UserCharacter pet = new UserCharacter(USER_ID, CharacterRole.PET, "콩이", List.of(), "흰색 말티즈, 분홍 목줄");
+        pet.applyAppearanceTranslation("흰색 말티즈, 분홍 목줄",
+                new AppearanceTranslation(true, "white maltese dog, pink collar", null, null, null));
         UserCharacter friend = character(CharacterRole.FRIEND, "민지", List.of());
 
         List<CastCandidate> candidates = CharacterCastCandidateSelector.selectCandidates(List.of(pet, friend), "콩이랑 민지");
 
         assertThat(candidates.getFirst().relation()).isEqualTo("pet");
-        assertThat(candidates.getFirst().appearance()).startsWith("nonhuman: white small Maltese dog");
+        assertThat(candidates.getFirst().appearance()).isEqualTo("nonhuman: white maltese dog, pink collar");
         assertThat(candidates.getFirst().hair()).isNull();
         assertThat(candidates.get(1).appearance()).isEqualTo("human-form");
         assertThat(candidates.get(1).hair()).isEqualTo("long high ponytail, black hair");
@@ -85,10 +79,6 @@ class CharacterCastCandidateSelectorTest {
                 List.of(character(CharacterRole.FRIEND, "민지", List.of())), "혼자 산책했다.")).isEmpty();
     }
 
-    private static UserCharacter character(CharacterRole role, String name, List<String> aliases) {
-        return new UserCharacter(USER_ID, role, name, aliases, HUMAN, null);
-    }
-
     @Test
     @DisplayName("일기 생성 연결이 꺼져 있으면 접수용 후보 스냅샷을 만들지 않는다")
     void selectSnapshotOnlyWhenGenerationEnabled() {
@@ -106,5 +96,12 @@ class CharacterCastCandidateSelectorTest {
             assertThat(entry.name()).isEqualTo("민지");
             assertThat(entry.hair()).isEqualTo("long high ponytail, black hair");
         });
+    }
+
+    private static UserCharacter character(CharacterRole role, String name, List<String> aliases) {
+        UserCharacter character = new UserCharacter(USER_ID, role, name, aliases, PONYTAIL);
+        character.applyAppearanceTranslation(PONYTAIL,
+                new AppearanceTranslation(true, null, "long high ponytail, black hair", null, null));
+        return character;
     }
 }
