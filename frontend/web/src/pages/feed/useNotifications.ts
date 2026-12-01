@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getNotifications,
-  markNotificationsRead,
+  markNotificationRead,
   markAllNotificationsRead,
   type Notification,
   type NotificationsResponse,
@@ -14,7 +14,7 @@ export interface NotificationsState {
   readonly loadMoreRequest: ApiRequest<void>;
   readonly execute: () => Promise<NotificationsResponse | null>;
   readonly loadMore: () => Promise<NotificationsResponse | null>;
-  readonly markRead: (items: readonly Notification[]) => Promise<void>;
+  readonly markRead: (notification: Notification) => Promise<void>;
   readonly markAllRead: () => Promise<void>;
   readonly isBusy: boolean;
   readonly isReadingAll: boolean;
@@ -94,6 +94,7 @@ const useNotifications = (): NotificationsState => {
               data: {
                 ...previous.data,
                 items: [...previous.data.items, ...data.items],
+                unreadCount: data.unreadCount,
                 nextCursor: data.nextCursor,
                 hasNext: data.hasNext,
               },
@@ -116,35 +117,33 @@ const useNotifications = (): NotificationsState => {
     }
   };
 
-  const markRead = async (items: readonly Notification[]): Promise<void> => {
-    const ids = items
-      .filter((item): boolean => !item.read)
-      .map((item): string => item.id);
-    if (ids.length === 0) return;
+  const markRead = async (notification: Notification): Promise<void> => {
+    if (notification.read) return;
     if (operationInFlight.current)
       throw new Error(FEED_COPY.notificationsReadError);
     operationInFlight.current = true;
     setIsBusy(true);
     try {
-      const readIds = await markNotificationsRead(ids);
+      await markNotificationRead(notification.id);
       setRequest((previous): ApiRequest<NotificationsResponse> => {
         if (previous.status !== 'success') return previous;
-        const readCount = previous.data.items.filter(
-          (item): boolean => !item.read && readIds.includes(item.id),
-        ).length;
+        const wasUnread = previous.data.items.some(
+          (item): boolean => !item.read && item.id === notification.id,
+        );
         return {
           status: 'success',
           data: {
             ...previous.data,
-            unreadCount: Math.max(0, previous.data.unreadCount - readCount),
+            unreadCount: Math.max(
+              0,
+              previous.data.unreadCount - Number(wasUnread),
+            ),
             items: previous.data.items.map((item): Notification =>
-              readIds.includes(item.id) ? { ...item, read: true } : item,
+              item.id === notification.id ? { ...item, read: true } : item,
             ),
           },
         };
       });
-      if (readIds.length < ids.length)
-        throw new Error(FEED_COPY.notificationsReadError);
     } finally {
       operationInFlight.current = false;
       setIsBusy(false);

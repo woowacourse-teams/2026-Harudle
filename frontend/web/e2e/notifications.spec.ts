@@ -98,6 +98,60 @@ test.describe('피드 인앱 알림', (): void => {
     expect(mutations).toHaveLength(1);
   });
 
+  test('읽음 요청 중 시트를 닫으면 읽음 상태만 갱신하고 피드로 이동하지 않는다', async ({
+    page,
+  }): Promise<void> => {
+    await page.addInitScript((): void => {
+      const browserFetch = window.fetch.bind(window);
+      const readReleased = new Promise<void>((resolve): void => {
+        window.addEventListener(
+          'release-notification-read',
+          (): void => resolve(),
+          {
+            once: true,
+          },
+        );
+      });
+      window.fetch = async (
+        ...args: Parameters<typeof fetch>
+      ): Promise<Response> => {
+        const [input, init] = args;
+        if (
+          init?.method === 'PATCH' &&
+          typeof input === 'string' &&
+          input.includes('/notifications/')
+        )
+          await readReleased;
+        return browserFetch(...args);
+      };
+    });
+    await page.goto('/');
+    const bell = page.getByRole('button', {
+      name: '새 알림 있음, 알림 열기',
+      exact: true,
+    });
+    await bell.click();
+    const sheet = page.getByRole('dialog').filter({
+      has: page.getByRole('heading', { name: '알림', exact: true }),
+    });
+    const selected = sheet.getByRole('listitem').first().getByRole('button');
+    await selected.click();
+    await expect(selected).toBeDisabled();
+
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(bell).toBeFocused();
+    await page.evaluate((): void => {
+      window.dispatchEvent(new Event('release-notification-read'));
+    });
+    await expect(bell).toBeEnabled();
+    await expect(page).toHaveURL('/');
+    await bell.click();
+    await expect(
+      sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
+    ).toHaveCount(5);
+  });
+
   test('목록 조회 실패 후 시트 안에서 재시도한다', async ({
     page,
   }): Promise<void> => {

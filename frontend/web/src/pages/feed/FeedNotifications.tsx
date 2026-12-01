@@ -39,13 +39,14 @@ const FeedNotifications = () => {
   };
 
   const handleOpen = (): void => {
+    if (isBusy) return;
     sheetRef.current?.open();
     void refresh();
   };
 
   const handleSelect = async (notification: Notification): Promise<void> => {
     try {
-      await markRead([notification]);
+      await markRead(notification);
     } catch {
       addToast(
         { type: 'error', message: FEED_COPY.notificationsReadError },
@@ -53,7 +54,9 @@ const FeedNotifications = () => {
       );
       return;
     }
-    sheetRef.current?.close();
+    const sheet = sheetRef.current;
+    if (!sheet?.isOpen()) return;
+    sheet.close();
     void navigate(`/feeds/${encodeURIComponent(notification.feedId)}`);
   };
 
@@ -82,7 +85,7 @@ const FeedNotifications = () => {
         css={bellButtonStyle}
         onClick={handleOpen}
         aria-haspopup="dialog"
-        disabled={isBusy}
+        aria-disabled={isBusy}
         aria-label={
           hasUnread
             ? FEED_COPY.unreadNotificationsAction

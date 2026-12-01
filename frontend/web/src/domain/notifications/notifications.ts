@@ -95,46 +95,40 @@ export const getNotifications = async ({
   return data;
 };
 
-export const markNotificationsRead = async (
-  ids: readonly string[],
-): Promise<readonly string[]> => {
-  if (ids.length === 0) return [];
-  const csrfToken = await requestCsrfToken();
-  const results = await Promise.allSettled(
-    ids.map(async (id): Promise<string> => {
-      const response = await authFetch(
-        `${API_BASE_URL}/notifications/${encodeURIComponent(id)}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-XSRF-TOKEN': csrfToken,
-          },
-          body: JSON.stringify({ read: true }),
-        },
-      );
-      if (!response.ok)
-        return throwResponseError(
-          response,
-          ERROR_MESSAGES.NOTIFICATION_READ_FAILED,
-        );
-      return id;
-    }),
-  );
-  return results.flatMap((result): string[] =>
-    result.status === 'fulfilled' ? [result.value] : [],
-  );
-};
+const patchNotificationRead = async (
+  path: string,
+  body?: string,
+): Promise<void> => {
+  const send = async (): Promise<Response> => {
+    const csrfToken = await requestCsrfToken();
+    const headers = new Headers({ 'X-XSRF-TOKEN': csrfToken });
+    if (body !== undefined) headers.set('Content-Type', 'application/json');
+    return authFetch(`${API_BASE_URL}/notifications/${path}`, {
+      method: 'PATCH',
+      headers,
+      body,
+    });
+  };
 
-export const markAllNotificationsRead = async (): Promise<void> => {
-  const csrfToken = await requestCsrfToken();
-  const response = await authFetch(`${API_BASE_URL}/notifications/read-all`, {
-    method: 'PATCH',
-    headers: { 'X-XSRF-TOKEN': csrfToken },
-  });
-  if (!response.ok)
+  let response = await send();
+  if (response.status === 403) {
+    const error: unknown = await response.json().catch((): null => null);
+    if (!isProblemDetails(error))
+      throw new Error(ERROR_MESSAGES.NOTIFICATION_READ_FAILED);
+    if (error.status !== 403 || error.code !== 'INVALID_CSRF_TOKEN')
+      throw new RequestError(error);
+    // 인증 갱신 중 CSRF 쿠키가 바뀌어 쓰기 전에 거절된 요청만 한 번 재시도한다.
+    response = await send();
+  }
+  if (response.status !== 204)
     return throwResponseError(
       response,
       ERROR_MESSAGES.NOTIFICATION_READ_FAILED,
     );
 };
+
+export const markNotificationRead = (id: string): Promise<void> =>
+  patchNotificationRead(encodeURIComponent(id), JSON.stringify({ read: true }));
+
+export const markAllNotificationsRead = (): Promise<void> =>
+  patchNotificationRead('read-all');

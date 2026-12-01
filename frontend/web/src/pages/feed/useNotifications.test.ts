@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   getNotifications,
-  markNotificationsRead,
+  markNotificationRead,
   markAllNotificationsRead,
   type NotificationsResponse,
 } from '../../domain/notifications/notifications';
@@ -10,7 +10,7 @@ import useNotifications from './useNotifications';
 
 jest.mock('../../domain/notifications/notifications', () => ({
   getNotifications: jest.fn(),
-  markNotificationsRead: jest.fn(),
+  markNotificationRead: jest.fn(),
   markAllNotificationsRead: jest.fn(),
 }));
 
@@ -32,7 +32,7 @@ const page: NotificationsResponse = {
 
 beforeEach((): void => {
   jest.mocked(getNotifications).mockReset().mockResolvedValue(page);
-  jest.mocked(markNotificationsRead).mockReset().mockResolvedValue([item.id]);
+  jest.mocked(markNotificationRead).mockReset().mockResolvedValue(undefined);
   jest
     .mocked(markAllNotificationsRead)
     .mockReset()
@@ -86,7 +86,7 @@ describe('알림 목록과 읽음 처리', (): void => {
       status: 'success',
       data: updated,
     });
-    expect(markNotificationsRead).not.toHaveBeenCalled();
+    expect(markNotificationRead).not.toHaveBeenCalled();
     expect(result.current.isBusy).toBe(false);
   });
 
@@ -181,9 +181,9 @@ describe('알림 목록과 읽음 처리', (): void => {
     await waitFor((): void =>
       expect(result.current.request.status).toBe('success'),
     );
-    expect(markNotificationsRead).not.toHaveBeenCalled();
+    expect(markNotificationRead).not.toHaveBeenCalled();
     await act(async (): Promise<void> => {
-      await result.current.markRead(page.items);
+      await result.current.markRead(item);
     });
     expect(result.current.request).toMatchObject({
       status: 'success',
@@ -203,16 +203,16 @@ describe('알림 목록과 읽음 처리', (): void => {
     await waitFor((): void =>
       expect(result.current.request.status).toBe('success'),
     );
-    let finish: (ids: readonly string[]) => void = (): void => undefined;
-    jest.mocked(markNotificationsRead).mockImplementationOnce(
-      (): Promise<readonly string[]> =>
+    let finish: () => void = (): void => undefined;
+    jest.mocked(markNotificationRead).mockImplementationOnce(
+      (): Promise<void> =>
         new Promise((resolve): void => {
           finish = resolve;
         }),
     );
     let reading = Promise.resolve();
     act((): void => {
-      reading = result.current.markRead(page.items);
+      reading = result.current.markRead(item);
     });
     jest
       .mocked(getNotifications)
@@ -223,7 +223,7 @@ describe('알림 목록과 읽음 처리', (): void => {
     expect(getNotifications).toHaveBeenCalledTimes(1);
     expect(result.current.isBusy).toBe(true);
     await act(async (): Promise<void> => {
-      finish([item.id]);
+      finish();
       await reading;
       await result.current.loadMore();
     });
@@ -262,29 +262,63 @@ describe('알림 목록과 읽음 처리', (): void => {
     expect(result.current.loadMoreRequest.status).toBe('success');
   });
 
-  it('일부 읽음 실패는 성공 항목만 반영하고 다음에는 실패한 항목만 읽는다', async (): Promise<void> => {
+  it('추가 조회가 반환한 전체 미읽음 수를 반영한다', async (): Promise<void> => {
+    jest.mocked(getNotifications).mockResolvedValueOnce({
+      ...page,
+      items: [{ ...item, read: true }],
+      unreadCount: 0,
+      hasNext: true,
+      nextCursor: 'next',
+    });
+    const { result } = renderHook(useNotifications);
+    await waitFor((): void =>
+      expect(result.current.request.status).toBe('success'),
+    );
+    jest.mocked(getNotifications).mockResolvedValueOnce({
+      ...page,
+      items: [{ ...item, id: 'second', read: true }],
+      unreadCount: 1,
+    });
+    await act(async (): Promise<void> => {
+      await result.current.loadMore();
+    });
+    expect(result.current.request).toMatchObject({
+      data: { items: [{ read: true }, { read: true }], unreadCount: 1 },
+    });
+  });
+
+  it('단건 읽기가 실패하면 두 항목을 보존하고 재시도한 항목만 갱신한다', async (): Promise<void> => {
+    const second = { ...item, id: 'second' };
     const twoItems = {
       ...page,
       unreadCount: 2,
-      items: [item, { ...item, id: 'second' }],
+      items: [item, second],
     };
     jest.mocked(getNotifications).mockResolvedValueOnce(twoItems);
     const { result } = renderHook(useNotifications);
     await waitFor((): void =>
       expect(result.current.request.status).toBe('success'),
     );
+    jest
+      .mocked(markNotificationRead)
+      .mockRejectedValueOnce(new Error('단건 읽기 실패'));
     await act(async (): Promise<void> => {
-      await expect(result.current.markRead(twoItems.items)).rejects.toThrow();
+      await expect(result.current.markRead(second)).rejects.toThrow();
     });
+    expect(result.current.request).toEqual({
+      status: 'success',
+      data: twoItems,
+    });
+    await act(async (): Promise<void> => {
+      await result.current.markRead(second);
+      await result.current.markRead({ ...second, read: true });
+    });
+    expect(jest.mocked(markNotificationRead).mock.calls).toEqual([
+      ['second'],
+      ['second'],
+    ]);
     expect(result.current.request).toMatchObject({
-      data: { unreadCount: 1, items: [{ read: true }, { read: false }] },
+      data: { unreadCount: 1, items: [{ read: false }, { read: true }] },
     });
-    jest.mocked(markNotificationsRead).mockResolvedValueOnce(['second']);
-    await act(async (): Promise<void> => {
-      if (result.current.request.status === 'success')
-        await result.current.markRead(result.current.request.data.items);
-    });
-    expect(markNotificationsRead).toHaveBeenLastCalledWith(['second']);
-    expect(result.current.request).toMatchObject({ data: { unreadCount: 0 } });
   });
 });

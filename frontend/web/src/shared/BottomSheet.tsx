@@ -7,6 +7,7 @@ import closeIcon from '../assets/icons/bottom-sheet-close.svg';
 export interface BottomSheetHandle {
   open: () => void;
   close: () => void;
+  isOpen: () => boolean;
 }
 
 interface BottomSheetProps {
@@ -25,6 +26,9 @@ const BottomSheet = ({ title, children, ref }: BottomSheetProps) => {
       },
       close() {
         dialogRef.current?.close();
+      },
+      isOpen(): boolean {
+        return dialogRef.current?.open ?? false;
       },
     };
   }, []);
