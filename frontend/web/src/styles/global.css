@@ -8,6 +8,20 @@ body {
 
 body {
   overflow: hidden;
+  font-family:
+    'Pretendard Variable',
+    -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+}
+
+/* reset.css가 다루지 않는 폼 요소도 본문 글꼴을 따르게 한다. */
+button,
+select {
+  font-family: inherit;
 }
 
 #root {

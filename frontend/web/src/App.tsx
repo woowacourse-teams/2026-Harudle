@@ -20,7 +20,6 @@ import LegalDocumentPage from './pages/legal/LegalDocumentPage';
 import AuthCallbackPage from './pages/login/AuthCallbackPage';
 import LoginPage from './pages/login/LoginPage';
 import NotFoundPage from './pages/not-found/NotFoundPage';
-import PwaAnalyticsTracker from './pages/setting/PwaAnalyticsTracker';
 import SettingPage from './pages/setting/SettingPage';
 import type { NativePushControls } from './domain/push/NativePushRegistration';
 import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
@@ -30,7 +29,6 @@ const App = () => {
   return (
     <div css={appStyle}>
       <CanonicalLink />
-      <PwaAnalyticsTracker />
 
       <Routes>
         {/* 약관 검사 없이 접근하는 로그인·문서·동의 화면 */}

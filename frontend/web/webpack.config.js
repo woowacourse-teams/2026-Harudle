@@ -83,6 +83,10 @@ export default function createWebpackConfig(_env, argv) {
             to: 'robots.txt',
           },
           {
+            from: path.resolve(__dirname, 'public/sitemap.xml'),
+            to: 'sitemap.xml',
+          },
+          {
             from: path.resolve(__dirname, 'manifest.json'),
             to: 'manifest.json',
           },

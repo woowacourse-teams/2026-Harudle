@@ -1,5 +1,5 @@
 import { css } from '@emotion/react';
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Category } from '../../domain/category/categoryList';
 import { isFeedSort, type FeedSort } from '../../domain/feeds/feedList';
 import BottomNavigationLayout from '../../shared/BottomNavigationLayout';
@@ -11,6 +11,7 @@ import useFeedList from './useFeedList';
 import plusIcon from '../../assets/icons/plus.svg';
 import { theme } from '../../styles/theme';
 import { FEED_COPY } from './copy';
+import { FEED_HORIZONTAL_PADDING } from './feedLayout';
 import useDiaryGenerationId from '../../shared/useDiaryGenerationId';
 import type { BottomSheetHandle } from '../../shared/BottomSheet';
 import NeedLoginBottomSheet from '../../shared/NeedLoginBottomSheet';
@@ -49,29 +50,32 @@ const FeedPage = () => {
     createButtonRef,
   });
 
-  const handleCategoryChange = (
-    nextCategoryId: Category['id'] | undefined,
-    categoryName: string,
-  ): void => {
-    if (nextCategoryId === categoryId) return;
+  const handleCategoryChange = useCallback(
+    (
+      nextCategoryId: Category['id'] | undefined,
+      categoryName: string,
+    ): void => {
+      if (nextCategoryId === categoryId) return;
 
-    track('feed_category_changed', {
-      feature: 'feed',
-      operation: 'feed_category_change',
-      previous_category_id: categoryId ?? null,
-      category_id: nextCategoryId ?? null,
-      category_name: categoryName,
-    });
-    setSearchParams((previous): URLSearchParams => {
-      const next = new URLSearchParams(previous);
-      if (nextCategoryId === undefined) {
-        next.delete(FEED_QUERY_KEYS.CATEGORY_ID);
-      } else {
-        next.set(FEED_QUERY_KEYS.CATEGORY_ID, String(nextCategoryId));
-      }
-      return next;
-    });
-  };
+      track('feed_category_changed', {
+        feature: 'feed',
+        operation: 'feed_category_change',
+        previous_category_id: categoryId ?? null,
+        category_id: nextCategoryId ?? null,
+        category_name: categoryName,
+      });
+      setSearchParams((previous): URLSearchParams => {
+        const next = new URLSearchParams(previous);
+        if (nextCategoryId === undefined) {
+          next.delete(FEED_QUERY_KEYS.CATEGORY_ID);
+        } else {
+          next.set(FEED_QUERY_KEYS.CATEGORY_ID, String(nextCategoryId));
+        }
+        return next;
+      });
+    },
+    [categoryId, setSearchParams, track],
+  );
 
   const handleSortChange = (nextSort: FeedSort): void => {
     setSearchParams((previous): URLSearchParams => {
@@ -198,7 +202,7 @@ const feedPageContentStyle = css`
   display: flex;
   flex-direction: column;
   min-height: 0px;
-  padding: 4px 20px 0 20px;
+  padding: 4px ${FEED_HORIZONTAL_PADDING}px 0 ${FEED_HORIZONTAL_PADDING}px;
   font-size: 12px;
   line-height: 1.5;
 `;
