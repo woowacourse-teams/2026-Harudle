@@ -151,6 +151,16 @@ harudle:
     fcm:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
+  search:
+    indexing:
+      enabled: ${SEARCH_INDEXING_ENABLED:false}
+      poll-interval: ${SEARCH_INDEXING_POLL_INTERVAL:5s}
+      lock-timeout: ${SEARCH_INDEXING_LOCK_TIMEOUT:10m}
+      retry-delays: ${SEARCH_INDEXING_RETRY_DELAYS:1m,10m,30m,1h}
+      api-key: ${OPENAI_API_KEY:}
+      vlm-model: ${SEARCH_VLM_MODEL:gpt-6-luna}
+      embedding-model: ${SEARCH_EMBEDDING_MODEL:text-embedding-3-small}
+      request-timeout: ${SEARCH_OPENAI_REQUEST_TIMEOUT:120s}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}
