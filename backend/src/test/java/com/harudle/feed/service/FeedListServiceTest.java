@@ -134,6 +134,34 @@ class FeedListServiceTest {
         verify(feeds).findAfter(FeedSort.LATEST, null, boundary, 51, null);
     }
 
+    @Test
+    void returnsSearchResultsInGivenOrderSkippingInvisibleAndLimitingSize() {
+        var first = snapshot(AUTHOR, 1);
+        var second = snapshot(AUTHOR, 2);
+        var third = snapshot(AUTHOR, 3);
+        UUID hidden = UUID.randomUUID();
+        List<UUID> ordered = List.of(third.id(), hidden, first.id(), second.id());
+        when(feeds.findVisibleByIds(ordered, null)).thenReturn(List.of(first, second, third));
+        metadata();
+
+        var result = service.getByIds(null, ordered, 2);
+
+        assertThat(result.items()).extracting(item -> item.id()).containsExactly(third.id(), first.id());
+        assertThat(result.hasNext()).isFalse();
+        assertThat(result.nextCursor()).isNull();
+        verifyNoInteractions(likes);
+    }
+
+    @Test
+    void returnsEmptySearchResultWithoutReadingProfiles() {
+        when(feeds.findVisibleByIds(List.of(), null)).thenReturn(List.of());
+
+        var result = service.getByIds(null, List.of(), 20);
+
+        assertThat(result.items()).isEmpty();
+        verifyNoInteractions(profiles, categories, likes);
+    }
+
     private void metadata() {
         when(collaborators.profiles()).thenReturn(profiles);
         when(profiles.readAll(anySet())).thenReturn(Map.of(AUTHOR,
