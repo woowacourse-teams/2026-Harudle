@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.harudle.auth.presentation.AuthenticationRequiredException;
 import com.harudle.moderation.domain.*;
 import com.harudle.moderation.repository.ModerationRepository;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -20,7 +21,9 @@ class AdminModerationServiceTest {
     private final UUID target = UUID.randomUUID();
     private final Instant now = Instant.parse("2026-10-23T03:00:00Z");
     private final ModerationRepository repository = mock(ModerationRepository.class);
-    private final AdminModerationService service = new AdminModerationService(repository, Clock.fixed(now, ZoneOffset.UTC));
+    private final FeedSearchOutbox searchOutbox = mock(FeedSearchOutbox.class);
+    private final AdminModerationService service =
+            new AdminModerationService(repository, searchOutbox, Clock.fixed(now, ZoneOffset.UTC));
     private final ModerationTargetType type = ModerationTargetType.USER;
 
     @BeforeEach

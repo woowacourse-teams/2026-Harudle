@@ -16,4 +16,9 @@ enum NoOpFeedSearchOutbox implements FeedSearchOutbox {
     public void enqueueDelete(UUID feedId) {
         Objects.requireNonNull(feedId);
     }
+
+    @Override
+    public void enqueueIndexForDiaryOf(UUID feedId) {
+        Objects.requireNonNull(feedId);
+    }
 }
