@@ -100,11 +100,21 @@ class JpaNotificationRepository implements NotificationRepository {
             SET read_at = COALESCE(n.read_at, :readAt)
             WHERE n.id = :notificationId AND n.recipient_user_id = :recipientId
             """ + READABLE_CONDITION;
+    // Use the same row lock order for concurrent bulk reads, regardless of the scan plan.
     private static final String MARK_ALL_READ_QUERY = """
+            WITH targets AS MATERIALIZED (
+                SELECT n.id
+                FROM notifications n
+                WHERE n.recipient_user_id = :recipientId AND n.read_at IS NULL AND n.created_at <= :readAt
+            """ + READABLE_CONDITION + """
+                ORDER BY n.id
+                FOR NO KEY UPDATE OF n
+            )
             UPDATE notifications n
             SET read_at = :readAt
-            WHERE n.recipient_user_id = :recipientId AND n.read_at IS NULL AND n.created_at <= :readAt
-            """ + READABLE_CONDITION;
+            FROM targets
+            WHERE n.id = targets.id AND n.read_at IS NULL
+            """;
 
     private final EntityManager entityManager;
 

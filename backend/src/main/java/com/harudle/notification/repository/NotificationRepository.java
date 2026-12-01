@@ -36,6 +36,7 @@ public interface NotificationRepository {
     /**
      * markRead와 같은 가시성 조건의 본인 미읽음 알림을 한 번에 읽음 처리한다.
      * readAt까지 생성된 알림만 변경하고 기존 읽음 시각과 이후 알림은 보존한다.
+     * 차단이나 관리자 숨김으로 제외된 미읽음 알림은 다시 보이면 미읽음 수에 포함될 수 있다.
      */
     int markAllRead(UUID recipientId, Instant readAt);
 }

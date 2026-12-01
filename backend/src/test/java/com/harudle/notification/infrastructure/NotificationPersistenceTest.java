@@ -29,6 +29,7 @@ import com.harudle.profile.service.DefaultPublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.support.FeedInteractionPersistenceTestSupport;
 import jakarta.servlet.http.Cookie;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -224,6 +225,49 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
         transactions.executeWithoutResult(status ->
                 assertThat(repository.markAllRead(recipientId, FIXTURE_TIME)).isZero());
         assertThat(repository.countUnread(recipientId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("전체 읽기는 알림 ID 순서로 잠그고 잠금 대기 중 다른 요청이 기록한 읽음 시각을 보존한다")
+    void locksBulkReadTargetsInIdOrderAndPreservesConcurrentReadTime() throws Exception {
+        UUID lowId = UUID.fromString("00000000-0000-0000-0000-000000000031");
+        UUID highId = UUID.fromString("00000000-0000-0000-0000-000000000032");
+        insertNotification(highId, recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME);
+        insertNotification(lowId, recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME);
+        Instant singleReadAt = FIXTURE_TIME.plusSeconds(1);
+        Instant bulkReadAt = FIXTURE_TIME.plusSeconds(2);
+        CountDownLatch highIdUpdated = new CountDownLatch(1);
+        CountDownLatch allowCommit = new CountDownLatch(1);
+        AtomicInteger bulkPid = new AtomicInteger();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> singleRead = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                assertThat(repository.markRead(highId, recipientId, singleReadAt)).isTrue();
+                highIdUpdated.countDown();
+                await(allowCommit);
+            }));
+            try {
+                assertThat(highIdUpdated.await(5, TimeUnit.SECONDS)).isTrue();
+                Future<Integer> bulkRead = executor.submit(() -> transactions.execute(status -> {
+                    bulkPid.set(intValue("SELECT pg_backend_pid()"));
+                    return repository.markAllRead(recipientId, bulkReadAt);
+                }));
+                awaitBlockedBackend(bulkPid);
+
+                assertThatThrownBy(() -> uuidValue(
+                        "SELECT id FROM notifications WHERE id = ? FOR NO KEY UPDATE NOWAIT", lowId))
+                        .rootCause().isInstanceOfSatisfying(SQLException.class,
+                                error -> assertThat(error.getSQLState()).isEqualTo("55P03"));
+
+                allowCommit.countDown();
+                singleRead.get(10, TimeUnit.SECONDS);
+                assertThat(bulkRead.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+                assertThat(readAt(lowId)).isEqualTo(bulkReadAt);
+                assertThat(readAt(highId)).isEqualTo(singleReadAt);
+            } finally {
+                allowCommit.countDown();
+            }
+        }
     }
 
     @ParameterizedTest
