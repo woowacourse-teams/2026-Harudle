@@ -96,6 +96,8 @@ class HarudleApplicationTests extends ServiceIntegrationTestSupport {
                 "diaries",
                 "diary_generations",
                 "feed_likes",
+                "feed_search_documents",
+                "feed_search_outbox",
                 "feeds",
                 "generation_prompts",
                 "guest_sessions",
