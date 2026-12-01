@@ -1,10 +1,11 @@
 import { css } from '@emotion/react';
 import { useState } from 'react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useMatch } from 'react-router';
 
 import AgreementRoute from './AgreementRoute';
 import CanonicalLink from './CanonicalLink';
 import PublicFeedRoute from './PublicFeedRoute';
+import DesktopAppDownloadPanel from './shared/DesktopAppDownloadPanel';
 import AdminGuard from './pages/admin/AdminGuard';
 import AlbumPage from './pages/album/AlbumPage/AlbumPage';
 import BlockedUsersPage from './pages/blocked-users/BlockedUsersPage';
@@ -26,9 +27,13 @@ import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
 
 const App = () => {
   const [push, setPush] = useState<NativePushControls | null>(null);
+  // 랜딩과 관리자 화면은 전체 폭을 쓰므로 옆 공간의 앱 설치 안내를 두지 않는다.
+  const isLanding = useMatch('/landing') !== null;
+  const isAdmin = useMatch('/admin/*') !== null;
   return (
     <div css={appStyle}>
       <CanonicalLink />
+      {!isLanding && !isAdmin && <DesktopAppDownloadPanel />}
 
       <Routes>
         {/* 약관 검사 없이 접근하는 로그인·문서·동의 화면 */}

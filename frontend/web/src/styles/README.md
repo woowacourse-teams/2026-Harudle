@@ -21,3 +21,4 @@
 # 서비스 화면 폭
 
 - 가운데 서비스 화면의 최대 폭은 `global.css`의 `--app-max-width`로 관리합니다. 화면 폭에 맞춰 위치나 너비를 계산할 때는 숫자 대신 `var(--app-max-width)`를 사용합니다.
+- 미디어 쿼리에는 CSS 변수를 쓸 수 없습니다. 폭을 바꾸면 `global.css`의 배경색 기준(`min-width: 481px`)과 `DesktopAppDownloadPanel`의 표시 기준도 함께 확인합니다.
