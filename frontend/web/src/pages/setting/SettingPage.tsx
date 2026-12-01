@@ -14,6 +14,7 @@ import logoutIcon from '../../assets/icons/logout.svg';
 import articlePersonIcon from '../../assets/icons/article_person.svg';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 import blockIcon from '../../assets/icons/block.svg';
+import chevronRightIcon from '../../assets/icons/chevron-right.svg';
 import NotificationToggle from './NotificationToggle';
 import WithdrawalModal from './WithdrawalModal';
 import type { NativePushControls } from '../../domain/push/NativePushRegistration';
@@ -117,6 +118,21 @@ const SettingPageContent = ({ push }: Props) => {
           프로필 수정
         </button>
       </div>
+      <div css={settingCardStyle}>
+        <Link
+          css={[settingRowStyle, settingLinkStyle]}
+          to="/setting/characters"
+        >
+          <span css={settingLabelStyle}>내 캐릭터</span>
+          <img
+            css={iconStyle}
+            src={chevronRightIcon}
+            alt=""
+            aria-hidden="true"
+          />
+        </Link>
+      </div>
+
       <div css={settingCardStyle}>
         <div css={settingRowStyle}>
           <span css={settingLabelStyle}>소셜 계정 이름</span>

@@ -9,6 +9,8 @@ import AdminGuard from './pages/admin/AdminGuard';
 import AlbumPage from './pages/album/AlbumPage/AlbumPage';
 import BlockedUsersPage from './pages/blocked-users/BlockedUsersPage';
 import CampusConnectPage from './pages/campus-connect/CampusConnectPage';
+import CharacterEditPage from './pages/character-edit/CharacterEditPage';
+import CharacterListPage from './pages/character-list/CharacterListPage';
 import ConsentPage from './pages/consent/ConsentPage';
 import DiaryDetailPage from './pages/diary-detail/DiaryDetailPage';
 import DiaryWritePage from './pages/diary-write/DiaryWritePage';
@@ -66,6 +68,15 @@ const App = () => {
             <Route
               path="/setting/blocked-users"
               element={<BlockedUsersPage />}
+            />
+            <Route path="/setting/characters" element={<CharacterListPage />} />
+            <Route
+              path="/setting/characters/new"
+              element={<CharacterEditPage />}
+            />
+            <Route
+              path="/setting/characters/:characterId"
+              element={<CharacterEditPage />}
             />
             <Route path="/admin/*" element={<AdminGuard />} />
           </Route>
