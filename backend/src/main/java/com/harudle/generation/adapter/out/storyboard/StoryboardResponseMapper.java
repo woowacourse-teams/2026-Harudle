@@ -1,15 +1,23 @@
 package com.harudle.generation.adapter.out.storyboard;
 
 import com.harudle.common.validation.TextValidator;
+import com.harudle.generation.diary.domain.CastMember;
 import com.harudle.generation.diary.domain.FocalColor;
 import com.harudle.generation.diary.domain.ScenePlan;
 import com.harudle.generation.diary.domain.StoryPanel;
 import com.harudle.generation.diary.domain.Storyboard;
+import com.harudle.generation.diary.service.port.dto.CastCandidate;
+import com.harudle.generation.diary.service.port.dto.StoryboardCastContext;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 public final class StoryboardResponseMapper {
+
+    static final String NO_VISIBLE_PERSON = "No person is visible.";
+    static final String NO_VISIBLE_EMOTION = "No character emotion; convey the mood through the scene.";
 
     private static final List<String> STORY_ROLES = List.of(
             "setup",
@@ -18,6 +26,7 @@ public final class StoryboardResponseMapper {
             "resolution"
     );
 
+    /** 기존 {@code cast_continuity} 응답을 스토리보드로 변환한다. */
     public Storyboard map(StoryboardResponse response) {
         validateResponse(response);
         validatePanels(response.panels());
@@ -26,6 +35,111 @@ public final class StoryboardResponseMapper {
         validateStoryRoleOrder(response.panels());
         return new Storyboard(response.title(), response.castContinuity(), panels,
                 mapVisualPlan(response.visualPlan(), panels));
+    }
+
+    /**
+     * 등장인물 구조 응답을 스토리보드로 변환한다.
+     *
+     * <p>등록 캐릭터의 이름, 외형과 기본 의상은 LLM 응답이 아니라 후보 스냅샷에서 채운다.
+     * 응답에는 후보 참조와 그날의 의상만 사용한다. {@code castContinuity}는 확정된 등장인물로 서버가 만든다.
+     */
+    public Storyboard map(StoryboardResponse response, StoryboardCastContext castContext) {
+        Objects.requireNonNull(castContext);
+        validateResponse(response);
+        validatePanels(response.panels());
+
+        List<CastMember> cast = mapCast(response.cast(), castContext);
+        List<StoryPanel> panels = mapPanels(response.panels().stream()
+                .map(StoryboardResponseMapper::fillPersonlessCharacters)
+                .toList());
+        validateStoryRoleOrder(response.panels());
+        return new Storyboard(response.title(), renderCastContinuity(cast, castContext), panels,
+                mapVisualPlan(response.visualPlan(), panels), cast);
+    }
+
+    /**
+     * 등장인물 구조에서 사람이 없는 패널은 LLM이 {@code characters}와 {@code emotion}을 비워 둘 수 있다.
+     * 이때만 고정 문장으로 채운다. 등장인물이 있는 패널의 빈 문장은 그대로 두어 도메인 검증에서 거절한다.
+     */
+    private static StoryboardResponse.Panel fillPersonlessCharacters(StoryboardResponse.Panel panel) {
+        if (panel == null || panel.castIds() == null || !panel.castIds().isEmpty()) {
+            return panel;
+        }
+        return new StoryboardResponse.Panel(panel.panelNumber(), panel.storyRole(), panel.caption(), panel.scene(),
+                orDefault(panel.characters(), NO_VISIBLE_PERSON), panel.castIds(),
+                orDefault(panel.emotion(), NO_VISIBLE_EMOTION), panel.props());
+    }
+
+    private static String orDefault(String text, String defaultText) {
+        return text == null || text.isBlank() ? defaultText : text;
+    }
+
+    private static List<CastMember> mapCast(
+            List<StoryboardResponse.CastEntry> entries,
+            StoryboardCastContext castContext
+    ) {
+        if (entries == null) {
+            throw new IllegalArgumentException("스토리보드 등장인물 목록은 필수입니다.");
+        }
+        if (entries.stream().anyMatch(entry -> entry == null)) {
+            throw new IllegalArgumentException("스토리보드 등장인물 목록에 null을 포함할 수 없습니다.");
+        }
+        return entries.stream()
+                .map(entry -> mapCastMember(entry, castContext))
+                .toList();
+    }
+
+    private static CastMember mapCastMember(StoryboardResponse.CastEntry entry, StoryboardCastContext castContext) {
+        if (entry.profile() == null || entry.profile().isBlank()) {
+            if (entry.label() == null || entry.label().isBlank()) {
+                throw new IllegalArgumentException("등록되지 않은 등장인물은 label이 필수입니다.");
+            }
+            return new CastMember(entry.id(), entry.label(), null, entry.appearance(), null, entry.outfitToday());
+        }
+        CastCandidate candidate = castContext.find(entry.profile().strip())
+                .orElseThrow(() -> new IllegalArgumentException("후보에 없는 캐릭터 프로필 참조입니다."));
+        return new CastMember(
+                entry.id(),
+                candidate.name(),
+                candidate.ref(),
+                candidate.appearance(),
+                candidate.defaultOutfit(),
+                entry.outfitToday(),
+                candidate.hair()
+        );
+    }
+
+    private static String renderCastContinuity(List<CastMember> cast, StoryboardCastContext castContext) {
+        if (cast.isEmpty()) {
+            return "No person appears in this story.";
+        }
+        return cast.stream()
+                .map(member -> renderCastMember(member, castContext))
+                .collect(Collectors.joining("\n"));
+    }
+
+    private static String renderCastMember(CastMember member, StoryboardCastContext castContext) {
+        StringBuilder line = new StringBuilder(member.id()).append(" — ").append(member.name());
+        if (member.registered()) {
+            castContext.find(member.profileRef())
+                    .ifPresent(candidate -> line.append(" (").append(candidate.relation()).append(')'));
+        }
+        line.append(": ").append(member.appearance() == null ? "no stated appearance." : sentence(member.appearance()));
+        if (member.hair() != null) {
+            line.append(" Hair: ").append(sentence(member.hair()));
+        }
+        if (member.defaultOutfit() != null) {
+            line.append(" Default outfit: ").append(sentence(member.defaultOutfit()));
+        }
+        if (member.outfitToday() != null) {
+            line.append(" Today's outfit: ").append(sentence(member.outfitToday()));
+        }
+        return line.toString();
+    }
+
+    private static String sentence(String text) {
+        char last = text.charAt(text.length() - 1);
+        return last == '.' || last == '!' || last == '?' ? text : text + ".";
     }
 
     private static ScenePlan mapVisualPlan(StoryboardResponse.VisualPlan visualPlan, List<StoryPanel> panels) {
@@ -70,7 +184,8 @@ public final class StoryboardResponseMapper {
                 panel.scene(),
                 panel.characters(),
                 panel.emotion(),
-                panel.props()
+                panel.props(),
+                panel.castIds()
         );
     }
 
