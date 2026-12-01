@@ -4,3 +4,6 @@ export const DIARY_GENERATION_ID_KEY = 'harudle:diary-generation-id';
 
 export const DIARY_GENERATION_TOAST_ID_KEY =
   'harudle:diary-generation-toast-id';
+
+export const APP_DOWNLOAD_SHEET_SHOWN_AT_KEY =
+  'harudle:app-download-sheet-shown-at';
