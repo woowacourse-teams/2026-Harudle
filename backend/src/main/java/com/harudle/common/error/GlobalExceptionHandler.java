@@ -69,6 +69,7 @@ import com.harudle.notification.service.exception.NotificationIntegrationUnavail
 import com.harudle.notification.service.exception.NotificationNotFoundException;
 import com.harudle.report.domain.InvalidReportException;
 import com.harudle.report.service.exception.ReportTargetNotFoundException;
+import com.harudle.search.service.exception.SearchUnavailableException;
 import com.harudle.share.service.exception.ShareGenerationFailedException;
 import com.harudle.share.service.exception.ShareNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -431,6 +432,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DiaryAlreadyPublishedException.class)
     ResponseEntity<ProblemDetail> handleDiaryAlreadyPublished(HttpServletRequest request) {
         return createResponse(ErrorType.DIARY_ALREADY_PUBLISHED, request);
+    }
+
+    @ExceptionHandler(SearchUnavailableException.class)
+    ResponseEntity<ProblemDetail> handleSearchUnavailable(HttpServletRequest request) {
+        return createResponse(ErrorType.SEARCH_UNAVAILABLE, request);
     }
 
     @ExceptionHandler(FeedIntegrationUnavailableException.class)

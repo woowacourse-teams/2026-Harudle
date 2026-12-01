@@ -253,6 +253,11 @@ public enum ErrorType {
             "Feed unavailable",
             "피드 연동 기능이 아직 구성되지 않았습니다."
     ),
+    SEARCH_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Search unavailable",
+            "검색을 준비하고 있습니다. 잠시 후 다시 시도해 주세요."
+    ),
     SHARE_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "Share not found",

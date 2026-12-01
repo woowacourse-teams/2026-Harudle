@@ -8,6 +8,9 @@ public record SearchApiProperties(
         boolean enabled,
         String fieldWeights,
         int rrfK,
-        Duration refreshInterval
+        Duration refreshInterval,
+        String apiKey,
+        String embeddingModel,
+        Duration queryEmbeddingTimeout
 ) {
 }

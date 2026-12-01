@@ -1,9 +1,13 @@
 package com.harudle.search.config;
 
+import com.harudle.feed.service.FeedListService;
 import com.harudle.search.infrastructure.FeedSearchIndexRefresher;
 import com.harudle.search.infrastructure.IndexField;
 import com.harudle.search.infrastructure.JdbcSearchDocumentLoader;
 import com.harudle.search.infrastructure.LuceneFeedSearchIndex;
+import com.harudle.search.infrastructure.OpenAiSearchClient;
+import com.harudle.search.infrastructure.OpenAiTextEmbedder;
+import com.harudle.search.service.FeedSearchService;
 import com.harudle.search.service.SearchIndexRefreshSignal;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
@@ -33,6 +37,16 @@ public class SearchIndexConfiguration {
             LuceneFeedSearchIndex index, ObjectProvider<SearchIndexRefreshSignal> signal) {
         return new FeedSearchIndexRefresher(new JdbcSearchDocumentLoader(jdbc, mapper), index,
                 Optional.ofNullable(signal.getIfAvailable()));
+    }
+
+    // 질의 임베딩은 사용자가 기다리는 동안 부르므로 짧은 제한 시간을 따로 둔다. 넘기면 BM25 결과만 준다.
+    @Bean
+    public FeedSearchService feedSearchService(LuceneFeedSearchIndex index, FeedSearchIndexRefresher refresher,
+            FeedListService feeds, SearchApiProperties properties, ObjectMapper mapper) {
+        OpenAiSearchClient client = new OpenAiSearchClient(
+                OpenAiSearchClient.httpClient(properties.queryEmbeddingTimeout()), mapper, properties.apiKey());
+        return new FeedSearchService(index, refresher::ready, new OpenAiTextEmbedder(client, properties.embeddingModel()),
+                feeds, properties.rrfK());
     }
 
     @Bean(destroyMethod = "shutdown")

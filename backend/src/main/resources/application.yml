@@ -157,6 +157,9 @@ harudle:
       field-weights: ${SEARCH_FIELD_WEIGHTS:title=1,caption=1,vlm_objects=1,vlm_actions=1,vlm_scene=1,vlm_moods=1,vlm_aliases=1,vlm_feelings=1,vlm_situations=1}
       rrf-k: ${SEARCH_RRF_K:60}
       refresh-interval: ${SEARCH_INDEX_REFRESH_INTERVAL:10s}
+      api-key: ${OPENAI_API_KEY:}
+      embedding-model: ${SEARCH_EMBEDDING_MODEL:text-embedding-3-small}
+      query-embedding-timeout: ${SEARCH_QUERY_EMBEDDING_TIMEOUT:1s}
     indexing:
       enabled: ${SEARCH_INDEXING_ENABLED:false}
       poll-interval: ${SEARCH_INDEXING_POLL_INTERVAL:5s}
