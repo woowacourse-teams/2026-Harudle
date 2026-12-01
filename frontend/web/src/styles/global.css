@@ -1,3 +1,8 @@
+/* 서비스 화면의 최대 폭. 미디어 쿼리에는 변수를 쓸 수 없어 같은 값을 직접 적는다. */
+:root {
+  --app-max-width: 480px;
+}
+
 html,
 body {
   width: 100%;
@@ -26,7 +31,7 @@ select {
 
 #root {
   width: 100%;
-  max-width: 430px;
+  max-width: var(--app-max-width);
   height: 100%;
   margin: 0 auto;
   box-shadow:

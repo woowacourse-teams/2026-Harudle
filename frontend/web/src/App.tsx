@@ -81,7 +81,7 @@ export default App;
 
 const appStyle = css`
   width: 100%;
-  max-width: 430px;
+  max-width: var(--app-max-width);
   height: 100%;
   margin: 0 auto;
 `;
