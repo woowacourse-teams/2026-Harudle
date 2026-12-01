@@ -1,7 +1,10 @@
 package com.harudle.character.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.harudle.character.config.CharacterGenerationProperties;
 import com.harudle.character.domain.CharacterAppearance;
 import com.harudle.character.domain.CharacterRole;
 import com.harudle.character.domain.UserCharacter;
@@ -10,6 +13,7 @@ import com.harudle.character.domain.appearance.HairColor;
 import com.harudle.character.domain.appearance.HairStyle;
 import com.harudle.character.domain.appearance.PetColor;
 import com.harudle.character.domain.appearance.PetSpecies;
+import com.harudle.character.repository.UserCharacterRepository;
 import com.harudle.generation.diary.service.port.dto.CastCandidate;
 import java.util.List;
 import java.util.UUID;
@@ -32,7 +36,7 @@ class CharacterCastCandidateSelectorTest {
         UserCharacter jiwoo = character(CharacterRole.PROTAGONIST, "지우", List.of("나"));
         UserCharacter absent = character(CharacterRole.FAMILY, "엄마", List.of());
 
-        List<CastCandidate> candidates = CharacterCastCandidateSelector.select(
+        List<CastCandidate> candidates = CharacterCastCandidateSelector.selectCandidates(
                 List.of(minji, doyun, jiwoo, absent),
                 "도윤이가 먼저 왔고 민지랑 셋이서 농구를 했다."
         );
@@ -50,7 +54,7 @@ class CharacterCastCandidateSelectorTest {
                 CharacterAppearance.pet(PetSpecies.MALTESE, PetColor.WHITE, ClothingColor.PINK), null);
         UserCharacter friend = character(CharacterRole.FRIEND, "민지", List.of());
 
-        List<CastCandidate> candidates = CharacterCastCandidateSelector.select(List.of(pet, friend), "콩이랑 민지");
+        List<CastCandidate> candidates = CharacterCastCandidateSelector.selectCandidates(List.of(pet, friend), "콩이랑 민지");
 
         assertThat(candidates.getFirst().relation()).isEqualTo("pet");
         assertThat(candidates.getFirst().appearance()).startsWith("nonhuman: white small Maltese dog");
@@ -67,7 +71,7 @@ class CharacterCastCandidateSelectorTest {
                 .toList();
         String diary = IntStream.rangeClosed(1, 9).mapToObj(index -> "친구" + index).reduce("", String::concat);
 
-        List<CastCandidate> candidates = CharacterCastCandidateSelector.select(characters, diary);
+        List<CastCandidate> candidates = CharacterCastCandidateSelector.selectCandidates(characters, diary);
 
         assertThat(candidates).hasSize(8);
         assertThat(candidates.getLast().ref()).isEqualTo("c8");
@@ -76,12 +80,31 @@ class CharacterCastCandidateSelectorTest {
     @Test
     @DisplayName("등록 캐릭터가 없거나 언급되지 않으면 빈 목록을 반환한다")
     void selectNothing() {
-        assertThat(CharacterCastCandidateSelector.select(List.of(), "혼자 산책했다.")).isEmpty();
-        assertThat(CharacterCastCandidateSelector.select(
+        assertThat(CharacterCastCandidateSelector.selectCandidates(List.of(), "혼자 산책했다.")).isEmpty();
+        assertThat(CharacterCastCandidateSelector.selectCandidates(
                 List.of(character(CharacterRole.FRIEND, "민지", List.of())), "혼자 산책했다.")).isEmpty();
     }
 
     private static UserCharacter character(CharacterRole role, String name, List<String> aliases) {
         return new UserCharacter(USER_ID, role, name, aliases, HUMAN, null);
+    }
+
+    @Test
+    @DisplayName("일기 생성 연결이 꺼져 있으면 접수용 후보 스냅샷을 만들지 않는다")
+    void selectSnapshotOnlyWhenGenerationEnabled() {
+        UserCharacterRepository repository = mock(UserCharacterRepository.class);
+        UserCharacter minji = character(CharacterRole.FRIEND, "민지", List.of("민지랑"));
+        when(repository.findAllByUserId(USER_ID)).thenReturn(List.of(minji));
+
+        var disabled = new CharacterCastCandidateSelector(repository, new CharacterGenerationProperties(false));
+        var enabled = new CharacterCastCandidateSelector(repository, new CharacterGenerationProperties(true));
+
+        assertThat(disabled.select(USER_ID, "민지랑 놀았다.")).isEmpty();
+        assertThat(enabled.select(USER_ID, "민지랑 놀았다.")).singleElement().satisfies(entry -> {
+            assertThat(entry.ref()).isEqualTo("c1");
+            assertThat(entry.characterId()).isEqualTo(minji.getId());
+            assertThat(entry.name()).isEqualTo("민지");
+            assertThat(entry.hair()).isEqualTo("long high ponytail, black hair");
+        });
     }
 }

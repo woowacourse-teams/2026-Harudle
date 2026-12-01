@@ -1,9 +1,12 @@
 package com.harudle.character.service;
 
+import com.harudle.character.config.CharacterGenerationProperties;
 import com.harudle.character.domain.CharacterPromptDescription;
 import com.harudle.character.domain.CharacterRole;
 import com.harudle.character.domain.UserCharacter;
 import com.harudle.character.repository.UserCharacterRepository;
+import com.harudle.generation.diary.domain.CastSnapshotEntry;
+import com.harudle.generation.diary.service.port.CastSnapshotSelector;
 import com.harudle.generation.diary.service.port.dto.CastCandidate;
 import com.harudle.generation.diary.service.port.dto.StoryboardCastContext;
 import java.util.ArrayList;
@@ -22,20 +25,62 @@ import org.springframework.transaction.annotation.Transactional;
  * 최종 연결은 스토리보드 LLM이 문맥으로 판단한다. 후보 참조는 c1부터 순서대로 붙인다.
  */
 @Service
-public class CharacterCastCandidateSelector {
+public class CharacterCastCandidateSelector implements CastSnapshotSelector {
 
     private final UserCharacterRepository repository;
+    private final boolean generationEnabled;
 
-    public CharacterCastCandidateSelector(UserCharacterRepository repository) {
+    public CharacterCastCandidateSelector(
+            UserCharacterRepository repository,
+            CharacterGenerationProperties generationProperties
+    ) {
         this.repository = repository;
+        this.generationEnabled = generationProperties.enabled();
     }
 
+    /** 생성 접수에 쓰는 후보 스냅샷이다. 일기 생성 연결이 꺼져 있으면 빈 목록이다. */
+    @Override
     @Transactional(readOnly = true)
-    public List<CastCandidate> select(UUID userId, String diaryText) {
-        return select(repository.findAllByUserId(userId), diaryText);
+    public List<CastSnapshotEntry> select(UUID userId, String diaryText) {
+        if (!generationEnabled) {
+            return List.of();
+        }
+        List<UserCharacter> selected = selectCharacters(repository.findAllByUserId(userId), diaryText);
+        List<CastSnapshotEntry> entries = new ArrayList<>();
+        for (int index = 0; index < selected.size(); index++) {
+            UserCharacter character = selected.get(index);
+            CastCandidate candidate = toCandidate(ref(index), character);
+            entries.add(new CastSnapshotEntry(
+                    candidate.ref(),
+                    character.getId(),
+                    character.getVersion() == null ? 0L : character.getVersion(),
+                    candidate.name(),
+                    candidate.relation(),
+                    candidate.aliases(),
+                    candidate.appearance(),
+                    candidate.defaultOutfit(),
+                    candidate.hair()
+            ));
+        }
+        return List.copyOf(entries);
     }
 
-    static List<CastCandidate> select(List<UserCharacter> characters, String diaryText) {
+    /** 기능 설정과 관계없이 저장된 캐릭터로 후보를 만든다. 실험과 미리보기에 쓴다. */
+    @Transactional(readOnly = true)
+    public List<CastCandidate> selectCandidates(UUID userId, String diaryText) {
+        return selectCandidates(repository.findAllByUserId(userId), diaryText);
+    }
+
+    static List<CastCandidate> selectCandidates(List<UserCharacter> characters, String diaryText) {
+        List<UserCharacter> selected = selectCharacters(characters, diaryText);
+        List<CastCandidate> candidates = new ArrayList<>();
+        for (int index = 0; index < selected.size(); index++) {
+            candidates.add(toCandidate(ref(index), selected.get(index)));
+        }
+        return List.copyOf(candidates);
+    }
+
+    private static List<UserCharacter> selectCharacters(List<UserCharacter> characters, String diaryText) {
         List<Match> matches = new ArrayList<>();
         for (UserCharacter character : characters) {
             if (character.getRole() == CharacterRole.PROTAGONIST) {
@@ -45,14 +90,14 @@ public class CharacterCastCandidateSelector {
             firstIndex(character, diaryText).ifPresent(index -> matches.add(new Match(character, index)));
         }
         matches.sort(Comparator.comparingInt(Match::index));
-        List<CastCandidate> candidates = new ArrayList<>();
-        for (Match match : matches) {
-            if (candidates.size() == StoryboardCastContext.MAX_CANDIDATE_COUNT) {
-                break;
-            }
-            candidates.add(toCandidate("c" + (candidates.size() + 1), match.character()));
-        }
-        return List.copyOf(candidates);
+        return matches.stream()
+                .limit(StoryboardCastContext.MAX_CANDIDATE_COUNT)
+                .map(Match::character)
+                .toList();
+    }
+
+    private static String ref(int index) {
+        return "c" + (index + 1);
     }
 
     private static OptionalInt firstIndex(UserCharacter character, String diaryText) {

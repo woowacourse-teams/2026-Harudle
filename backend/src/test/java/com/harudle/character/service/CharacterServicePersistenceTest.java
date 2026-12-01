@@ -165,7 +165,7 @@ class CharacterServicePersistenceTest extends ServiceIntegrationTestSupport {
         flushAndClear();
 
         assertThat(characterService.findAll(userId)).isEmpty();
-        assertThat(candidateSelector.select(userId, "민지랑 놀았다.")).isEmpty();
+        assertThat(candidateSelector.selectCandidates(userId, "민지랑 놀았다.")).isEmpty();
     }
 
     @Test
@@ -192,7 +192,7 @@ class CharacterServicePersistenceTest extends ServiceIntegrationTestSupport {
         characterService.create(userId, command(CharacterRole.FRIEND, "민지", List.of("민지랑")));
         flushAndClear();
 
-        var candidates = candidateSelector.select(userId, "퇴근하고 민지랑 떡볶이를 먹었다.");
+        var candidates = candidateSelector.selectCandidates(userId, "퇴근하고 민지랑 떡볶이를 먹었다.");
 
         assertThat(candidates).extracting(candidate -> candidate.ref() + " " + candidate.name())
                 .containsExactly("c1 지우", "c2 민지");
