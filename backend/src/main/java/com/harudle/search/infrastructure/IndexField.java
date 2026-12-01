@@ -3,7 +3,9 @@ package com.harudle.search.infrastructure;
 import com.harudle.search.domain.SearchDocument;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public enum IndexField {
 
@@ -24,6 +26,15 @@ public enum IndexField {
     IndexField(String fieldName, Function<SearchDocument, List<String>> extractor) {
         this.fieldName = fieldName;
         this.extractor = extractor;
+    }
+
+    /** "title=1,caption=1,vlm_objects=0.5" 형식의 칸 무게 글을 읽는다. */
+    public static Map<IndexField, Float> parseWeights(String spec) {
+        return Arrays.stream(spec.split(","))
+                .map(String::trim)
+                .filter(pair -> !pair.isEmpty())
+                .map(pair -> pair.split("="))
+                .collect(Collectors.toMap(pair -> from(pair[0].trim()), pair -> Float.parseFloat(pair[1].trim())));
     }
 
     public static IndexField from(String fieldName) {

@@ -152,6 +152,11 @@ harudle:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
   search:
+    api:
+      enabled: ${SEARCH_API_ENABLED:false}
+      field-weights: ${SEARCH_FIELD_WEIGHTS:title=1,caption=1,vlm_objects=1,vlm_actions=1,vlm_scene=1,vlm_moods=1,vlm_aliases=1,vlm_feelings=1,vlm_situations=1}
+      rrf-k: ${SEARCH_RRF_K:60}
+      refresh-interval: ${SEARCH_INDEX_REFRESH_INTERVAL:10s}
     indexing:
       enabled: ${SEARCH_INDEXING_ENABLED:false}
       poll-interval: ${SEARCH_INDEXING_POLL_INTERVAL:5s}

@@ -14,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,10 +103,7 @@ public class SearchEvalMain {
     }
 
     static Map<IndexField, Float> parseFieldWeights(String spec) {
-        return Arrays.stream(spec.split(","))
-                .map(pair -> pair.split("="))
-                .collect(Collectors.toMap(pair -> IndexField.from(pair[0].trim()),
-                        pair -> Float.parseFloat(pair[1].trim())));
+        return IndexField.parseWeights(spec);
     }
 
     static List<SearchDocument> readDocuments(Path corpusPath, Path vlmPath) {
