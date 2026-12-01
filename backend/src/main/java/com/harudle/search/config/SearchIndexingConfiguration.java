@@ -58,6 +58,9 @@ public class SearchIndexingConfiguration {
     }
 
     // 외부 AI 호출이 길어도 일기 생성과 다른 예약 작업을 막지 않도록 전용 스레드 하나를 쓴다.
+    // 스레드가 하나라서 같은 피드의 일감이 차례로 처리되고, 마지막 일감이 피드의 마지막 상태를 반영한다.
+    // 워커를 늘리면(스레드 수, 서버 수) 공개 확인과 저장 사이에 삭제나 숨김이 끼어 지운 피드의 문서가 다시 생길 수 있다.
+    // 그때는 저장 직전에 피드 행을 잠그고 공개 상태를 다시 확인해야 한다.
     @Bean(destroyMethod = "shutdown")
     public ThreadPoolTaskScheduler searchIndexingScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
