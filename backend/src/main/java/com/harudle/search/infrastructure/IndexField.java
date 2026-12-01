@@ -28,13 +28,33 @@ public enum IndexField {
         this.extractor = extractor;
     }
 
-    /** "title=1,caption=1,vlm_objects=0.5" 형식의 칸 무게 글을 읽는다. */
+    /**
+     * "title=1,caption=1,vlm_objects=0.5" 형식의 칸 무게 글을 읽는다.
+     *
+     * <p>Lucene은 음수, NaN, Infinity 무게를 검색할 때 거절한다. 잘못된 설정이 검색 요청에서 터지지 않도록 서버 시작 때 거절한다.
+     */
     public static Map<IndexField, Float> parseWeights(String spec) {
         return Arrays.stream(spec.split(","))
                 .map(String::trim)
                 .filter(pair -> !pair.isEmpty())
-                .map(pair -> pair.split("="))
-                .collect(Collectors.toMap(pair -> from(pair[0].trim()), pair -> Float.parseFloat(pair[1].trim())));
+                .map(IndexField::splitPair)
+                .collect(Collectors.toMap(pair -> from(pair[0]), pair -> weight(pair[0], pair[1])));
+    }
+
+    private static String[] splitPair(String pair) {
+        String[] parts = pair.split("=", -1);
+        if (parts.length != 2) {
+            throw new IllegalArgumentException("field weight must be name=value: " + pair);
+        }
+        return new String[] {parts[0].trim(), parts[1].trim()};
+    }
+
+    private static float weight(String fieldName, String value) {
+        float weight = Float.parseFloat(value);
+        if (!Float.isFinite(weight) || weight < 0) {
+            throw new IllegalArgumentException("field weight must be finite and >= 0: " + fieldName + "=" + value);
+        }
+        return weight;
     }
 
     public static IndexField from(String fieldName) {
