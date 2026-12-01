@@ -26,12 +26,12 @@ class JpaFeedSearchOutboxTest extends ServiceIntegrationTestSupport {
     @Autowired private FeedDeletionService deletion;
 
     private final UUID author = UUID.randomUUID();
+    private final UUID diary = UUID.randomUUID();
     private final UUID feed = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
         update("INSERT INTO users (id, name) VALUES (?, '작성자')", author);
-        UUID diary = UUID.randomUUID();
         update("INSERT INTO diaries (id, user_id, diary_date, source_text) VALUES (?, ?, CURRENT_DATE, '일기')",
                 diary, author);
         update("INSERT INTO feeds (id, diary_id, category_id) VALUES (?, ?, "
@@ -71,6 +71,31 @@ class JpaFeedSearchOutboxTest extends ServiceIntegrationTestSupport {
 
         assertThat(number("SELECT count(*) FROM feed_search_outbox WHERE feed_id = ? AND action = 'DELETE'", feed))
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("지운 피드를 가리켜도 같은 일기의 지우지 않은 피드에 색인할 일을 기록한다")
+    void enqueuesIndexForLiveFeedsOfSameDiary() {
+        UUID deletedSibling = UUID.randomUUID();
+        update("INSERT INTO feeds (id, diary_id, category_id, deleted_at) VALUES (?, ?, "
+                + "(SELECT id FROM categories WHERE name = '일상'), CURRENT_TIMESTAMP)", deletedSibling, diary);
+        UUID otherDiary = UUID.randomUUID();
+        UUID otherFeed = UUID.randomUUID();
+        update("INSERT INTO diaries (id, user_id, diary_date, source_text) VALUES (?, ?, CURRENT_DATE - 1, '일기')",
+                otherDiary, author);
+        insertFeed(otherFeed, otherDiary);
+
+        transactions.executeWithoutResult(status -> outbox.enqueueIndexForDiaryOf(deletedSibling));
+
+        assertThat(number("SELECT count(*) FROM feed_search_outbox WHERE feed_id = ? AND action = 'INDEX' "
+                + "AND status = 'PENDING'", feed)).isEqualTo(1);
+        assertThat(number("SELECT count(*) FROM feed_search_outbox WHERE feed_id = ?", deletedSibling)).isZero();
+        assertThat(number("SELECT count(*) FROM feed_search_outbox WHERE feed_id = ?", otherFeed)).isZero();
+    }
+
+    private void insertFeed(UUID feedId, UUID diaryId) {
+        update("INSERT INTO feeds (id, diary_id, category_id) VALUES (?, ?, "
+                + "(SELECT id FROM categories WHERE name = '일상'))", feedId, diaryId);
     }
 
     private void update(String sql, Object... values) {

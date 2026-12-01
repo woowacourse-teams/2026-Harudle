@@ -74,6 +74,42 @@ class AdminModerationServiceTest {
     }
 
     @Test
+    void hidingOrRestoringFeedEnqueuesSearchIndexingForItsDiary() {
+        var feed = ModerationTargetType.FEED;
+        when(repository.lockManageableTarget(feed, target)).thenReturn(true);
+        when(repository.lockOrCreate(feed, target)).thenReturn(ModerationState.initial(feed, target));
+        service.change(actor, feed, target, new ModerationChange(true, 0, "숨김"));
+
+        when(repository.lockOrCreate(feed, target)).thenReturn(new ModerationState(feed, target, true, 1, "숨김", actor, now));
+        service.change(actor, feed, target, new ModerationChange(false, 1, "해제"));
+
+        verify(searchOutbox, times(2)).enqueueIndexForDiaryOf(target);
+    }
+
+    @Test
+    void unchangedFeedStateDoesNotEnqueueSearchIndexing() {
+        var feed = ModerationTargetType.FEED;
+        when(repository.lockManageableTarget(feed, target)).thenReturn(true);
+        when(repository.lockOrCreate(feed, target)).thenReturn(new ModerationState(feed, target, true, 1, "숨김", actor, now));
+        service.change(actor, feed, target, new ModerationChange(true, 1, "다시 숨김"));
+        service.change(actor, feed, target, new ModerationChange(true, 0, "숨김"));
+        verifyNoInteractions(searchOutbox);
+    }
+
+    @Test
+    void userAndCommentChangesDoNotEnqueueSearchIndexing() {
+        when(repository.lockOrCreate(type, target)).thenReturn(ModerationState.initial(type, target));
+        service.change(actor, type, target, new ModerationChange(true, 0, "정지"));
+
+        var comment = ModerationTargetType.COMMENT;
+        when(repository.lockManageableTarget(comment, target)).thenReturn(true);
+        when(repository.lockOrCreate(comment, target)).thenReturn(ModerationState.initial(comment, target));
+        service.change(actor, comment, target, new ModerationChange(true, 0, "숨김"));
+
+        verifyNoInteractions(searchOutbox);
+    }
+
+    @Test
     void anonymousAndNonAdminDoNotReachTarget() {
         assertThatThrownBy(() -> service.change(null, type, target, new ModerationChange(true, 0, "정지")))
                 .isInstanceOf(AuthenticationRequiredException.class);
