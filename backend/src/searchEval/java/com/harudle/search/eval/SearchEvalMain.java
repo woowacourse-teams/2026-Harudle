@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -150,9 +151,11 @@ public class SearchEvalMain {
                 .toList();
     }
 
+    // 순위 열이 서버가 주는 실제 순서다. RRF와 BM25는 동점이 흔해서, 점수 열로 다시 정렬하는 도구(trec_eval 등)로
+    // 채점하면 동점끼리 순서가 바뀐다. 우리 채점 스크립트(eval.py)는 순위 열로 읽는다. 점수 열은 디버깅용으로 남긴다.
     private static List<String> toRunLines(Query query, List<SearchHit> hits, String runName) {
         return IntStream.range(0, hits.size())
-                .mapToObj(i -> String.format("%s Q0 %s %d %.6f %s",
+                .mapToObj(i -> String.format(Locale.ROOT, "%s Q0 %s %d %.6f %s",
                         query.id(), hits.get(i).feedId(), i + 1, hits.get(i).score(), runName))
                 .toList();
     }
