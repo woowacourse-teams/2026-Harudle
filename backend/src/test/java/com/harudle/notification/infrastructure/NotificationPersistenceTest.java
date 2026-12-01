@@ -29,6 +29,7 @@ import com.harudle.profile.service.DefaultPublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.support.FeedInteractionPersistenceTestSupport;
 import jakarta.servlet.http.Cookie;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -174,6 +175,147 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
                 .andExpect(jsonPath("$.unreadCount").value(1));
         assertThat(intValue("SELECT count(*) FROM notifications WHERE recipient_user_id = ? AND read_at IS NOT NULL",
                 recipientId)).isZero();
+    }
+
+    @Test
+    @DisplayName("전체 읽기는 페이지 밖 본인 알림도 처리하고 기존 읽음 시각과 다른 수신자는 보존한다")
+    void markAllOwnUnreadNotificationsAcrossPages() throws Exception {
+        List<UUID> comments = IntStream.range(0, 22).mapToObj(index ->
+                insertNotification(recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME.plusSeconds(index))).toList();
+        UUID like = insertNotification(recipientId, actorId, feedId, "LIKE", FIXTURE_TIME.minusSeconds(1));
+        UUID alreadyRead = comments.getFirst();
+        jdbc.update("UPDATE notifications SET read_at = ? WHERE id = ?", Timestamp.from(FIXTURE_TIME), alreadyRead);
+        UUID foreign = insertNotification(otherRecipientId, actorId, feedId, "COMMENT", FIXTURE_TIME);
+        String readAllPath = listPath() + "/read-all";
+
+        mockMvc.perform(recipient(get(listPath()).param("size", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].id").value(comments.getLast().toString()))
+                .andExpect(jsonPath("$.unreadCount").value(22));
+        profiles.resetCallCount();
+        mockMvc.perform(withCsrf(recipient(patch(readAllPath))))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        Instant firstReadAt = readAt(like);
+        assertThat(firstReadAt).isNotNull();
+        assertThat(comments.subList(1, comments.size())).allSatisfy(id -> assertThat(readAt(id)).isEqualTo(firstReadAt));
+        assertThat(readAt(alreadyRead)).isEqualTo(FIXTURE_TIME);
+        assertThat(readAt(foreign)).isNull();
+        assertThat(repository.countUnread(recipientId)).isZero();
+        assertThat(repository.countUnread(otherRecipientId)).isEqualTo(1);
+        assertThat(profiles.callCount()).isZero();
+
+        mockMvc.perform(withCsrf(recipient(patch(readAllPath)))).andExpect(status().isNoContent());
+        assertThat(readAt(like)).isEqualTo(firstReadAt);
+        assertThat(readAt(alreadyRead)).isEqualTo(FIXTURE_TIME);
+    }
+
+    @Test
+    @DisplayName("전체 읽기는 시작 시각 경계까지 변경하고 이후 알림은 미읽음으로 남긴다")
+    void bulkReadPreservesNotificationsCreatedAfterCutoff() {
+        UUID earlier = insertNotification(recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME.minusSeconds(1));
+        UUID boundary = insertNotification(recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME);
+        UUID later = insertNotification(recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME.plusSeconds(1));
+
+        transactions.executeWithoutResult(status ->
+                assertThat(repository.markAllRead(recipientId, FIXTURE_TIME)).isEqualTo(2));
+
+        assertThat(readAt(earlier)).isEqualTo(FIXTURE_TIME);
+        assertThat(readAt(boundary)).isEqualTo(FIXTURE_TIME);
+        assertThat(readAt(later)).isNull();
+        transactions.executeWithoutResult(status ->
+                assertThat(repository.markAllRead(recipientId, FIXTURE_TIME)).isZero());
+        assertThat(repository.countUnread(recipientId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("전체 읽기는 알림 ID 순서로 잠그고 잠금 대기 중 다른 요청이 기록한 읽음 시각을 보존한다")
+    void locksBulkReadTargetsInIdOrderAndPreservesConcurrentReadTime() throws Exception {
+        UUID lowId = UUID.fromString("00000000-0000-0000-0000-000000000031");
+        UUID highId = UUID.fromString("00000000-0000-0000-0000-000000000032");
+        insertNotification(highId, recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME);
+        insertNotification(lowId, recipientId, actorId, feedId, "COMMENT", FIXTURE_TIME);
+        Instant singleReadAt = FIXTURE_TIME.plusSeconds(1);
+        Instant bulkReadAt = FIXTURE_TIME.plusSeconds(2);
+        CountDownLatch highIdUpdated = new CountDownLatch(1);
+        CountDownLatch allowCommit = new CountDownLatch(1);
+        AtomicInteger bulkPid = new AtomicInteger();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> singleRead = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                assertThat(repository.markRead(highId, recipientId, singleReadAt)).isTrue();
+                highIdUpdated.countDown();
+                await(allowCommit);
+            }));
+            try {
+                assertThat(highIdUpdated.await(5, TimeUnit.SECONDS)).isTrue();
+                Future<Integer> bulkRead = executor.submit(() -> transactions.execute(status -> {
+                    bulkPid.set(intValue("SELECT pg_backend_pid()"));
+                    return repository.markAllRead(recipientId, bulkReadAt);
+                }));
+                awaitBlockedBackend(bulkPid);
+
+                assertThatThrownBy(() -> uuidValue(
+                        "SELECT id FROM notifications WHERE id = ? FOR NO KEY UPDATE NOWAIT", lowId))
+                        .rootCause().isInstanceOfSatisfying(SQLException.class,
+                                error -> assertThat(error.getSQLState()).isEqualTo("55P03"));
+
+                allowCommit.countDown();
+                singleRead.get(10, TimeUnit.SECONDS);
+                assertThat(bulkRead.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+                assertThat(readAt(lowId)).isEqualTo(bulkReadAt);
+                assertThat(readAt(highId)).isEqualTo(singleReadAt);
+            } finally {
+                allowCommit.countDown();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DELETED_FEED", "DELETED_DIARY", "WITHDRAWN_AUTHOR", "BLOCKED_ACTOR",
+            "BLOCKING_ACTOR", "BLOCKED_AUTHOR", "BLOCKING_AUTHOR", "RESTRICTED_FEED", "RESTRICTED_COMMENT",
+            "CANCELED_LIKE", "MISMATCHED_FEED_LIKE", "MISMATCHED_ACTOR_LIKE"})
+    @DisplayName("전체 읽기도 삭제·양방향 차단·관리자 숨김·원인 좋아요 가시성 조건을 따른다")
+    void bulkReadLeavesHiddenNotificationsUnchanged(String hiddenReason) {
+        UUID visibleActor = createMember();
+        UUID visible = insertNotification(recipientId, visibleActor, feedId, "COMMENT", FIXTURE_TIME);
+        UUID hiddenDiary = createDiary(otherRecipientId);
+        UUID hiddenFeed = createFeed(hiddenDiary);
+        String type = hiddenReason.endsWith("LIKE") ? "LIKE" : "COMMENT";
+        UUID hidden = insertNotification(recipientId, actorId, hiddenFeed, type, FIXTURE_TIME);
+        UUID sourceAction = uuidValue("SELECT source_action_id FROM notifications WHERE id = ?", hidden);
+        try {
+            switch (hiddenReason) {
+                case "DELETED_FEED" -> jdbc.update("UPDATE feeds SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", hiddenFeed);
+                case "DELETED_DIARY" -> jdbc.update("UPDATE diaries SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", hiddenDiary);
+                case "WITHDRAWN_AUTHOR" -> jdbc.update("UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", otherRecipientId);
+                case "BLOCKED_ACTOR", "BLOCKED_AUTHOR" -> jdbc.update(
+                        "INSERT INTO user_blocks (id, blocker_id, blocked_id) VALUES (?, ?, ?)", UUID.randomUUID(),
+                        recipientId, hiddenReason.endsWith("ACTOR") ? actorId : otherRecipientId);
+                case "BLOCKING_ACTOR", "BLOCKING_AUTHOR" -> jdbc.update(
+                        "INSERT INTO user_blocks (id, blocker_id, blocked_id) VALUES (?, ?, ?)", UUID.randomUUID(),
+                        hiddenReason.endsWith("ACTOR") ? actorId : otherRecipientId, recipientId);
+                case "RESTRICTED_FEED", "RESTRICTED_COMMENT" -> jdbc.update(
+                        "INSERT INTO moderation_states (target_type, target_id, restricted, version, reason, changed_at) "
+                                + "VALUES (?, ?, true, 1, '알림 숨김 검증', CURRENT_TIMESTAMP)",
+                        hiddenReason.endsWith("FEED") ? "FEED" : "COMMENT",
+                        hiddenReason.endsWith("FEED") ? hiddenFeed : sourceAction);
+                case "CANCELED_LIKE" -> jdbc.update("DELETE FROM feed_likes WHERE id = ?", sourceAction);
+                case "MISMATCHED_FEED_LIKE" -> jdbc.update("UPDATE notifications SET source_action_id = ? WHERE id = ?",
+                        validLikeSource(actorId, feedId, FIXTURE_TIME), hidden);
+                case "MISMATCHED_ACTOR_LIKE" -> jdbc.update("UPDATE notifications SET source_action_id = ? WHERE id = ?",
+                        validLikeSource(visibleActor, hiddenFeed, FIXTURE_TIME), hidden);
+                default -> throw new AssertionError("알림 숨김 조건을 확인하세요.");
+            }
+            assertThat(repository.findVisibleById(hidden)).isEmpty();
+
+            service.markAllRead(recipientId);
+
+            assertThat(readAt(hidden)).isNull();
+            assertThat(readAt(visible)).isNotNull();
+            assertThat(repository.countUnread(recipientId)).isZero();
+        } finally {
+            jdbc.update("DELETE FROM moderation_states WHERE target_id IN (?, ?)", hiddenFeed, sourceAction);
+        }
     }
 
     @Test
@@ -730,6 +872,8 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
     void requireTransactionAndRecipientForRepositoryUpdate() {
         UUID notice = insertNotification(recipientId, actorId, feedId, "LIKE", FIXTURE_TIME);
         assertThatThrownBy(() -> repository.markRead(notice, recipientId, FIXTURE_TIME))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> repository.markAllRead(recipientId, FIXTURE_TIME))
                 .isInstanceOf(IllegalTransactionStateException.class);
         transactions.executeWithoutResult(status ->
                 assertThat(repository.markRead(notice, otherRecipientId, FIXTURE_TIME)).isFalse());
