@@ -33,6 +33,9 @@ dependencies {
     implementation 'software.amazon.awssdk:s3'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'org.apache.lucene:lucene-core:10.6.0'
+    implementation 'org.apache.lucene:lucene-analysis-common:10.6.0'
+    implementation 'org.apache.lucene:lucene-analysis-nori:10.6.0'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -64,6 +67,10 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.test.output + sourceSets.maintenance.output
         runtimeClasspath += sourceSets.main.output + sourceSets.test.output + sourceSets.maintenance.output
     }
+    searchEval {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
 }
 
 configurations {
@@ -71,6 +78,8 @@ configurations {
     maintenanceRuntimeOnly.extendsFrom runtimeOnly
     maintenanceTestImplementation.extendsFrom testImplementation, maintenanceImplementation
     maintenanceTestRuntimeOnly.extendsFrom testRuntimeOnly, maintenanceRuntimeOnly
+    searchEvalImplementation.extendsFrom implementation
+    searchEvalRuntimeOnly.extendsFrom runtimeOnly
 }
 
 // This task is explicit: ordinary bootJar, test, and build never compile the conversion tool.
@@ -90,6 +99,26 @@ tasks.register('maintenanceTest', Test) {
     testClassesDirs = sourceSets.maintenanceTest.output.classesDirs
     classpath = sourceSets.maintenanceTest.runtimeClasspath
     shouldRunAfter tasks.named('test')
+}
+
+// Offline search evaluation: indexes a local corpus snapshot and writes a TREC run file. Never part of the server JAR.
+// ./gradlew searchEvalRun --args="<corpus.jsonl> <vlm.jsonl> <queries.tsv> <out.run> <run-name> <field-weights> [--mode bm25|knn|rrf --doc-emb .. --query-emb ..]"
+tasks.register('searchEvalRun', JavaExec) {
+    group = 'verification'
+    description = 'Runs the feed search core over golden-set queries and writes a TREC run file.'
+    mainClass = 'com.harudle.search.eval.SearchEvalMain'
+    classpath = sourceSets.searchEval.runtimeClasspath
+}
+
+// Interactive search over the local snapshot: type a query, see the top 10 with title and captions.
+// ./gradlew -q --console=plain searchQuery --args="<corpus.jsonl> <vlm.jsonl> <field-weights> [analyzer]"
+tasks.register('searchQuery', JavaExec) {
+    group = 'verification'
+    description = 'Searches the local feed snapshot interactively with the feed search core.'
+    mainClass = 'com.harudle.search.eval.SearchQueryMain'
+    classpath = sourceSets.searchEval.runtimeClasspath
+    standardInput = System.in
+    jvmArgs '-Dstdout.encoding=UTF-8'
 }
 
 tasks.register('resolveProductionDependencies') {
