@@ -6,6 +6,7 @@ import { guestFeedTrialHandlers } from './guestFeedTrialHandlers';
 import { handlers } from './handlers';
 import { feedHandlers } from './feedHandlers';
 import { blockHandlers } from './blockHandlers';
+import { characterHandlers } from './characterHandlers';
 import { notificationHandlers } from './notificationHandlers';
 
 export const worker = setupWorker(
@@ -16,5 +17,6 @@ export const worker = setupWorker(
   ...guestTrialHandlers,
   ...feedHandlers,
   ...blockHandlers,
+  ...characterHandlers,
   ...notificationHandlers,
 );

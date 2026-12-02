@@ -266,3 +266,29 @@ test('신규 회원은 로그인 콜백 뒤 약관을 확인하고 피드로 간
   await expect(page).toHaveURL('/');
   expect(refreshRequests).toBe(refreshRequestsAtConsent);
 });
+
+test('동의를 확인한 회원은 회원 화면 사이를 이동할 때 동의 상태를 다시 조회하지 않는다', async ({
+  page,
+}): Promise<void> => {
+  const agreementResponses: string[] = [];
+  page.on('response', (response): void => {
+    if (new URL(response.url()).pathname === '/api/v1/me/agreements') {
+      agreementResponses.push(response.url());
+    }
+  });
+
+  await page.goto('/album');
+  await expect(
+    page.getByRole('button', { name: '설정', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await expect(page).toHaveURL('/setting');
+  await expect(
+    page.getByText('카카오 · 하루들', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '홈', exact: true }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('combobox')).toBeVisible();
+
+  expect(agreementResponses).toHaveLength(1);
+});

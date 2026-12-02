@@ -1,25 +1,20 @@
 import { css } from '@emotion/react';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, Outlet, useLocation } from 'react-router';
+import { Link, Navigate, Outlet } from 'react-router';
 import {
   getAgreementStatus,
   type AgreementStatus,
 } from './domain/legal/agreements';
 import { RequestError, type ApiRequest } from './shared/api';
 import ActionButton from './shared/ActionButton';
-import DiaryGenerationNotice from './shared/DiaryGenerationNotice';
 import GuestTrialNotice from './pages/feed/guest-trial/GuestTrialNotice';
 import LoadingSpinner from './shared/LoadingSpinner';
 import { theme } from './styles/theme';
 import { CONSENT_COPY } from './pages/consent/copy';
 import { LOGIN_COPY } from './pages/login/copy';
 
+// 레이아웃 라우트로 유지되므로 회원 화면 사이를 이동할 때는 동의 상태를 다시 조회하지 않는다.
 const AgreementRoute = () => {
-  const location = useLocation();
-  return <AgreementCheck key={location.pathname} />;
-};
-
-const AgreementCheck = () => {
   const [request, setRequest] = useState<ApiRequest<AgreementStatus | null>>({
     status: 'loading',
   });
@@ -92,7 +87,6 @@ const AgreementCheck = () => {
     return <Navigate to="/consent" replace />;
   return (
     <>
-      <DiaryGenerationNotice />
       <GuestTrialNotice />
       <Outlet />
     </>

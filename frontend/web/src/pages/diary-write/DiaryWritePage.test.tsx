@@ -43,6 +43,15 @@ jest.mock('../../posthog/useErrorTracking', () => ({
 }));
 jest.mock('react-router', () => ({
   useNavigate: () => mockNavigate,
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+jest.mock('../../domain/character/character', () => ({
+  ...jest.requireActual<typeof import('../../domain/character/character')>(
+    '../../domain/character/character',
+  ),
+  getCharacters: (): Promise<never[]> => Promise.resolve([]),
 }));
 jest.mock('../../shared/ToastContext', () => ({
   useToastContext: () => ({ addToast: mockAddToast }),
