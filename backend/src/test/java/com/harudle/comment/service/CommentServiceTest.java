@@ -32,7 +32,6 @@ import com.harudle.notification.service.port.InAppNotificationRecorder.Broadcast
 import com.harudle.notification.service.port.InAppNotificationRecorder.Type;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
-import com.harudle.push.service.ReactionPushProperties;
 import com.harudle.push.service.port.FeedPushPublicationGuard;
 import com.harudle.push.service.port.ReactionPushOutbox;
 import com.harudle.push.service.port.ReactionPushOutbox.CommentCreated;
@@ -84,7 +83,7 @@ class CommentServiceTest {
     @BeforeEach
     void setUp() {
         service = new CommentService(repository, feeds, notifications, profileProvider, codec, publicationGuard,
-                pushOutbox, ReactionPushProperties.defaults(),
+                pushOutbox,
                 new DeadlockRetryingTransactions(mock(PlatformTransactionManager.class),
                         DeadlockRetryProperties.defaults()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -99,7 +98,7 @@ class CommentServiceTest {
                 .thenAnswer(invocation -> new CommentSnapshot(invocation.getArgument(0), FEED_ID, ACTOR_ID,
                         "<b>안녕 😀</b>", NOW));
         UUID participant = UUID.randomUUID();
-        when(repository.findPushParticipants(FEED_ID, ACTOR_ID, AUTHOR_ID, 50)).thenReturn(List.of(participant));
+        when(repository.findPushParticipants(FEED_ID, ACTOR_ID, AUTHOR_ID)).thenReturn(List.of(participant));
 
         var result = service.create(ACTOR_ID, FEED_ID, "  <b>안녕 😀</b> \n");
 
@@ -115,7 +114,7 @@ class CommentServiceTest {
         order.verify(feeds).adjustCounter(FEED_ID, CounterKind.COMMENT, CounterChange.ADDED);
         // 피드 잠금 뒤 회원 쌍 가드를 얻은 다음에 수신자를 계산해야 차단 저장과 직렬화된다.
         order.verify(publicationGuard).lockForPublication(Set.of(ACTOR_ID, AUTHOR_ID));
-        order.verify(repository).findPushParticipants(FEED_ID, ACTOR_ID, AUTHOR_ID, 50);
+        order.verify(repository).findPushParticipants(FEED_ID, ACTOR_ID, AUTHOR_ID);
         order.verify(notifications).recordAll(new Broadcast(commentId.getValue(), Type.COMMENT,
                 FEED_ID, ACTOR_ID, Set.of(AUTHOR_ID, participant), NOW));
         order.verify(pushOutbox).enqueueComment(new CommentCreated(commentId.getValue(), FEED_ID, ACTOR_ID,
@@ -131,7 +130,7 @@ class CommentServiceTest {
         when(repository.create(any(), any(), any(), eq("안녕"), eq(NOW))).thenReturn(snapshot(COMMENT_ID, ACTOR_ID));
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        when(repository.findPushParticipants(FEED_ID, ACTOR_ID, ACTOR_ID, 50)).thenReturn(List.of(first, second));
+        when(repository.findPushParticipants(FEED_ID, ACTOR_ID, ACTOR_ID)).thenReturn(List.of(first, second));
 
         service.create(ACTOR_ID, FEED_ID, "안녕");
 

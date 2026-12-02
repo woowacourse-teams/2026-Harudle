@@ -44,7 +44,7 @@ class PushMessageComposerTest {
     }
 
     @Test
-    @DisplayName("좋아요 묶음은 고정 개수로 본문을 만들고 닉네임을 못 쓰면 개수와 관계없이 누군가로 쓴다")
+    @DisplayName("좋아요 묶음은 고정 개수로 본문을 만들고 닉네임을 못 쓰면 한 명은 누군가로, 여러 명은 인원만 쓴다")
     void composesLikeDigestWithFixedCount() {
         UUID actor = UUID.randomUUID();
 
@@ -54,10 +54,11 @@ class PushMessageComposerTest {
         assertThat(many.body()).isEqualTo("하루님 외 2명이 좋아요를 눌렀어요.");
         assertThat(many.data()).containsEntry("type", "LIKE_DIGEST").containsEntry("likeCount", "3");
         PushMessage blocked = like(new LikeDigestContent(2, actor, false), "하루");
-        assertThat(blocked.body()).isEqualTo("누군가 좋아요를 눌렀어요.");
+        assertThat(blocked.body()).isEqualTo("2명이 좋아요를 눌렀어요.");
         assertThat(blocked.data()).containsEntry("likeCount", "2");
-        assertThat(like(new LikeDigestContent(3, null, false), null).body()).isEqualTo("누군가 좋아요를 눌렀어요.");
-        assertThat(like(new LikeDigestContent(3, actor, true), null).body()).isEqualTo("누군가 좋아요를 눌렀어요.");
+        assertThat(like(new LikeDigestContent(3, null, false), null).body()).isEqualTo("3명이 좋아요를 눌렀어요.");
+        assertThat(like(new LikeDigestContent(3, actor, true), null).body()).isEqualTo("3명이 좋아요를 눌렀어요.");
+        assertThat(like(new LikeDigestContent(1, actor, false), "하루").body()).isEqualTo("누군가 좋아요를 눌렀어요.");
     }
 
     private static PushMessage comment(CommentContent content, String nickname) {

@@ -138,7 +138,7 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         likes = new FeedLikeService(feedInteractionPort, feedLikeRepository, recorder, enabledOutbox,
                 retrying, clock);
         comments = new CommentService(commentRepository, feedInteractionPort, recorder, profileProvider, cursorCodec,
-                publicationGuard, contextOutbox, ReactionPushProperties.defaults(), retrying, clock);
+                publicationGuard, contextOutbox, retrying, clock);
     }
 
     @AfterEach
@@ -293,7 +293,7 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("고정된 작성자가 고정 뒤 탈퇴하면 개수는 그대로 두고 누군가 좋아요를 눌렀어요로 보낸다")
+    @DisplayName("고정된 작성자가 고정 뒤 탈퇴하면 개수는 그대로 두고 닉네임 없이 인원만 보낸다")
     void sendsWithoutNicknameWhenFixedActorWithdraws() throws Exception {
         UUID author = member("작성자");
         UUID first = device(author);
@@ -312,7 +312,7 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
 
         ArgumentCaptor<PushMessage> sent = ArgumentCaptor.forClass(PushMessage.class);
         verify(sender, times(2)).send(any(), sent.capture());
-        assertThat(sent.getAllValues().get(1).body()).isEqualTo("누군가 좋아요를 눌렀어요.");
+        assertThat(sent.getAllValues().get(1).body()).isEqualTo("2명이 좋아요를 눌렀어요.");
         assertThat(sent.getAllValues().get(1).data()).containsEntry("likeCount", "2");
         assertThat(jdbc.queryForObject("SELECT like_count FROM like_push_digests WHERE id = ?", Integer.class, digest))
                 .isEqualTo(2);
@@ -499,27 +499,25 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("참여자 상한은 제외 조건을 적용한 뒤 최근 댓글 순으로 세고 같은 시각이면 댓글 id가 큰 쪽을 남긴다")
-    void limitsParticipantsAfterExclusionWithStableTieBreak() {
+    @DisplayName("참여자는 인원 제한 없이 제외 조건에 걸리지 않은 모든 댓글 작성자다")
+    void returnsEveryParticipantWithoutLimit() {
         UUID a = member("에이");
         UUID feed = feed(a, base);
         UUID d = member("디");
-        UUID p1 = member("피1");
-        UUID p2 = member("피2");
-        UUID p3 = member("피3");
-        UUID p4 = member("피4");
-        comment(feed, p1, UUID.fromString("00000000-0000-0000-0000-000000000001"), base.plusSeconds(10));
-        comment(feed, p2, UUID.fromString("00000000-0000-0000-0000-000000000002"), base.plusSeconds(10));
-        comment(feed, p3, UUID.randomUUID(), base.plusSeconds(5));
-        comment(feed, p4, UUID.randomUUID(), base.plusSeconds(20));
-        block(p4, d);
+        List<UUID> expected = new ArrayList<>();
+        for (int index = 0; index < 60; index++) {
+            UUID participant = member("피" + index);
+            comment(feed, participant, UUID.randomUUID(), base.plusSeconds(index));
+            expected.add(participant);
+        }
+        UUID blocked = member("차단");
+        comment(feed, blocked, UUID.randomUUID(), base.plusSeconds(100));
+        block(blocked, d);
 
         List<UUID> participants = transactions.execute(status ->
-                commentRepository.findPushParticipants(feed, d, a, 2));
-        List<UUID> repeated = transactions.execute(status ->
-                commentRepository.findPushParticipants(feed, d, a, 2));
+                commentRepository.findPushParticipants(feed, d, a));
 
-        assertThat(participants).containsExactly(p2, p1).isEqualTo(repeated);
+        assertThat(participants).containsExactlyInAnyOrderElementsOf(expected);
     }
 
     @Test
@@ -870,7 +868,7 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("고정된 작성자가 고정 뒤 수신자와 차단 관계가 되면 개수는 그대로 두고 누군가 좋아요를 눌렀어요로 보낸다")
+    @DisplayName("고정된 작성자가 고정 뒤 수신자와 차단 관계가 되면 개수는 그대로 두고 닉네임 없이 인원만 보낸다")
     void sendsWithoutNicknameWhenRecipientBlocksFixedActor() throws Exception {
         UUID author = member("작성자");
         UUID first = device(author);
@@ -890,7 +888,7 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         ArgumentCaptor<PushMessage> sent = ArgumentCaptor.forClass(PushMessage.class);
         verify(sender, times(2)).send(any(), sent.capture());
         assertThat(sent.getAllValues().get(0).body()).isEqualTo("디님 외 1명이 좋아요를 눌렀어요.");
-        assertThat(sent.getAllValues().get(1).body()).isEqualTo("누군가 좋아요를 눌렀어요.");
+        assertThat(sent.getAllValues().get(1).body()).isEqualTo("2명이 좋아요를 눌렀어요.");
         assertThat(sent.getAllValues().get(1).data()).containsEntry("likeCount", "2");
         assertThat(jdbc.queryForObject("SELECT status FROM notification_outbox WHERE push_registration_id = ?",
                 String.class, second)).isEqualTo("SENT");

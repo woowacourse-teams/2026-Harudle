@@ -390,8 +390,8 @@ class FeedPushDeliveryWorkerTest {
     }
 
     @Test
-    @DisplayName("댓글 작성자 닉네임을 읽지 못해도 누군가로 보내고 작업을 실패시키지 않는다")
-    void sendsCommentWithoutNicknameWhenProfileReadFails() throws Exception {
+    @DisplayName("댓글 작성자 닉네임을 읽지 못하면 보내지 않고 다시 시도한다")
+    void retriesCommentWhenNicknameReadFails() throws Exception {
         UUID actor = UUID.randomUUID();
         JdbcPushDeliveryQueue.Claim comment = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(),
                 claim.feedId(), claim.registrationId(), claim.lockToken(), claim.lockedUntil(), 1, NOW,
@@ -403,11 +403,57 @@ class FeedPushDeliveryWorkerTest {
 
         worker.runBatch();
 
+        verify(sender, never()).send(any(), any());
+        verify(queue).retry(eq(comment), any(), eq("NICKNAME_UNAVAILABLE"), eq(NOW));
+        verify(queue, never()).sent(any(), any());
+        verify(queue, never()).cancel(any(), any());
+    }
+
+    @Test
+    @DisplayName("좋아요가 1개이고 누른 사람을 밝힐 수 없으면 보내지 않는다")
+    void cancelsSingleLikeWithoutNickname() throws Exception {
+        UUID actor = UUID.randomUUID();
+        JdbcPushDeliveryQueue.Claim digest = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(),
+                claim.feedId(), claim.registrationId(), claim.lockToken(), claim.lockedUntil(), 1, NOW,
+                PushEventType.LIKE_DIGEST);
+        when(queue.claim(NOW)).thenReturn(Optional.of(digest), Optional.empty());
+        when(fixation.prepare(digest, NOW)).thenReturn(LikeDigestFixation.DigestPreparation.READY);
+        when(queue.target(digest, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F1", 0,
+                new JdbcPushDeliveryQueue.LikeDigestContent(1, actor, false))));
+
+        worker.runBatch();
+
+        verify(sender, never()).send(any(), any());
+        verify(queue).cancel(digest, NOW);
+        verify(nicknames, never()).findNickname(any());
+    }
+
+    @Test
+    @DisplayName("좋아요가 1개일 때 닉네임 조회가 실패해도 보내지 않고, 여러 개면 인원만 적어 보낸다")
+    void handlesLikeNicknameReadFailureByCount() throws Exception {
+        UUID actor = UUID.randomUUID();
+        JdbcPushDeliveryQueue.Claim single = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(),
+                claim.feedId(), claim.registrationId(), claim.lockToken(), claim.lockedUntil(), 1, NOW,
+                PushEventType.LIKE_DIGEST);
+        JdbcPushDeliveryQueue.Claim many = new JdbcPushDeliveryQueue.Claim(UUID.randomUUID(), claim.eventId(),
+                claim.feedId(), claim.registrationId(), UUID.randomUUID(), claim.lockedUntil(), 1, NOW,
+                PushEventType.LIKE_DIGEST);
+        when(queue.claim(NOW)).thenReturn(Optional.of(single), Optional.of(many), Optional.empty());
+        when(fixation.prepare(any(), eq(NOW))).thenReturn(LikeDigestFixation.DigestPreparation.READY);
+        when(queue.target(single, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F1", 0,
+                new JdbcPushDeliveryQueue.LikeDigestContent(1, actor, true))));
+        when(queue.target(many, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F2", 0,
+                new JdbcPushDeliveryQueue.LikeDigestContent(3, actor, true))));
+        when(nicknames.findNickname(actor)).thenThrow(new IllegalStateException("닉네임 조회 실패"));
+
+        worker.runBatch();
+
+        verify(queue).cancel(single, NOW);
+        verify(sender, never()).send(eq("F1"), any());
         ArgumentCaptor<PushMessage> sent = ArgumentCaptor.forClass(PushMessage.class);
-        verify(sender).send(eq("F1"), sent.capture());
-        assertThat(sent.getValue().body()).isEqualTo("누군가 참여한 만화에 댓글을 남겼어요.");
-        verify(fixation, never()).prepare(any(), any());
-        verify(queue).sent(comment, NOW);
+        verify(sender).send(eq("F2"), sent.capture());
+        assertThat(sent.getValue().body()).isEqualTo("3명이 좋아요를 눌렀어요.");
+        verify(queue).sent(many, NOW);
     }
 
     private FirebaseMessagingException error(MessagingErrorCode messaging, ErrorCode general) {
