@@ -47,7 +47,7 @@ public record Storyboard(
             return null;
         }
         if (cast.stream().anyMatch(member -> member == null)) {
-            throw new IllegalArgumentException("등장인물 목록에 null을 포함할 수 없습니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.CAST_MISSING, "등장인물 목록에 null을 포함할 수 없습니다.");
         }
         List<CastMember> copiedCast = List.copyOf(cast);
         validateCastSize(copiedCast);
@@ -59,13 +59,13 @@ public record Storyboard(
 
     private static void validateNoPanelCastIds(List<StoryPanel> panels) {
         if (panels.stream().anyMatch(panel -> !panel.castIds().isEmpty())) {
-            throw new IllegalArgumentException("등장인물 목록 없이 패널 등장인물 ID를 지정할 수 없습니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_WITHOUT_CAST, "등장인물 목록 없이 패널 등장인물 ID를 지정할 수 없습니다.");
         }
     }
 
     private static void validateCastSize(List<CastMember> cast) {
         if (cast.size() > MAX_CAST_SIZE) {
-            throw new IllegalArgumentException(
+            throw new StoryboardCastException(StoryboardCastException.Reason.CAST_TOO_MANY,
                     "등장인물은 최대 %d명까지 지정할 수 있습니다.".formatted(MAX_CAST_SIZE)
             );
         }
@@ -75,7 +75,7 @@ public record Storyboard(
         Set<String> castIds = new HashSet<>();
         for (CastMember member : cast) {
             if (!castIds.add(member.id())) {
-                throw new IllegalArgumentException("등장인물 ID는 중복될 수 없습니다.");
+                throw new StoryboardCastException(StoryboardCastException.Reason.CAST_ID_DUPLICATED, "등장인물 ID는 중복될 수 없습니다.");
             }
         }
         return castIds;
@@ -85,7 +85,7 @@ public record Storyboard(
         Set<String> profileRefs = new HashSet<>();
         for (CastMember member : cast) {
             if (member.registered() && !profileRefs.add(member.profileRef())) {
-                throw new IllegalArgumentException("같은 캐릭터 프로필을 두 등장인물에 연결할 수 없습니다.");
+                throw new StoryboardCastException(StoryboardCastException.Reason.PROFILE_REF_DUPLICATED, "같은 캐릭터 프로필을 두 등장인물에 연결할 수 없습니다.");
             }
         }
     }
@@ -94,12 +94,12 @@ public record Storyboard(
         Set<String> appearedCastIds = new HashSet<>();
         for (StoryPanel panel : panels) {
             if (!castIds.containsAll(panel.castIds())) {
-                throw new IllegalArgumentException("패널 등장인물 ID는 등장인물 목록에 있어야 합니다.");
+                throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_ID_UNKNOWN, "패널 등장인물 ID는 등장인물 목록에 있어야 합니다.");
             }
             appearedCastIds.addAll(panel.castIds());
         }
         if (!appearedCastIds.equals(castIds)) {
-            throw new IllegalArgumentException("모든 등장인물은 최소 한 패널에 등장해야 합니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.CAST_NOT_IN_PANEL, "모든 등장인물은 최소 한 패널에 등장해야 합니다.");
         }
     }
 

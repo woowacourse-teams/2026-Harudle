@@ -53,7 +53,7 @@ class QwenStoryboardGeneratorTest {
     private final Call.Factory calls = mock(Call.Factory.class);
     private final Call call = mock(Call.class);
     private final ExternalApiLogger logger = mock(ExternalApiLogger.class);
-    private final StoryboardJsonCodec codec = new StoryboardJsonCodec(mapper, new StoryboardResponseMapper());
+    private final StoryboardJsonCodec codec = new StoryboardJsonCodec(mapper, new StoryboardResponseMapper(), new SimpleMeterRegistry());
     private final QwenStoryboardSettings settings = QwenStoryboardSettings.defaults();
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final StoryboardGenerationRequest input = new StoryboardGenerationRequest("발표 전에 노트북이 업데이트됐다.",

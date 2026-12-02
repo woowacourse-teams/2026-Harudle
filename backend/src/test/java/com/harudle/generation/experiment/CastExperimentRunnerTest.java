@@ -274,8 +274,8 @@ class CastExperimentRunnerTest {
         return new GeminiStoryboardGenerator(
                 models,
                 properties,
-                JsonMapper.builder().build(),
-                new StoryboardResponseMapper(),
+                new StoryboardJsonCodec(JsonMapper.builder().build(), new StoryboardResponseMapper(), new SimpleMeterRegistry()),
+                
                 failureReporter(),
                 new GeminiStageMetrics(new SimpleMeterRegistry()),
                 new GeminiStoryboardCallScope()
@@ -289,8 +289,7 @@ class CastExperimentRunnerTest {
     ) {
         String apiKey = env("OPENAI_API_KEY")
                 .orElseThrow(() -> new IllegalStateException("OPENAI_API_KEY가 필요합니다."));
-        StoryboardJsonCodec codec = spy(new StoryboardJsonCodec(JsonMapper.builder().build(),
-                new StoryboardResponseMapper()));
+        StoryboardJsonCodec codec = spy(new StoryboardJsonCodec(JsonMapper.builder().build(), new StoryboardResponseMapper(), new SimpleMeterRegistry()));
         doAnswer(invocation -> {
             rawStoryboard.set(invocation.getArgument(0));
             return invocation.callRealMethod();

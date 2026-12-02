@@ -7,9 +7,11 @@ import com.harudle.generation.adapter.out.gemini.GeminiStoryboardResponseSchema;
 import com.harudle.generation.diary.domain.CastMember;
 import com.harudle.generation.diary.domain.StoryPanel;
 import com.harudle.generation.diary.domain.Storyboard;
+import com.harudle.generation.diary.domain.StoryboardCastException;
 import com.harudle.generation.diary.service.port.dto.CastCandidate;
 import com.harudle.generation.diary.service.port.dto.StoryboardCastContext;
 import com.harudle.generation.diary.service.port.dto.StoryboardGenerationRequest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -28,7 +30,9 @@ class StoryboardCastResponseTest {
     );
 
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final StoryboardJsonCodec codec = new StoryboardJsonCodec(mapper, new StoryboardResponseMapper());
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final StoryboardJsonCodec codec = new StoryboardJsonCodec(mapper, new StoryboardResponseMapper(),
+            meterRegistry);
     private final StoryboardGenerationRequest castRequest = new StoryboardGenerationRequest("일기", "프롬프트")
             .withCastContext(new StoryboardCastContext(List.of(PROTAGONIST, FRIEND)));
 
@@ -176,6 +180,31 @@ class StoryboardCastResponseTest {
         assertThatThrownBy(() -> codec.decode(json, castRequest))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("후보에 없는 캐릭터 프로필 참조");
+        assertThat(castRejections(StoryboardCastException.Reason.PROFILE_REF_UNKNOWN)).isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("어느 컷에도 없는 인물은 기존 응답 처리 실패로 두고 고정된 원인만 지표에 남긴다")
+    void countCastNotInPanel() {
+        String json = castJson(
+                List.of(castEntry("p1", "c1", "", "", ""), castEntry("p2", "", "clerk", "", "")),
+                List.of(List.of("p1"), List.of("p1"), List.of(), List.of())
+        );
+
+        assertThat(castRejections(StoryboardCastException.Reason.CAST_NOT_IN_PANEL)).isZero();
+        assertThatThrownBy(() -> codec.decode(json, castRequest))
+                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOfSatisfying(StoryboardCastException.class, exception -> assertThat(exception.reason())
+                        .isEqualTo(StoryboardCastException.Reason.CAST_NOT_IN_PANEL));
+        assertThat(castRejections(StoryboardCastException.Reason.CAST_NOT_IN_PANEL)).isEqualTo(1.0);
+        assertThat(castRejections(StoryboardCastException.Reason.PROFILE_REF_UNKNOWN)).isZero();
+    }
+
+    private double castRejections(StoryboardCastException.Reason reason) {
+        return meterRegistry.get(StoryboardJsonCodec.CAST_REJECTION_METRIC)
+                .tag("reason", reason.name())
+                .counter()
+                .count();
     }
 
     @Test

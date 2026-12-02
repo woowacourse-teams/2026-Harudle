@@ -6,6 +6,7 @@ import com.harudle.generation.diary.domain.FocalColor;
 import com.harudle.generation.diary.domain.ScenePlan;
 import com.harudle.generation.diary.domain.StoryPanel;
 import com.harudle.generation.diary.domain.Storyboard;
+import com.harudle.generation.diary.domain.StoryboardCastException;
 import com.harudle.generation.diary.service.port.dto.CastCandidate;
 import com.harudle.generation.diary.service.port.dto.StoryboardCastContext;
 import java.util.List;
@@ -79,10 +80,10 @@ public final class StoryboardResponseMapper {
             StoryboardCastContext castContext
     ) {
         if (entries == null) {
-            throw new IllegalArgumentException("스토리보드 등장인물 목록은 필수입니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.CAST_MISSING, "스토리보드 등장인물 목록은 필수입니다.");
         }
         if (entries.stream().anyMatch(entry -> entry == null)) {
-            throw new IllegalArgumentException("스토리보드 등장인물 목록에 null을 포함할 수 없습니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.CAST_MISSING, "스토리보드 등장인물 목록에 null을 포함할 수 없습니다.");
         }
         return entries.stream()
                 .map(entry -> mapCastMember(entry, castContext))
@@ -92,12 +93,13 @@ public final class StoryboardResponseMapper {
     private static CastMember mapCastMember(StoryboardResponse.CastEntry entry, StoryboardCastContext castContext) {
         if (entry.profile() == null || entry.profile().isBlank()) {
             if (entry.label() == null || entry.label().isBlank()) {
-                throw new IllegalArgumentException("등록되지 않은 등장인물은 label이 필수입니다.");
+                throw new StoryboardCastException(StoryboardCastException.Reason.UNREGISTERED_LABEL_MISSING, "등록되지 않은 등장인물은 label이 필수입니다.");
             }
             return new CastMember(entry.id(), entry.label(), null, entry.appearance(), null, entry.outfitToday());
         }
         CastCandidate candidate = castContext.find(entry.profile().strip())
-                .orElseThrow(() -> new IllegalArgumentException("후보에 없는 캐릭터 프로필 참조입니다."));
+                .orElseThrow(() -> new StoryboardCastException(
+                        StoryboardCastException.Reason.PROFILE_REF_UNKNOWN, "후보에 없는 캐릭터 프로필 참조입니다."));
         return new CastMember(
                 entry.id(),
                 candidate.name(),

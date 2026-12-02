@@ -100,4 +100,17 @@ class CastSnapshotPersistenceTest extends ServiceIntegrationTestSupport {
                 .rootCause()
                 .hasMessageContaining("ck_generation_prompts_cast_pair");
     }
+
+    @Test
+    @DisplayName("등록 캐릭터용 프롬프트는 공백뿐인 값으로 저장할 수 없다")
+    void rejectBlankCastPromptInDatabase() {
+        assertThatThrownBy(() -> entityManager.createNativeQuery("""
+                        INSERT INTO generation_prompts (
+                            storyboard_prompt_text, image_style_prompt_text, image_asset_object_key,
+                            cast_storyboard_prompt_text, cast_image_style_prompt_text
+                        ) VALUES ('스토리보드', '화풍', 'references/style.png', E'\\n  ', '등장인물 화풍')
+                        """).executeUpdate())
+                .rootCause()
+                .hasMessageContaining("ck_generation_prompts_cast_pair");
+    }
 }

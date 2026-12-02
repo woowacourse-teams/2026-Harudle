@@ -44,14 +44,14 @@ public record StoryPanel(
             return List.of();
         }
         if (castIds.stream().anyMatch(castId -> castId == null)) {
-            throw new IllegalArgumentException("패널 등장인물 ID에 null을 포함할 수 없습니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_ID_INVALID, "패널 등장인물 ID에 null을 포함할 수 없습니다.");
         }
         List<String> normalized = castIds.stream().map(String::strip).toList();
         if (normalized.stream().anyMatch(castId -> !CastMember.ID_PATTERN.matcher(castId).matches())) {
-            throw new IllegalArgumentException("패널 등장인물 ID는 p1부터 p99까지의 형식이어야 합니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_ID_INVALID, "패널 등장인물 ID는 p1부터 p99까지의 형식이어야 합니다.");
         }
         if (normalized.stream().distinct().count() != normalized.size()) {
-            throw new IllegalArgumentException("한 패널에 같은 등장인물 ID를 중복 지정할 수 없습니다.");
+            throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_ID_INVALID, "한 패널에 같은 등장인물 ID를 중복 지정할 수 없습니다.");
         }
         return normalized;
     }

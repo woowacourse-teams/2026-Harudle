@@ -13,7 +13,6 @@ import com.harudle.common.logging.ExternalApiResponseDiagnostics;
 import com.harudle.generation.adapter.out.gemini.client.GeminiStoryboardCallScope;
 import com.harudle.generation.adapter.out.storyboard.StoryboardJsonCodec;
 import com.harudle.generation.adapter.out.storyboard.StoryboardRequestRenderer;
-import com.harudle.generation.adapter.out.storyboard.StoryboardResponseMapper;
 import com.harudle.generation.config.GeminiGenerationProperties;
 import com.harudle.generation.diary.domain.GenerationTokenUsage;
 import com.harudle.generation.diary.domain.Storyboard;
@@ -29,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import tools.jackson.databind.ObjectMapper;
 
 public final class GeminiStoryboardGenerator implements StoryboardGenerator {
 
@@ -48,15 +46,14 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
     public GeminiStoryboardGenerator(
             Models models,
             GeminiGenerationProperties properties,
-            ObjectMapper objectMapper,
-            StoryboardResponseMapper responseMapper,
+            StoryboardJsonCodec codec,
             GeminiFailureReporter failureReporter,
             GeminiStageMetrics stageMetrics,
             GeminiStoryboardCallScope callScope
     ) {
         this.models = models;
         this.properties = properties;
-        this.codec = new StoryboardJsonCodec(objectMapper, responseMapper);
+        this.codec = Objects.requireNonNull(codec);
         this.failureReporter = failureReporter;
         this.stageMetrics = Objects.requireNonNull(stageMetrics);
         this.callScope = Objects.requireNonNull(callScope);
