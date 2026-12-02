@@ -160,6 +160,12 @@ harudle:
       api-key: ${OPENAI_API_KEY:}
       embedding-model: ${SEARCH_EMBEDDING_MODEL:text-embedding-3-small}
       query-embedding-timeout: ${SEARCH_QUERY_EMBEDDING_TIMEOUT:1s}
+      # 공감 질의만 LLM 재정렬. 켜면 검색할 때 질의와 위 50개 피드 글이 OpenAI로 간다(개인정보처리방침 확인 후 켠다).
+      empathy:
+        enabled: ${SEARCH_EMPATHY_ENABLED:false}
+        threshold: ${SEARCH_EMPATHY_THRESHOLD:}
+        rerank-model: ${SEARCH_EMPATHY_RERANK_MODEL:gpt-6-luna}
+        rerank-timeout: ${SEARCH_EMPATHY_RERANK_TIMEOUT:3s}
     indexing:
       enabled: ${SEARCH_INDEXING_ENABLED:false}
       poll-interval: ${SEARCH_INDEXING_POLL_INTERVAL:5s}

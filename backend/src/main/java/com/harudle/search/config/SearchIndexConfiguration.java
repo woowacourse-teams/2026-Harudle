@@ -2,11 +2,14 @@ package com.harudle.search.config;
 
 import com.harudle.feed.service.FeedListService;
 import com.harudle.search.infrastructure.FeedSearchIndexRefresher;
+import com.harudle.search.infrastructure.IntentCentroids;
 import com.harudle.search.infrastructure.IndexField;
 import com.harudle.search.infrastructure.JdbcSearchDocumentLoader;
 import com.harudle.search.infrastructure.LuceneFeedSearchIndex;
+import com.harudle.search.infrastructure.OpenAiEmpathyReranker;
 import com.harudle.search.infrastructure.OpenAiSearchClient;
 import com.harudle.search.infrastructure.OpenAiTextEmbedder;
+import com.harudle.search.service.EmpathyReranking;
 import com.harudle.search.service.FeedSearchService;
 import com.harudle.search.service.SearchIndexRefreshSignal;
 import java.util.Optional;
@@ -46,7 +49,21 @@ public class SearchIndexConfiguration {
         OpenAiSearchClient client = new OpenAiSearchClient(
                 OpenAiSearchClient.httpClient(properties.queryEmbeddingTimeout()), mapper, properties.apiKey());
         return new FeedSearchService(index, refresher::ready, new OpenAiTextEmbedder(client, properties.embeddingModel()),
-                feeds, properties.rrfK());
+                feeds, properties.rrfK(), empathyReranking(index, properties, mapper));
+    }
+
+    // 재정렬은 질의 임베딩보다 오래 걸리므로(약 2초) 시간 제한을 따로 둔다. 넘기면 RRF 순서를 그대로 쓴다.
+    private static Optional<EmpathyReranking> empathyReranking(LuceneFeedSearchIndex index, SearchApiProperties properties,
+            ObjectMapper mapper) {
+        if (!properties.empathyEnabled()) {
+            return Optional.empty();
+        }
+        SearchApiProperties.Empathy empathy = properties.empathy();
+        OpenAiSearchClient client = new OpenAiSearchClient(
+                OpenAiSearchClient.httpClient(empathy.rerankTimeout()), mapper, properties.apiKey());
+        return Optional.of(new EmpathyReranking(
+                IntentCentroids.load(mapper, properties.embeddingModel(), empathy.threshold()),
+                new OpenAiEmpathyReranker(client, mapper, empathy.rerankModel()), index));
     }
 
     @Bean(destroyMethod = "shutdown")

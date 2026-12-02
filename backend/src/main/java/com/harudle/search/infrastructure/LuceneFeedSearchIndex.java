@@ -7,9 +7,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.TokenStream;
@@ -54,7 +56,7 @@ public class LuceneFeedSearchIndex implements FeedSearchIndex {
 
     private final Map<IndexField, Float> fieldWeights;
     private final Analyzer analyzer;
-    private volatile IndexSearcher searcher;
+    private volatile Snapshot snapshot;
 
     public LuceneFeedSearchIndex(Map<IndexField, Float> fieldWeights) {
         this(fieldWeights, KoreanAnalyzerSettings.DEFAULT);
@@ -75,7 +77,10 @@ public class LuceneFeedSearchIndex implements FeedSearchIndex {
         try (IndexWriter writer = new IndexWriter(directory, config)) {
             writer.addDocuments(documents.stream().map(this::toLuceneDocument).toList());
             writer.commit();
-            searcher = new IndexSearcher(DirectoryReader.open(directory));
+            // 검색기와 문서 글을 한 번에 바꿔서, 검색 결과의 피드 글을 다른 색인에서 꺼내지 않게 한다.
+            Map<String, SearchDocument> byId = new HashMap<>();
+            documents.forEach(document -> byId.put(document.feedId(), document.withEmbedding(null)));
+            snapshot = new Snapshot(new IndexSearcher(DirectoryReader.open(directory)), Map.copyOf(byId));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -95,11 +100,18 @@ public class LuceneFeedSearchIndex implements FeedSearchIndex {
         return run(new KnnFloatVectorQuery(EMBEDDING, queryVector, size), size);
     }
 
+    @Override
+    public Optional<SearchDocument> document(String feedId) {
+        Snapshot current = snapshot;
+        return current == null ? Optional.empty() : Optional.ofNullable(current.documents().get(feedId));
+    }
+
     private List<SearchHit> run(Query luceneQuery, int size) {
-        IndexSearcher current = searcher;
-        if (current == null) {
+        Snapshot currentSnapshot = snapshot;
+        if (currentSnapshot == null) {
             throw new IllegalStateException("index() must be called before search()");
         }
+        IndexSearcher current = currentSnapshot.searcher();
         try {
             ScoreDoc[] scoreDocs = current.search(luceneQuery, size).scoreDocs;
             StoredFields storedFields = current.storedFields();
@@ -162,5 +174,8 @@ public class LuceneFeedSearchIndex implements FeedSearchIndex {
         }
 
         return tokens;
+    }
+
+    private record Snapshot(IndexSearcher searcher, Map<String, SearchDocument> documents) {
     }
 }
