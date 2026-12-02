@@ -28,6 +28,14 @@ done
 storyboard_text=$(cat "$storyboard_file")
 image_style_text=$(cat "$image_style_file")
 
+# 줄바꿈이나 공백만 있는 파일은 빈 프롬프트가 되므로 SQL을 만들지 않는다.
+for text in "$storyboard_text" "$image_style_text"; do
+    if [[ -z "${text//[[:space:]]/}" ]]; then
+        echo "prompt file has no content" >&2
+        exit 65
+    fi
+done
+
 # 달러 인용 태그가 프롬프트 본문에 나오면 SQL이 깨지므로 본문에 없는 태그를 고른다.
 tag="harudle_cast_prompt"
 while [[ "$storyboard_text" == *"\$${tag}\$"* || "$image_style_text" == *"\$${tag}\$"* ]]; do

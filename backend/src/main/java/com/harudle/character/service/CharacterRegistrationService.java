@@ -42,9 +42,10 @@ public class CharacterRegistrationService {
             return character;
         }
         String sourceText = character.getAppearanceText();
+        boolean pet = character.getRole().pet();
         AppearanceTranslation translation;
         try {
-            translation = translator.translate(sourceText, character.getRole().pet());
+            translation = translator.translate(sourceText, pet);
         } catch (CharacterTranslationUnavailableException exception) {
             Throwable cause = exception.getCause();
             LOGGER.atWarn()
@@ -56,7 +57,7 @@ public class CharacterRegistrationService {
         }
         try {
             return characterService.applyAppearanceTranslation(
-                    userId, character.getId(), sourceText, translation
+                    userId, character.getId(), sourceText, pet, translation
             );
         } catch (CharacterNotFoundException exception) {
             // 변환하는 동안 다른 요청이 캐릭터를 삭제했다. 저장 요청 자체는 성공했으므로 저장 당시 상태를 반환한다.

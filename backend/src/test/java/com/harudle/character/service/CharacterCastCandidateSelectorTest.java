@@ -44,7 +44,7 @@ class CharacterCastCandidateSelectorTest {
     @DisplayName("후보에는 변환해 둔 외형, 머리와 기본 의상을 담는다")
     void fillPromptDescription() {
         UserCharacter pet = new UserCharacter(USER_ID, CharacterRole.PET, "콩이", List.of(), "흰색 말티즈, 분홍 목줄");
-        pet.applyAppearanceTranslation("흰색 말티즈, 분홍 목줄",
+        pet.applyAppearanceTranslation("흰색 말티즈, 분홍 목줄", true,
                 new AppearanceTranslation(true, "white maltese dog, pink collar", null, null, null));
         UserCharacter friend = character(CharacterRole.FRIEND, "민지", List.of());
 
@@ -100,7 +100,7 @@ class CharacterCastCandidateSelectorTest {
 
     private static UserCharacter character(CharacterRole role, String name, List<String> aliases) {
         UserCharacter character = new UserCharacter(USER_ID, role, name, aliases, PONYTAIL);
-        character.applyAppearanceTranslation(PONYTAIL,
+        character.applyAppearanceTranslation(PONYTAIL, false,
                 new AppearanceTranslation(true, null, "long high ponytail, black hair", null, null));
         return character;
     }

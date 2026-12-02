@@ -78,7 +78,9 @@ deploy/scripts/cast_generation_prompt_sql.sh \
 ## 적용 순서
 
 1. V47, V48 마이그레이션이 포함된 백엔드를 배포한다. 기능 플래그가 꺼져 있으면 기존 생성은 바뀌지 않는다.
-2. `CHARACTER_TRANSLATION_PROVIDER`를 설정해 외형 설명 변환을 켠다. 꺼져 있으면 모든 캐릭터를 기본 모습으로 그린다.
+2. `CHARACTER_TRANSLATION_PROVIDER`를 설정해 외형 설명 변환을 켠다. `none`이면 새 변환을 하지 않는다.
+   변환이 끝나지 않은 캐릭터(`NONE`, `PENDING`, `REJECTED`)는 기본 모습으로 그리고, 이미 `APPLIED`인 캐릭터는
+   저장된 영어 외형을 계속 쓴다.
 3. 등록 캐릭터용 프롬프트를 담은 새 프롬프트 버전을 추가한다.
 4. `CHARACTER_PROFILE_GENERATION_ENABLED=true`로 바꾸고 백엔드를 재생성한다.
 5. 되돌릴 때는 플래그를 끈다. 이미 스냅샷이 남은 대기 작업은 그 프롬프트 버전으로 끝까지 처리한다.

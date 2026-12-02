@@ -41,7 +41,7 @@ class CharacterRegistrationServiceTest {
         UserCharacter translated = character(APPEARANCE);
         when(characterService.create(USER_ID, command)).thenReturn(saved);
         when(translator.translate(APPEARANCE, false)).thenReturn(TRANSLATION);
-        when(characterService.applyAppearanceTranslation(USER_ID, saved.getId(), APPEARANCE, TRANSLATION))
+        when(characterService.applyAppearanceTranslation(USER_ID, saved.getId(), APPEARANCE, false, TRANSLATION))
                 .thenReturn(translated);
 
         assertThat(registrationService.create(USER_ID, command)).isSameAs(translated);
@@ -69,7 +69,7 @@ class CharacterRegistrationServiceTest {
 
         assertThat(registrationService.create(USER_ID, command)).isSameAs(saved);
         assertThat(saved.needsAppearanceTranslation()).isTrue();
-        verify(characterService, never()).applyAppearanceTranslation(any(), any(), any(), any());
+        verify(characterService, never()).applyAppearanceTranslation(any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -79,7 +79,7 @@ class CharacterRegistrationServiceTest {
         UserCharacter saved = character(APPEARANCE);
         when(characterService.update(USER_ID, saved.getId(), 0L, command)).thenReturn(saved);
         when(translator.translate(APPEARANCE, false)).thenReturn(TRANSLATION);
-        when(characterService.applyAppearanceTranslation(eq(USER_ID), eq(saved.getId()), eq(APPEARANCE), any()))
+        when(characterService.applyAppearanceTranslation(eq(USER_ID), eq(saved.getId()), eq(APPEARANCE), eq(false), any()))
                 .thenThrow(new CharacterNotFoundException());
 
         assertThat(registrationService.update(USER_ID, saved.getId(), 0L, command)).isSameAs(saved);

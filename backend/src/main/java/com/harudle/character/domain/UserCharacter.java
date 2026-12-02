@@ -123,13 +123,18 @@ public class UserCharacter {
     }
 
     /**
-     * 외형 설명의 변환 결과를 저장한다. 변환 중 원문이 바뀌었을 수 있으므로 변환에 쓴 원문이 현재 원문과
-     * 같을 때만 저장한다. 저장했으면 true를 반환한다.
+     * 외형 설명의 변환 결과를 저장한다. 변환하는 동안 원문이나 사람·반려동물 구분이 바뀌었을 수 있으므로
+     * 변환에 쓴 원문과 구분이 지금과 같을 때만 저장한다. 다르면 결과를 버리고 변환 대기 상태를 유지한다.
+     * 저장했으면 true를 반환한다.
      *
      * <p>반려동물은 머리와 의상을 쓰지 않으며, 어떤 동물인지 나오지 않으면 반영하지 않는다.
      */
-    public boolean applyAppearanceTranslation(String sourceText, AppearanceTranslation translation) {
-        if (appearanceText == null || !appearanceText.equals(sourceText)) {
+    public boolean applyAppearanceTranslation(
+            String sourceText,
+            boolean translatedAsPet,
+            AppearanceTranslation translation
+    ) {
+        if (appearanceText == null || !appearanceText.equals(sourceText) || translatedAsPet != role.pet()) {
             return false;
         }
         Objects.requireNonNull(translation, "외형 변환 결과는 필수입니다.");

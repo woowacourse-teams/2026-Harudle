@@ -17,7 +17,7 @@ class CharacterPromptDescriptionTest {
     void describeHuman() {
         UserCharacter character = new UserCharacter(USER_ID, CharacterRole.PROTAGONIST, "지우", List.of(),
                 APPEARANCE);
-        character.applyAppearanceTranslation(APPEARANCE, new AppearanceTranslation(true, "round glasses",
+        character.applyAppearanceTranslation(APPEARANCE, false, new AppearanceTranslation(true, "round glasses",
                 "chin-length bob, dark brown hair", "mustard hoodie, blue jeans", null));
 
         CharacterPromptDescription description = CharacterPromptDescription.from(character);
@@ -30,7 +30,7 @@ class CharacterPromptDescriptionTest {
     @DisplayName("소품이 없으면 사람 표시만 남기고 머리가 없으면 기본 참조 머리를 쓰도록 비운다")
     void describeHumanWithoutExtras() {
         UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "도윤", List.of(), "흰 티셔츠");
-        character.applyAppearanceTranslation("흰 티셔츠",
+        character.applyAppearanceTranslation("흰 티셔츠", false,
                 new AppearanceTranslation(true, null, null, "white t-shirt", null));
 
         CharacterPromptDescription description = CharacterPromptDescription.from(character);
@@ -44,7 +44,7 @@ class CharacterPromptDescriptionTest {
         UserCharacter none = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), null);
         UserCharacter pending = new UserCharacter(USER_ID, CharacterRole.FRIEND, "도윤", List.of(), APPEARANCE);
         UserCharacter rejected = new UserCharacter(USER_ID, CharacterRole.FRIEND, "서연", List.of(), "아이유처럼");
-        rejected.applyAppearanceTranslation("아이유처럼", AppearanceTranslation.rejected("실제 인물은 그릴 수 없어요."));
+        rejected.applyAppearanceTranslation("아이유처럼", false, AppearanceTranslation.rejected("실제 인물은 그릴 수 없어요."));
 
         CharacterPromptDescription expected = new CharacterPromptDescription("human-form", null, null);
         assertThat(CharacterPromptDescription.from(none)).isEqualTo(expected);
@@ -60,7 +60,7 @@ class CharacterPromptDescriptionTest {
         assertThat(CharacterPromptDescription.from(pet))
                 .isEqualTo(new CharacterPromptDescription("nonhuman: small pet animal", null, null));
 
-        pet.applyAppearanceTranslation("흰색 말티즈, 분홍 목줄",
+        pet.applyAppearanceTranslation("흰색 말티즈, 분홍 목줄", true,
                 new AppearanceTranslation(true, "white maltese dog, pink collar", null, null, null));
 
         assertThat(CharacterPromptDescription.from(pet))

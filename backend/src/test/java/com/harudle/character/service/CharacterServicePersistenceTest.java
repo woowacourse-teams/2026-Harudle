@@ -179,7 +179,7 @@ class CharacterServicePersistenceTest extends ServiceIntegrationTestSupport {
     void selectCandidatesFromStoredCharacters() {
         UserCharacter jiwoo = characterService.create(userId, command(CharacterRole.PROTAGONIST, "지우", List.of()));
         characterService.create(userId, command(CharacterRole.FRIEND, "민지", List.of("민지랑")));
-        characterService.applyAppearanceTranslation(userId, jiwoo.getId(), APPEARANCE, new AppearanceTranslation(
+        characterService.applyAppearanceTranslation(userId, jiwoo.getId(), APPEARANCE, false, new AppearanceTranslation(
                 true, "round glasses", "chin-length bob, dark brown hair", null, null));
         flushAndClear();
 

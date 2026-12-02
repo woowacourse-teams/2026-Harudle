@@ -101,10 +101,10 @@ class UserCharacterTest {
         UserCharacter applied = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), APPEARANCE);
         UserCharacter rejected = new UserCharacter(USER_ID, CharacterRole.FRIEND, "도윤", List.of(), "아이유처럼 생김");
 
-        assertThat(applied.applyAppearanceTranslation(APPEARANCE, new AppearanceTranslation(true,
+        assertThat(applied.applyAppearanceTranslation(APPEARANCE, false, new AppearanceTranslation(true,
                 "round glasses", "chin-length bob, dark brown hair", null, "주근깨는 그림에 반영되지 않아요.")))
                 .isTrue();
-        rejected.applyAppearanceTranslation("아이유처럼 생김",
+        rejected.applyAppearanceTranslation("아이유처럼 생김", false,
                 AppearanceTranslation.rejected("실제 인물을 닮게 그릴 수는 없어요."));
 
         assertThat(applied.getAppearanceStatus()).isEqualTo(AppearanceStatus.APPLIED);
@@ -122,7 +122,7 @@ class UserCharacterTest {
     void fillDefaultRejectedNote() {
         UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), "착하고 잘 웃음");
 
-        character.applyAppearanceTranslation("착하고 잘 웃음", AppearanceTranslation.rejected(null));
+        character.applyAppearanceTranslation("착하고 잘 웃음", false, AppearanceTranslation.rejected(null));
 
         assertThat(character.getAppearanceStatus()).isEqualTo(AppearanceStatus.REJECTED);
         assertThat(character.getAppearanceNote()).isEqualTo(UserCharacter.NOTHING_DRAWABLE_NOTE);
@@ -134,9 +134,9 @@ class UserCharacterTest {
         UserCharacter kong = new UserCharacter(USER_ID, CharacterRole.PET, "콩이", List.of(), "흰색 말티즈");
         UserCharacter unknown = new UserCharacter(USER_ID, CharacterRole.PET, "나비", List.of(), "귀여움");
 
-        kong.applyAppearanceTranslation("흰색 말티즈",
+        kong.applyAppearanceTranslation("흰색 말티즈", true,
                 new AppearanceTranslation(true, "white maltese dog", "fluffy hair", "red coat", null));
-        unknown.applyAppearanceTranslation("귀여움", new AppearanceTranslation(true, null, null, "red coat", null));
+        unknown.applyAppearanceTranslation("귀여움", true, new AppearanceTranslation(true, null, null, "red coat", null));
 
         assertThat(kong.getPromptAppearance()).isEqualTo("white maltese dog");
         assertThat(kong.getPromptHair()).isNull();
@@ -149,7 +149,7 @@ class UserCharacterTest {
     @DisplayName("외형 설명이나 사람·반려동물 구분이 바뀌면 이전 변환 결과를 지우고 다시 변환한다")
     void resetTranslationWhenSourceChanges() {
         UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "콩이", List.of(), "빨간 반다나");
-        character.applyAppearanceTranslation("빨간 반다나",
+        character.applyAppearanceTranslation("빨간 반다나", false,
                 new AppearanceTranslation(true, "red bandana", null, null, null));
 
         character.update(CharacterRole.FRIEND, "콩이", List.of("콩"), "빨간 반다나");
@@ -161,11 +161,28 @@ class UserCharacterTest {
     }
 
     @Test
+    @DisplayName("사람으로 시작한 변환이 반려동물로 바꾼 뒤 늦게 도착하면 버리고 변환 대기로 둔다")
+    void ignoreTranslationFromPreviousRole() {
+        UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "콩이", List.of(), "흰색, 빨간 반다나");
+        character.update(CharacterRole.PET, "콩이", List.of(), "흰색, 빨간 반다나");
+
+        boolean applied = character.applyAppearanceTranslation("흰색, 빨간 반다나", false,
+                new AppearanceTranslation(true, "red bandana", "white hair", null, null));
+
+        assertThat(applied).isFalse();
+        assertThat(character.getAppearanceStatus()).isEqualTo(AppearanceStatus.PENDING);
+        assertThat(character.getPromptAppearance()).isNull();
+        assertThat(character.applyAppearanceTranslation("흰색, 빨간 반다나", true,
+                new AppearanceTranslation(true, "white dog, red bandana", null, null, null))).isTrue();
+        assertThat(character.getPromptAppearance()).isEqualTo("white dog, red bandana");
+    }
+
+    @Test
     @DisplayName("변환 결과는 원문이 그대로일 때만 저장하고 설명을 지우면 NONE으로 돌아간다")
     void ignoreStaleTranslation() {
         UserCharacter character = new UserCharacter(USER_ID, CharacterRole.FRIEND, "민지", List.of(), "곰돌이 티셔츠");
 
-        assertThat(character.applyAppearanceTranslation("별 귀걸이",
+        assertThat(character.applyAppearanceTranslation("별 귀걸이", false,
                 new AppearanceTranslation(true, "star earrings", null, null, null))).isFalse();
         assertThat(character.getPromptAppearance()).isNull();
 

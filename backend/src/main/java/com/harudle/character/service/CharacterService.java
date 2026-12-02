@@ -95,11 +95,12 @@ public class CharacterService {
             UUID userId,
             UUID characterId,
             String sourceText,
+            boolean translatedAsPet,
             AppearanceTranslation translation
     ) {
         UserCharacter character = repository.findByIdAndUserId(characterId, userId)
                 .orElseThrow(CharacterNotFoundException::new);
-        if (character.applyAppearanceTranslation(sourceText, translation)) {
+        if (character.applyAppearanceTranslation(sourceText, translatedAsPet, translation)) {
             return save(character);
         }
         return character;
