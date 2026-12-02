@@ -5,7 +5,7 @@ export const CHARACTER_EDIT_COPY = {
   role: '관계',
   protagonistTaken: '주인공은 한 명만 등록할 수 있어요.',
   name: '이름',
-  namePlaceholder: '일기에 쓰는 이름 (예: 민지)',
+  namePlaceholder: '만화에 나올 이름 (예: 민지)',
   aliases: '별칭',
   aliasPlaceholder: '예: 민지야, 우리 언니',
   aliasAdd: '추가',

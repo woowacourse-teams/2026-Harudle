@@ -14,5 +14,5 @@ export const DIARY_WRITE_COPY = {
   characterTipMentioned: '등장 캐릭터',
   characterRegister: '캐릭터 등록',
   characterManage: '캐릭터 관리',
-  characterChips: '이 일기에 나올 등록 캐릭터',
+  characterChips: '이 만화에 나올 등록 캐릭터',
 } as const;

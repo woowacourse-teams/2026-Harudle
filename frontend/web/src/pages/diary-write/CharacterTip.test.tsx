@@ -41,7 +41,7 @@ describe('일기 작성의 캐릭터 안내', (): void => {
     render(<CharacterTip diaryContent="도윤이랑 민지랑 농구를 했다." />);
 
     const chips = await screen.findByRole('list', {
-      name: '이 일기에 나올 등록 캐릭터',
+      name: '이 만화에 나올 등록 캐릭터',
     });
     expect(
       within(chips)
@@ -83,7 +83,7 @@ describe('일기 작성의 캐릭터 안내', (): void => {
     resolve([jiwoo]);
 
     expect(
-      await screen.findByRole('list', { name: '이 일기에 나올 등록 캐릭터' }),
+      await screen.findByRole('list', { name: '이 만화에 나올 등록 캐릭터' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByTestId('character-chip-skeleton'),
