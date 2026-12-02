@@ -31,6 +31,10 @@ import { PUSH_COPY } from './copy';
 const mockProfile = jest.fn<() => Promise<{ id: string }>>();
 const mockPostMessage = jest.fn<(message: string) => void>();
 const mockUpdate = jest.fn<typeof updatePushRegistration>();
+jest.mock(
+  '../../assets/icons/settings-notification.svg',
+  () => 'settings-notification.svg',
+);
 jest.mock('../user/profile', () => ({ getUserProfile: () => mockProfile() }));
 jest.mock('./pushRegistration', () => ({
   ...jest.requireActual<typeof import('./pushRegistration')>(

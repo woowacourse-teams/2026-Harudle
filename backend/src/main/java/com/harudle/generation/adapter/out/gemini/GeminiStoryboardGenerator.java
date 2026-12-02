@@ -13,7 +13,6 @@ import com.harudle.common.logging.ExternalApiResponseDiagnostics;
 import com.harudle.generation.adapter.out.gemini.client.GeminiStoryboardCallScope;
 import com.harudle.generation.adapter.out.storyboard.StoryboardJsonCodec;
 import com.harudle.generation.adapter.out.storyboard.StoryboardRequestRenderer;
-import com.harudle.generation.adapter.out.storyboard.StoryboardResponseMapper;
 import com.harudle.generation.config.GeminiGenerationProperties;
 import com.harudle.generation.diary.domain.GenerationTokenUsage;
 import com.harudle.generation.diary.domain.Storyboard;
@@ -26,9 +25,9 @@ import com.harudle.generation.diary.service.port.StoryboardGenerator;
 import com.harudle.generation.diary.service.port.dto.GeneratedStoryboard;
 import com.harudle.generation.diary.service.port.dto.StoryboardGenerationRequest;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import tools.jackson.databind.ObjectMapper;
 
 public final class GeminiStoryboardGenerator implements StoryboardGenerator {
 
@@ -47,15 +46,14 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
     public GeminiStoryboardGenerator(
             Models models,
             GeminiGenerationProperties properties,
-            ObjectMapper objectMapper,
-            StoryboardResponseMapper responseMapper,
+            StoryboardJsonCodec codec,
             GeminiFailureReporter failureReporter,
             GeminiStageMetrics stageMetrics,
             GeminiStoryboardCallScope callScope
     ) {
         this.models = models;
         this.properties = properties;
-        this.codec = new StoryboardJsonCodec(objectMapper, responseMapper);
+        this.codec = Objects.requireNonNull(codec);
         this.failureReporter = failureReporter;
         this.stageMetrics = Objects.requireNonNull(stageMetrics);
         this.callScope = Objects.requireNonNull(callScope);
@@ -79,7 +77,7 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
             phase = "provider";
             response = callProvider(preparedRequest, context);
             phase = "response";
-            GeneratedStoryboard storyboard = processResponse(response, context);
+            GeneratedStoryboard storyboard = processResponse(response, request);
             stageMetrics.record(OPERATION, null, System.nanoTime() - startedAt, response);
             return storyboard;
         } catch (AiGenerationException exception) {
@@ -92,7 +90,10 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
     private PreparedRequest prepareRequest(StoryboardGenerationRequest request) {
         try {
             String requestText = createRequestText(request);
-            GenerateContentConfig config = createGenerateContentConfig(request.storyboardPromptText());
+            GenerateContentConfig config = createGenerateContentConfig(
+                    request.storyboardPromptText(),
+                    GeminiStoryboardResponseSchema.schemaFor(request)
+            );
             return new PreparedRequest(requestText, config);
         } catch (Exception exception) {
             checkActive(request.attemptContext());
@@ -131,8 +132,9 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
 
     private GeneratedStoryboard processResponse(
             GenerateContentResponse response,
-            Optional<StoryboardAttemptContext> context
+            StoryboardGenerationRequest request
     ) {
+        Optional<StoryboardAttemptContext> context = request.attemptContext();
         String responseText = null;
         try {
             checkActive(context);
@@ -140,7 +142,7 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
             if (response != null) {
                 responseText = response.text();
             }
-            Storyboard storyboard = mapResponse(response, responseText);
+            Storyboard storyboard = mapResponse(response, responseText, request);
             checkActive(context);
             return new GeneratedStoryboard(storyboard, tokenUsage(response), providerInfo());
         } catch (AiGenerationException exception) {
@@ -241,7 +243,7 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
         return StoryboardRequestRenderer.render(request);
     }
 
-    private GenerateContentConfig createGenerateContentConfig(String systemPrompt) {
+    private GenerateContentConfig createGenerateContentConfig(String systemPrompt, Map<String, Object> responseSchema) {
         ThinkingConfig thinkingConfig = ThinkingConfig.builder()
                 .thinkingLevel(properties.storyboardThinkingLevel())
                 .build();
@@ -249,7 +251,7 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
         return GenerateContentConfig.builder()
                 .systemInstruction(Content.fromParts(Part.fromText(systemPrompt)))
                 .responseMimeType(JSON_RESPONSE_MIME_TYPE)
-                .responseJsonSchema(GeminiStoryboardResponseSchema.schema())
+                .responseJsonSchema(responseSchema)
                 .maxOutputTokens(properties.maxOutputTokens())
                 .thinkingConfig(thinkingConfig)
                 .candidateCount(1)
@@ -258,7 +260,8 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
 
     private Storyboard mapResponse(
             GenerateContentResponse response,
-            String responseText
+            String responseText,
+            StoryboardGenerationRequest request
     ) throws Exception {
         if (response == null) {
             throw new IllegalStateException("Gemini 스토리보드 응답이 없습니다.");
@@ -268,6 +271,6 @@ public final class GeminiStoryboardGenerator implements StoryboardGenerator {
             throw new IllegalStateException("Gemini 스토리보드 응답 본문이 비어 있습니다.");
         }
 
-        return codec.decode(responseText);
+        return codec.decode(responseText, request);
     }
 }

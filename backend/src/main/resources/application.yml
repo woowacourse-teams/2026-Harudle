@@ -119,6 +119,15 @@ app:
 harudle:
   database:
     interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:1s}
+  character:
+    generation:
+      enabled: ${CHARACTER_PROFILE_GENERATION_ENABLED:false}
+    translation:
+      provider: ${CHARACTER_TRANSLATION_PROVIDER:none}
+      openai-api-key: ${OPENAI_API_KEY:}
+      openai-model: ${CHARACTER_TRANSLATION_OPENAI_MODEL:gpt-6-luna}
+      gemini-model: ${CHARACTER_TRANSLATION_GEMINI_MODEL:gemini-3.5-flash}
+      timeout: ${CHARACTER_TRANSLATION_TIMEOUT:20s}
   legal:
     require-terms-acceptance: ${LEGAL_REQUIRE_TERMS_ACCEPTANCE:false}
   admin:
@@ -165,6 +174,8 @@ harudle:
       storyboard-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_STORYBOARD_PROMPT_TEXT:}
       image-style-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_IMAGE_STYLE_PROMPT_TEXT:}
       image-asset-object-key: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_IMAGE_ASSET_OBJECT_KEY:}
+      cast-storyboard-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_CAST_STORYBOARD_PROMPT_TEXT:}
+      cast-image-style-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_CAST_IMAGE_STYLE_PROMPT_TEXT:}
     adapters:
       enabled: ${HARUDLE_GENERATION_ADAPTERS_ENABLED:false}
     storyboard:

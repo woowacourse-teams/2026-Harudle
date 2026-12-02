@@ -510,6 +510,7 @@ flowchart LR
 | `harudle_image_provider_duration_seconds_count` | `job`, `provider`, `outcome` | 끝난 OpenAI 생성 시도 수입니다. 입력 준비 실패와 취소도 실패에 포함합니다. |
 | `harudle_image_provider_duration_seconds_sum` | `job`, `provider`, `outcome` | 해당 시도에 걸린 시간의 합입니다. |
 | `harudle_image_response_failures_total` | `job`, `provider`, `reason` | HTTP 성공 응답의 검증 또는 해석 실패 수입니다. |
+| `harudle_storyboard_cast_rejections_total` | `job`, `reason` | 등록 캐릭터를 쓴 스토리보드 응답에서 등장인물 연결이 맞지 않아 거절한 수입니다. 생성 실패 코드는 `RESPONSE_PROCESSING_ERROR`로 같고, 원인은 로그 `event=storyboard_cast_rejected`의 `reason`과 같습니다. |
 | `harudle_gemini_stage_duration_seconds_sum`, `harudle_gemini_stage_duration_seconds_count` | `job`, `stage`, `outcome` | Gemini 단계의 시간 합과 시도 수입니다. 그래프는 `stage=image_generation`만 조회합니다. |
 
 Agent는 누적 카운터와 시간 지표의 합, 횟수를 이전 수집과의 증가분으로 변환합니다.

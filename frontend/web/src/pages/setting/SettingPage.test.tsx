@@ -54,17 +54,53 @@ jest.mock('./useLogout', () => ({
   __esModule: true,
   default: () => ({ request: { status: 'idle' }, handleLogout: jest.fn() }),
 }));
-jest.mock('./WithdrawalModal', () => ({
-  __esModule: true,
-  default: () => <div>정말 탈퇴하시겠어요?</div>,
-}));
 jest.mock('../../assets/images/loading-animation.webp', () => 'loading.webp');
 jest.mock('../../assets/images/request-fail.png', () => 'request-fail.png');
-jest.mock('../../assets/icons/call_made.svg', () => 'call.svg');
-jest.mock('../../assets/icons/logout.svg', () => 'logout.svg');
-jest.mock('../../assets/icons/autorenew.svg', () => 'autorenew.svg');
-jest.mock('../../assets/icons/article_person.svg', () => 'article.svg');
-jest.mock('../../assets/icons/block.svg', () => 'block.svg');
+jest.mock(
+  '../../assets/icons/settings-character.svg',
+  () => 'settings-character.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-blocked.svg',
+  () => 'settings-blocked.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-feedback.svg',
+  () => 'settings-feedback.svg',
+);
+jest.mock('../../assets/icons/settings-terms.svg', () => 'settings-terms.svg');
+jest.mock(
+  '../../assets/icons/settings-notification.svg',
+  () => 'settings-notification.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-privacy.svg',
+  () => 'settings-privacy.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-version.svg',
+  () => 'settings-version.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-logout.svg',
+  () => 'settings-logout.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-account.svg',
+  () => 'settings-account.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-chevron.svg',
+  () => 'settings-chevron.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-external.svg',
+  () => 'settings-external.svg',
+);
+jest.mock(
+  '../../assets/icons/settings-profile-chevron.svg',
+  () => 'settings-profile-chevron.svg',
+);
 jest.mock('../../assets/images/profile-fallback.svg', () => 'fallback.svg');
 
 const profile = {
@@ -128,20 +164,24 @@ const problem = (
   });
 
 describe('통합 프로필 수정', (): void => {
-  it('설정에서 회원 탈퇴 확인창을 연다', async (): Promise<void> => {
+  it('계정 정보 항목은 회원 탈퇴가 있는 계정 화면으로 연결한다', async (): Promise<void> => {
     render(<SettingPage />);
-    await userEvent.click(
-      await screen.findByRole('button', { name: '회원 탈퇴' }),
-    );
-    expect(screen.getByText('정말 탈퇴하시겠어요?')).toBeInTheDocument();
+
+    expect(
+      await screen.findByRole('link', { name: '계정 정보' }),
+    ).toHaveAttribute('href', '/setting/account');
+    expect(
+      screen.queryByRole('button', { name: '회원 탈퇴' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('프로필 조회가 실패해도 탈퇴 버튼을 표시한다', async (): Promise<void> => {
+  it('프로필 조회가 실패해도 계정 정보 화면으로 갈 수 있다', async (): Promise<void> => {
     mockGetProfile.mockRejectedValueOnce(new Error('프로필 조회 실패'));
     render(<SettingPage />);
+
     expect(
-      await screen.findByRole('button', { name: '회원 탈퇴' }),
-    ).toBeInTheDocument();
+      await screen.findByRole('link', { name: '계정 정보' }),
+    ).toHaveAttribute('href', '/setting/account');
   });
   it('차단한 사용자 항목은 별도 관리 화면으로 연결한다', async (): Promise<void> => {
     render(<SettingPage />);
@@ -149,6 +189,13 @@ describe('통합 프로필 수정', (): void => {
     expect(
       await screen.findByRole('link', { name: '차단한 사용자' }),
     ).toHaveAttribute('href', '/setting/blocked-users');
+  });
+
+  it('버전은 누르지 않아도 메뉴 목록에서 바로 보인다', async (): Promise<void> => {
+    render(<SettingPage />);
+
+    expect(await screen.findByText('버전')).toBeInTheDocument();
+    expect(screen.getByText('1.1.0')).toBeInTheDocument();
   });
 
   it('사진과 닉네임을 한 번 저장하고 조회한 프로필을 반영한 뒤 완료를 알린다', async (): Promise<void> => {

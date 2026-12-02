@@ -626,7 +626,9 @@ test.describe('일기 생성', (): void => {
     await advanceToPoll(page, 5_000);
     await expect(toast).toContainText(LOADING_MESSAGE);
     await page.getByRole('button', { name: '설정', exact: true }).click();
-    await expect(page.getByText('kakao', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('카카오 · 하루들', { exact: true }),
+    ).toBeVisible();
     // Mock 서버에는 세션이 없으므로 로그아웃 이후의 세션 만료를 명시한다.
     await page.setExtraHTTPHeaders({
       [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.authRefreshFailure,
@@ -635,11 +637,7 @@ test.describe('일기 생성', (): void => {
     await expect(page).toHaveURL('/');
     await expect(page.getByRole('combobox')).toBeVisible();
 
-    // 로그아웃 후 첫 폴링은 인증 오류로 정리되고 공개 피드를 다시 불러온다.
-    const redirected = page.waitForEvent('load');
-    await page.clock.fastForward(5_000);
-    await redirected;
-    await expect(page.getByRole('combobox')).toBeVisible();
+    // 로그아웃이 생성 기록을 바로 지워 이후에는 상태 조회가 시작되지 않는다.
     await expectGenerationCleared(page);
     await expect(page.getByText(LOADING_MESSAGE)).toHaveCount(0);
 
