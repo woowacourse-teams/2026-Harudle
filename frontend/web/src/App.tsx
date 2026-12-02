@@ -24,6 +24,7 @@ import NotFoundPage from './pages/not-found/NotFoundPage';
 import SettingPage from './pages/setting/SettingPage';
 import type { NativePushControls } from './domain/push/NativePushRegistration';
 import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
+import DiaryGenerationNotice from './shared/DiaryGenerationNotice';
 
 const App = () => {
   const [push, setPush] = useState<NativePushControls | null>(null);
@@ -34,6 +35,8 @@ const App = () => {
   return (
     <div css={appStyle}>
       <CanonicalLink />
+      {/* 화면을 이동해도 생성 상태 조회 주기가 끊기지 않도록 라우트 밖에서 추적한다. */}
+      <DiaryGenerationNotice />
       {!isLanding && !isAdmin && <DesktopAppDownloadPanel />}
 
       <Routes>

@@ -20,7 +20,7 @@ flowchart LR
 
 피드와 같은 로고 헤더·흰 바탕·얇은 구분선을 사용한다. 기존 ActionButton·LoadingSpinner와 ApiRequest 요청 상태를 재사용한다. 인증 요청은 기존 authFetch가 맡고, 공개 전문은 publicFetch를 사용한다. 분석 SDK 초기화 오류가 정상 로그아웃을 막지 않게 한다.
 
-서비스 경로는 공통 부모에서 세션 복원 → 약관 동의 확인 순으로 진입한다. 로그인·콜백·랜딩·전문·동의 화면은 이 검사 밖에 둔다. 동의 상태는 화면 경로가 바뀔 때 확인한다. 피드의 필터·정렬·해시만 바뀌면 화면과 목록 상태를 유지한다. 공통 인증 코드에 약관 오류 감지나 이벤트를 추가하지 않는다. 동의 완료 후에는 홈으로 이동하며, OAuth 로그인도 기존 홈 이동을 유지한다.
+서비스 경로는 공통 부모에서 세션 복원 → 약관 동의 확인 순으로 진입한다. 로그인·콜백·랜딩·전문·동의 화면은 이 검사 밖에 둔다. 동의 상태는 회원 화면 영역에 들어올 때 한 번 확인하고, 그 안에서 화면을 이동할 때는 다시 확인하지 않는다. 약관 개정은 사전 공지 후 계속 이용하는 방식으로 적용하며 재동의를 받지 않으므로, 이전 버전의 수락도 계속 인정한다. 생성 상태 조회(`DiaryGenerationNotice`)는 이 검사와 분리해 라우트 밖에서 실행한다. 공통 인증 코드에 약관 오류 감지나 이벤트를 추가하지 않는다. 동의 완료 후에는 홈으로 이동하며, OAuth 로그인도 기존 홈 이동을 유지한다.
 
 [백엔드 #476](https://github.com/woowacourse-teams/2026-Harudle/pull/476)의 문서·동의 API가 먼저 필요하다. 필수 적용은 기본 비활성 상태이며 정책 대조·기존 회원 안내와 양쪽 배포를 확인한 뒤 환경별로 켠다. 상세 경계는 [백엔드의 상황별 흐름](https://github.com/woowacourse-teams/2026-Harudle/blob/feat/428-terms-consent-backend/backend/docs/terms-consent-scenarios.md), [원문 정책 대조](https://github.com/woowacourse-teams/2026-Harudle/blob/feat/428-terms-consent-backend/backend/docs/terms-policy-review.md)를 참고한다.
 
