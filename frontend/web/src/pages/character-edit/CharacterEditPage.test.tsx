@@ -250,6 +250,46 @@ describe('캐릭터 수정 화면', (): void => {
   });
 });
 
+describe('캐릭터 저장 중', (): void => {
+  it('서버가 거절한 별칭의 이유를 별칭 입력 아래에 보여 준다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    mockParams = { characterId: minji.id };
+    jest.mocked(updateCharacter).mockRejectedValue(
+      new RequestError({
+        ...problem('VALIDATION_ERROR', '입력값을 확인해 주세요.'),
+        status: 400,
+        errors: [
+          { field: 'aliases', reason: '별칭은 10개까지 추가할 수 있어요.' },
+        ],
+      }),
+    );
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: '저장' }));
+
+    expect(
+      await screen.findByText('별칭은 10개까지 추가할 수 있어요.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('별칭')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+  });
+
+  it('응답을 기다리는 동안 입력을 막는다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    mockParams = { characterId: minji.id };
+    jest.mocked(updateCharacter).mockReturnValue(new Promise((): void => {}));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: '저장' }));
+
+    expect(screen.getByLabelText('이름')).toBeDisabled();
+    expect(screen.getByLabelText('별칭')).toBeDisabled();
+    expect(screen.getByLabelText('외형')).toBeDisabled();
+  });
+});
+
 describe('캐릭터 삭제', (): void => {
   it('삭제 확인 창을 다시 열면 이전 오류를 지운다', async (): Promise<void> => {
     const user = userEvent.setup();

@@ -46,6 +46,7 @@ const CharacterForm = ({
   const [aliasError, setAliasError] = useState<string | null>(null);
   const set = (patch: Partial<CharacterFormState>): void =>
     onChange({ ...state, ...patch });
+  const aliasMessage = aliasError ?? errors.aliases ?? null;
   const appearanceMessage =
     errors.appearance ??
     appearanceNote(savedAppearance, state.appearance.trim());
@@ -75,162 +76,168 @@ const CharacterForm = ({
 
   return (
     <form css={formStyle} onSubmit={handleSubmit} noValidate>
-      <fieldset css={fieldsetStyle}>
-        <legend css={[labelStyle, legendStyle]}>
-          {CHARACTER_EDIT_COPY.role}
-        </legend>
-        <div css={tileGridStyle}>
-          {CHARACTER_ROLES.map((role): ReactElement => (
-            <button
-              key={role}
-              type="button"
-              css={tileStyle(state.role === role)}
-              aria-pressed={state.role === role}
-              disabled={
-                role === 'PROTAGONIST' &&
-                protagonistTaken &&
-                state.role !== 'PROTAGONIST'
-              }
-              onClick={(): void => set({ role })}
-            >
-              {CHARACTER_ROLE_LABELS[role]}
-            </button>
-          ))}
-        </div>
-        {(errors.role ??
-          (protagonistTaken && state.role !== 'PROTAGONIST')) && (
-          <p css={errors.role ? errorTextStyle : helpTextStyle}>
-            {errors.role ?? CHARACTER_EDIT_COPY.protagonistTaken}
-          </p>
-        )}
-      </fieldset>
-
-      <div css={fieldStyle}>
-        <label htmlFor="character-name" css={labelStyle}>
-          {CHARACTER_EDIT_COPY.name}
-        </label>
-        <input
-          id="character-name"
-          css={[inputStyle, errors.name && inputErrorStyle]}
-          value={state.name}
-          maxLength={CHARACTER_LIMITS.maxNameLength}
-          placeholder={CHARACTER_EDIT_COPY.namePlaceholder}
-          aria-invalid={Boolean(errors.name)}
-          aria-describedby="character-name-error"
-          onChange={(event): void => set({ name: event.target.value })}
-        />
-        <div css={fieldFooterStyle}>
-          <p id="character-name-error" css={errorTextStyle}>
-            {errors.name ?? ''}
-          </p>
-          <span css={counterStyle}>
-            {[...state.name].length}/{CHARACTER_LIMITS.maxNameLength}
-          </span>
-        </div>
-      </div>
-
-      <div css={fieldStyle}>
-        <label htmlFor="character-alias" css={labelStyle}>
-          {CHARACTER_EDIT_COPY.aliases}
-        </label>
-        {state.aliases.length > 0 && (
-          <ul css={aliasListStyle}>
-            {state.aliases.map((alias): ReactElement => (
-              <li key={alias} css={aliasChipStyle}>
-                {alias}
-                <button
-                  type="button"
-                  css={aliasRemoveStyle}
-                  aria-label={CHARACTER_EDIT_COPY.aliasRemove(alias)}
-                  onClick={(): void =>
-                    set({
-                      aliases: state.aliases.filter(
-                        (item): boolean => item !== alias,
-                      ),
-                    })
-                  }
-                >
-                  ×
-                </button>
-              </li>
+      {/* 저장 응답을 기다리는 동안 바꾼 입력은 저장되지 않으므로 입력을 막는다. */}
+      <fieldset css={inputGroupStyle} disabled={isSaving}>
+        <fieldset css={fieldsetStyle}>
+          <legend css={[labelStyle, legendStyle]}>
+            {CHARACTER_EDIT_COPY.role}
+          </legend>
+          <div css={tileGridStyle}>
+            {CHARACTER_ROLES.map((role): ReactElement => (
+              <button
+                key={role}
+                type="button"
+                css={tileStyle(state.role === role)}
+                aria-pressed={state.role === role}
+                disabled={
+                  role === 'PROTAGONIST' &&
+                  protagonistTaken &&
+                  state.role !== 'PROTAGONIST'
+                }
+                onClick={(): void => set({ role })}
+              >
+                {CHARACTER_ROLE_LABELS[role]}
+              </button>
             ))}
-          </ul>
-        )}
-        <div css={aliasInputRowStyle}>
-          <input
-            id="character-alias"
-            css={[inputStyle, aliasError !== null && inputErrorStyle]}
-            value={aliasDraft}
-            placeholder={CHARACTER_EDIT_COPY.aliasPlaceholder}
-            aria-describedby={
-              aliasError !== null ? 'character-alias-error' : undefined
-            }
-            onChange={(event): void => {
-              setAliasDraft(event.target.value);
-              setAliasError(null);
-            }}
-            onKeyDown={(event): void => {
-              // 한글 조합 중 Enter는 글자 확정이므로 별칭으로 추가하지 않는다.
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing)
-                return;
-              event.preventDefault();
-              commitAliasDraft();
-            }}
-          />
-          <button
-            type="button"
-            css={aliasAddStyle}
-            onClick={(): void => {
-              commitAliasDraft();
-            }}
-          >
-            {CHARACTER_EDIT_COPY.aliasAdd}
-          </button>
-        </div>
-        {aliasError !== null && (
-          <p id="character-alias-error" css={errorTextStyle} role="alert">
-            {aliasError}
-          </p>
-        )}
-      </div>
+          </div>
+          {(errors.role ??
+            (protagonistTaken && state.role !== 'PROTAGONIST')) && (
+            <p css={errors.role ? errorTextStyle : helpTextStyle}>
+              {errors.role ?? CHARACTER_EDIT_COPY.protagonistTaken}
+            </p>
+          )}
+        </fieldset>
 
-      <div css={fieldStyle}>
-        <label htmlFor="character-appearance" css={labelStyle}>
-          {CHARACTER_EDIT_COPY.appearance}
-        </label>
-        <textarea
-          id="character-appearance"
-          css={[
-            inputStyle,
-            textareaStyle,
-            errors.appearance && inputErrorStyle,
-          ]}
-          value={state.appearance}
-          maxLength={CHARACTER_LIMITS.maxAppearanceLength}
-          placeholder={
-            state.role === 'PET'
-              ? CHARACTER_EDIT_COPY.petAppearancePlaceholder
-              : CHARACTER_EDIT_COPY.appearancePlaceholder
-          }
-          aria-invalid={Boolean(errors.appearance)}
-          aria-describedby={
-            appearanceMessage !== null ? 'character-appearance-note' : undefined
-          }
-          onChange={(event): void => set({ appearance: event.target.value })}
-        />
-        <div css={fieldFooterStyle}>
-          <p
-            id="character-appearance-note"
-            css={errors.appearance ? errorTextStyle : helpTextStyle}
-          >
-            {appearanceMessage ?? ''}
-          </p>
-          <span css={counterStyle}>
-            {[...state.appearance].length}/
-            {CHARACTER_LIMITS.maxAppearanceLength}
-          </span>
+        <div css={fieldStyle}>
+          <label htmlFor="character-name" css={labelStyle}>
+            {CHARACTER_EDIT_COPY.name}
+          </label>
+          <input
+            id="character-name"
+            css={[inputStyle, errors.name && inputErrorStyle]}
+            value={state.name}
+            maxLength={CHARACTER_LIMITS.maxNameLength}
+            placeholder={CHARACTER_EDIT_COPY.namePlaceholder}
+            aria-invalid={Boolean(errors.name)}
+            aria-describedby="character-name-error"
+            onChange={(event): void => set({ name: event.target.value })}
+          />
+          <div css={fieldFooterStyle}>
+            <p id="character-name-error" css={errorTextStyle}>
+              {errors.name ?? ''}
+            </p>
+            <span css={counterStyle}>
+              {[...state.name].length}/{CHARACTER_LIMITS.maxNameLength}
+            </span>
+          </div>
         </div>
-      </div>
+
+        <div css={fieldStyle}>
+          <label htmlFor="character-alias" css={labelStyle}>
+            {CHARACTER_EDIT_COPY.aliases}
+          </label>
+          {state.aliases.length > 0 && (
+            <ul css={aliasListStyle}>
+              {state.aliases.map((alias): ReactElement => (
+                <li key={alias} css={aliasChipStyle}>
+                  {alias}
+                  <button
+                    type="button"
+                    css={aliasRemoveStyle}
+                    aria-label={CHARACTER_EDIT_COPY.aliasRemove(alias)}
+                    onClick={(): void =>
+                      set({
+                        aliases: state.aliases.filter(
+                          (item): boolean => item !== alias,
+                        ),
+                      })
+                    }
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div css={aliasInputRowStyle}>
+            <input
+              id="character-alias"
+              css={[inputStyle, aliasMessage !== null && inputErrorStyle]}
+              value={aliasDraft}
+              placeholder={CHARACTER_EDIT_COPY.aliasPlaceholder}
+              aria-invalid={aliasMessage !== null}
+              aria-describedby={
+                aliasMessage !== null ? 'character-alias-error' : undefined
+              }
+              onChange={(event): void => {
+                setAliasDraft(event.target.value);
+                setAliasError(null);
+              }}
+              onKeyDown={(event): void => {
+                // 한글 조합 중 Enter는 글자 확정이므로 별칭으로 추가하지 않는다.
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing)
+                  return;
+                event.preventDefault();
+                commitAliasDraft();
+              }}
+            />
+            <button
+              type="button"
+              css={aliasAddStyle}
+              onClick={(): void => {
+                commitAliasDraft();
+              }}
+            >
+              {CHARACTER_EDIT_COPY.aliasAdd}
+            </button>
+          </div>
+          {aliasMessage !== null && (
+            <p id="character-alias-error" css={errorTextStyle} role="alert">
+              {aliasMessage}
+            </p>
+          )}
+        </div>
+
+        <div css={fieldStyle}>
+          <label htmlFor="character-appearance" css={labelStyle}>
+            {CHARACTER_EDIT_COPY.appearance}
+          </label>
+          <textarea
+            id="character-appearance"
+            css={[
+              inputStyle,
+              textareaStyle,
+              errors.appearance && inputErrorStyle,
+            ]}
+            value={state.appearance}
+            maxLength={CHARACTER_LIMITS.maxAppearanceLength}
+            placeholder={
+              state.role === 'PET'
+                ? CHARACTER_EDIT_COPY.petAppearancePlaceholder
+                : CHARACTER_EDIT_COPY.appearancePlaceholder
+            }
+            aria-invalid={Boolean(errors.appearance)}
+            aria-describedby={
+              appearanceMessage !== null
+                ? 'character-appearance-note'
+                : undefined
+            }
+            onChange={(event): void => set({ appearance: event.target.value })}
+          />
+          <div css={fieldFooterStyle}>
+            <p
+              id="character-appearance-note"
+              css={errors.appearance ? errorTextStyle : helpTextStyle}
+            >
+              {appearanceMessage ?? ''}
+            </p>
+            <span css={counterStyle}>
+              {[...state.appearance].length}/
+              {CHARACTER_LIMITS.maxAppearanceLength}
+            </span>
+          </div>
+        </div>
+      </fieldset>
 
       {errors.form && (
         <p css={errorTextStyle} role="alert">
@@ -268,6 +275,10 @@ const formStyle = css`
   flex-direction: column;
   gap: 24px;
   padding-bottom: 8px;
+`;
+
+const inputGroupStyle = css`
+  display: contents;
 `;
 
 const fieldsetStyle = css`

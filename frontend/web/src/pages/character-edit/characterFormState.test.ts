@@ -64,4 +64,14 @@ describe('별칭 추가', (): void => {
     expect(result.aliases).toEqual(aliases);
     expect(result.error).not.toBeNull();
   });
+
+  it('이름이 이미 추가한 별칭과 같으면 별칭 오류를 돌려준다', (): void => {
+    expect(
+      validateForm({
+        ...createFormState('FRIEND'),
+        name: ' 민지야 ',
+        aliases: ['민지야'],
+      }),
+    ).toEqual({ aliases: '이미 추가한 별칭이에요.' });
+  });
 });

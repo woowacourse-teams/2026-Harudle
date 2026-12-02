@@ -54,6 +54,9 @@ export const validateForm = (
     errors.name = `이름은 ${maxNameLength}자 이하로 입력해 주세요.`;
   else if (FORBIDDEN_NAME_CHARACTERS.test(name))
     errors.name = CHARACTER_EDIT_COPY.forbiddenCharacters;
+  // 별칭을 추가한 뒤 이름을 같은 값으로 바꾼 경우다. 별칭을 추가할 때의 검사와 같은 문구를 쓴다.
+  if (name !== '' && state.aliases.includes(name))
+    errors.aliases = CHARACTER_EDIT_COPY.aliasDuplicate;
   if (state.role === 'PET' && state.appearance.trim() === '')
     errors.appearance = CHARACTER_EDIT_COPY.petAppearanceRequired;
   return errors;

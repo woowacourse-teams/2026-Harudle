@@ -64,6 +64,7 @@ const isInput = (value: unknown): value is CharacterInput =>
   isCharacterRole(value.role) &&
   typeof value.name === 'string' &&
   Array.isArray(value.aliases) &&
+  value.aliases.every((alias): boolean => typeof alias === 'string') &&
   (value.appearance === null || typeof value.appearance === 'string');
 
 /** 실제 변환 LLM 대신 몇 가지 대표 입력의 결과를 흉내 낸다. */
@@ -140,7 +141,9 @@ const validateInput = (
   const used = new Set(
     others.flatMap((other): string[] => [other.name, ...other.aliases]),
   );
-  if ([name, ...input.aliases].some((value): boolean => used.has(value)))
+  // 저장할 때와 같이 공백을 지운 별칭으로 검사한다.
+  const aliases = input.aliases.map((alias): string => alias.trim());
+  if ([name, ...aliases].some((value): boolean => used.has(value)))
     return problem(
       request,
       409,
