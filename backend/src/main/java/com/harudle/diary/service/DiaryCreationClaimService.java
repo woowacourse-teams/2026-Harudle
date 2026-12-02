@@ -20,6 +20,8 @@ import com.harudle.generation.diary.service.dto.GenerateDiaryImageCommand;
 import com.harudle.generation.diary.service.exception.GenerationCapacityExceededException;
 import com.harudle.generation.diary.service.exception.GenerationUnavailableException;
 import com.harudle.generation.diary.service.exception.IdempotencyKeyConflictException;
+import com.harudle.generation.diary.service.port.CastSnapshotSelector;
+import com.harudle.generation.prompt.domain.GenerationPrompt;
 import com.harudle.generation.prompt.repository.GenerationPromptRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -50,6 +52,7 @@ class DiaryCreationClaimService {
     private final DiaryGenerationAdmissionLock admissionLock;
     private final int maxUnfinishedGenerations;
     private final GenerationQueueMetrics queueMetrics;
+    private final CastSnapshotSelector castSnapshotSelector;
 
     DiaryCreationClaimService(
             DiaryRepository diaryRepository,
@@ -63,7 +66,8 @@ class DiaryCreationClaimService {
             GenerationLifecycleProperties generationLifecycleProperties,
             DiaryGenerationAdmissionLock admissionLock,
             GenerationWorkerProperties workerProperties,
-            GenerationQueueMetrics queueMetrics
+            GenerationQueueMetrics queueMetrics,
+            CastSnapshotSelector castSnapshotSelector
     ) {
         Duration processingTimeout = generationLifecycleProperties.processingTimeout();
         validateProcessingTimeout(processingTimeout);
@@ -79,6 +83,7 @@ class DiaryCreationClaimService {
         this.admissionLock = admissionLock;
         this.maxUnfinishedGenerations = workerProperties.concurrency();
         this.queueMetrics = queueMetrics;
+        this.castSnapshotSelector = castSnapshotSelector;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -182,9 +187,9 @@ class DiaryCreationClaimService {
             queueMetrics.capacityRejected();
             throw new GenerationCapacityExceededException();
         }
-        Long promptId = generationPromptRepository.findFirstByOrderByIdDesc()
-                .orElseThrow(GenerationUnavailableException::promptNotConfigured)
-                .getId();
+        GenerationPrompt prompt = generationPromptRepository.findFirstByOrderByIdDesc()
+                .orElseThrow(GenerationUnavailableException::promptNotConfigured);
+        Long promptId = prompt.getId();
         Diary diary = diaryRepository.save(Diary.create(
                 command.userId(),
                 command.diaryDate(),
@@ -198,6 +203,10 @@ class DiaryCreationClaimService {
         DiaryGeneration generation = DiaryGeneration.pending(
                 diary.getId(), promptId, command.idempotencyKey(), fingerprint, usageDate
         );
+        if (prompt.supportsCast()) {
+            // 요청 지문은 사용자의 요청만 나타내므로 서버가 고른 후보는 지문에 넣지 않고 생성 기록에 남긴다.
+            generation.attachCastSnapshot(castSnapshotSelector.select(command.userId(), command.sourceText()));
+        }
         if (!queueForWorker) {
             generation.startProcessing();
         }

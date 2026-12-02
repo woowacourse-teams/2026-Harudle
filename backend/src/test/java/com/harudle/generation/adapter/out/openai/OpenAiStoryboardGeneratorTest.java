@@ -52,7 +52,7 @@ class OpenAiStoryboardGeneratorTest {
     private final Call.Factory calls = mock(Call.Factory.class);
     private final Call call = mock(Call.class);
     private final ExternalApiLogger logger = mock(ExternalApiLogger.class);
-    private final StoryboardJsonCodec codec = new StoryboardJsonCodec(mapper, new StoryboardResponseMapper());
+    private final StoryboardJsonCodec codec = new StoryboardJsonCodec(mapper, new StoryboardResponseMapper(), new SimpleMeterRegistry());
     private final OpenAiStoryboardSettings settings = OpenAiStoryboardSettings.defaults();
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final StoryboardGenerationRequest input = new StoryboardGenerationRequest("발표 전에 노트북이 업데이트됐다.",
@@ -116,8 +116,8 @@ class OpenAiStoryboardGeneratorTest {
         AtomicLong clock = new AtomicLong();
         var context = new StoryboardAttemptContext(Duration.ofSeconds(60).toNanos(), clock::get);
         var failingCodec = mock(StoryboardJsonCodec.class);
-        when(failingCodec.schemaJson()).thenReturn("{}");
-        when(failingCodec.decode(any())).thenAnswer(invocation -> {
+        when(failingCodec.schemaJson(any())).thenReturn("{}");
+        when(failingCodec.decode(any(), any())).thenAnswer(invocation -> {
             clock.set(Duration.ofSeconds(61).toNanos());
             throw new IllegalArgumentException("fixture");
         });

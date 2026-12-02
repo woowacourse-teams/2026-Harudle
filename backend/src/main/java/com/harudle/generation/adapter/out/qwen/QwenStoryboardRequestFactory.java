@@ -32,13 +32,13 @@ public final class QwenStoryboardRequestFactory {
     public QwenChatClient.Request create(StoryboardGenerationRequest request) {
         return new QwenChatClient.Request(settings.model(), systemPrompt(request),
                 StoryboardRequestRenderer.render(request), settings.maxOutputTokens(), settings.thinking(),
-                settings.thinkingBudget(), settings.strictSchema(), StoryboardResponseSchema.schema());
+                settings.thinkingBudget(), settings.strictSchema(), StoryboardResponseSchema.schemaFor(request));
     }
 
     public String systemPrompt(StoryboardGenerationRequest request) {
         String prompt = request.storyboardPromptText();
         if (!settings.strictSchema()) {
-            prompt += "\n\n<output_schema>\n" + codec.schemaJson() + "\n</output_schema>";
+            prompt += "\n\n<output_schema>\n" + codec.schemaJson(request) + "\n</output_schema>";
         }
         return prompt + "\n\n" + CAPTION_GUIDANCE;
     }

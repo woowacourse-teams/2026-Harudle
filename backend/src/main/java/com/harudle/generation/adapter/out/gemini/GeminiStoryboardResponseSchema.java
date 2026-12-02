@@ -1,6 +1,7 @@
 package com.harudle.generation.adapter.out.gemini;
 
 import com.harudle.generation.adapter.out.storyboard.StoryboardResponseSchema;
+import com.harudle.generation.diary.service.port.dto.StoryboardGenerationRequest;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,12 +10,21 @@ import java.util.Map;
 public final class GeminiStoryboardResponseSchema {
 
     private static final Map<String, Object> SCHEMA = addPropertyOrdering(StoryboardResponseSchema.schema());
+    private static final Map<String, Object> CAST_SCHEMA = addPropertyOrdering(StoryboardResponseSchema.castSchema());
 
     private GeminiStoryboardResponseSchema() {
     }
 
     public static Map<String, Object> schema() {
         return SCHEMA;
+    }
+
+    public static Map<String, Object> castSchema() {
+        return CAST_SCHEMA;
+    }
+
+    public static Map<String, Object> schemaFor(StoryboardGenerationRequest request) {
+        return request.usesCast() ? CAST_SCHEMA : SCHEMA;
     }
 
     private static Object convert(Object value) {

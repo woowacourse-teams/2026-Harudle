@@ -14,6 +14,7 @@ import com.harudle.diary.service.dto.DiaryDetailResult;
 import com.harudle.diary.service.exception.DiaryAccessDeniedException;
 import com.harudle.diary.service.exception.DiarySourceTextWriteException;
 import com.harudle.generation.diary.service.dto.GenerateDiaryImageCommand;
+import com.harudle.generation.diary.service.port.CastSnapshotSelector;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -51,7 +52,7 @@ class DiarySourceTextEncryptionPersistenceTest extends DiarySourceTextEncryption
         DiaryCreationClaimService failingClaims = new DiaryCreationClaimService(
                 diaryRepository, promptRepository, generationRepository, completionService, fingerprintGenerator,
                 failingCipher, new DiarySourceTextWriteProperties(true), serviceClock, lifecycleProperties,
-                admissionLock, workerProperties, queueMetrics
+                admissionLock, workerProperties, queueMetrics, CastSnapshotSelector.none()
         );
         MemberDiaryCreationTransactionService failingTransactions =
                 new MemberDiaryCreationTransactionService(failingClaims, usageService);
