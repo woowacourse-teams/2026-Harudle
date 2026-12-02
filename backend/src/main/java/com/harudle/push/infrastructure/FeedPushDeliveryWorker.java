@@ -2,11 +2,16 @@ package com.harudle.push.infrastructure;
 
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.MessagingErrorCode;
+import com.harudle.profile.service.port.PublicNicknameReader;
+import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.CommentContent;
+import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.LikeDigestContent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -17,6 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+/** 새 피드, 댓글, 좋아요 묶음 작업을 같은 큐와 워커 4개로 처리한다. */
 @Component
 @ConditionalOnProperty(prefix = "harudle.push.fcm", name = "enabled", havingValue = "true")
 class FeedPushDeliveryWorker {
@@ -28,16 +34,21 @@ class FeedPushDeliveryWorker {
 
     private final JdbcPushDeliveryQueue queue;
     private final FcmFeedPushSender sender;
+    private final LikeDigestFixation fixation;
+    private final PublicNicknameReader nicknames;
     private final Clock clock;
     private final ThreadPoolTaskScheduler scheduler;
     private final FcmRetryPolicy retryPolicy = new FcmRetryPolicy();
     private final AtomicInteger activeWorkers = new AtomicInteger();
 
-    FeedPushDeliveryWorker(JdbcPushDeliveryQueue queue, FcmFeedPushSender sender,
+    FeedPushDeliveryWorker(JdbcPushDeliveryQueue queue, FcmFeedPushSender sender, LikeDigestFixation fixation,
+                           PublicNicknameReader nicknames,
                            @Qualifier("serviceClock") Clock clock,
                            @Qualifier("pushTaskScheduler") ThreadPoolTaskScheduler scheduler) {
         this.queue = queue;
         this.sender = sender;
+        this.fixation = fixation;
+        this.nicknames = nicknames;
         this.clock = clock;
         this.scheduler = scheduler;
     }
@@ -106,14 +117,28 @@ class FeedPushDeliveryWorker {
 
     private void deliver(JdbcPushDeliveryQueue.Claim claim) {
         Instant now = clock.instant();
-        if (!now.isBefore(claim.publishedAt().plus(DEADLINE))) {
-            queue.fail(claim, "RETRY_DEADLINE", now);
+        if (!now.isBefore(claim.deadlineBaseAt().plus(DEADLINE))) {
+            queue.expireClaimed(claim, now);
             return;
         }
         if (!now.isBefore(claim.lockedUntil())) {
             return;
         }
+        if (claim.eventType() == PushEventType.LIKE_DIGEST && !prepareDigest(claim, now)) {
+            return;
+        }
         sendToCurrentTarget(claim, now);
+    }
+
+    private boolean prepareDigest(JdbcPushDeliveryQueue.Claim claim, Instant now) {
+        try {
+            return fixation.prepare(claim, now) == LikeDigestFixation.DigestPreparation.READY;
+        } catch (RuntimeException exception) {
+            // 작업을 그대로 두면 점유 만료 뒤 다음 주기에 다시 처리한다.
+            log.warn("좋아요 묶음을 고정하지 못했습니다. jobId={} exceptionType={}",
+                    claim.id(), exception.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private void sendToCurrentTarget(JdbcPushDeliveryQueue.Claim claim, Instant now) {
@@ -126,13 +151,15 @@ class FeedPushDeliveryWorker {
     }
 
     private void send(JdbcPushDeliveryQueue.Claim claim, JdbcPushDeliveryQueue.Target target) {
+        PushMessage message = PushMessageComposer.compose(claim.eventType(), claim.eventId(), claim.feedId(),
+                target.content(), nickname(target.content()));
         try {
-            sender.send(target.fid(), claim.eventId(), claim.feedId());
+            sender.send(target.fid(), message);
         } catch (FirebaseMessagingException exception) {
             handleError(claim, target, exception);
             return;
         } catch (RuntimeException exception) {
-            log.warn("피드 푸시 전송 중 예외가 발생했습니다. jobId={} exceptionType={}",
+            log.warn("푸시 전송 중 예외가 발생했습니다. jobId={} exceptionType={}",
                     claim.id(), exception.getClass().getSimpleName());
             retry(claim, "SEND_EXCEPTION", null);
             return;
@@ -153,7 +180,7 @@ class FeedPushDeliveryWorker {
             return;
         }
         queue.fail(claim, name, clock.instant());
-        log.warn("피드 푸시 발송을 종료했습니다. jobId={} errorCode={}", claim.id(), name);
+        log.warn("푸시 발송을 종료했습니다. jobId={} errorCode={}", claim.id(), name);
     }
 
     private void handleUnregistered(JdbcPushDeliveryQueue.Claim claim, JdbcPushDeliveryQueue.Target target) {
@@ -171,11 +198,31 @@ class FeedPushDeliveryWorker {
     private void retry(JdbcPushDeliveryQueue.Claim claim, String code, FirebaseMessagingException exception) {
         Instant now = clock.instant();
         Instant next = retryPolicy.nextRetry(claim.attemptCount(), exception, now);
-        if (!next.isBefore(claim.publishedAt().plus(DEADLINE))) {
-            queue.fail(claim, "RETRY_DEADLINE", now);
+        if (!next.isBefore(claim.deadlineBaseAt().plus(DEADLINE))) {
+            queue.expireClaimed(claim, now);
             return;
         }
         queue.retry(claim, next, code, now);
+    }
+
+    // 닉네임은 저장하지 않고 발송할 때마다 다시 읽는다. 프로필 이미지 주소는 만들지 않는다.
+    // 읽지 못하면 닉네임 없이 보낸다.
+    private @Nullable String nickname(JdbcPushDeliveryQueue.Content content) {
+        UUID actorId = switch (content) {
+            case CommentContent comment -> comment.actorUserId();
+            case LikeDigestContent like -> like.nicknameUsable() ? like.latestActorUserId() : null;
+            default -> null;
+        };
+        if (actorId == null) {
+            return null;
+        }
+        try {
+            return nicknames.findNickname(actorId).orElse(null);
+        } catch (RuntimeException exception) {
+            log.warn("푸시 닉네임을 읽지 못해 닉네임 없이 보냅니다. exceptionType={}",
+                    exception.getClass().getSimpleName());
+            return null;
+        }
     }
 
 }

@@ -119,6 +119,10 @@ app:
 harudle:
   database:
     interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:1s}
+    deadlock-retry:
+      attempts: ${DEADLOCK_RETRY_ATTEMPTS:3}
+      backoff-min: ${DEADLOCK_RETRY_BACKOFF_MIN:10ms}
+      backoff-max: ${DEADLOCK_RETRY_BACKOFF_MAX:50ms}
   legal:
     require-terms-acceptance: ${LEGAL_REQUIRE_TERMS_ACCEPTANCE:false}
   admin:
@@ -151,6 +155,10 @@ harudle:
     fcm:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
+    like-digest:
+      window: ${HARUDLE_PUSH_LIKE_DIGEST_WINDOW:10m}
+    comment:
+      max-participants: ${HARUDLE_PUSH_COMMENT_MAX_PARTICIPANTS:50}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}

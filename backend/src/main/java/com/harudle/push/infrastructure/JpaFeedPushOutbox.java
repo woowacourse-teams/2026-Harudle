@@ -3,9 +3,13 @@ package com.harudle.push.infrastructure;
 import com.harudle.push.service.port.FeedPushOutbox;
 import com.harudle.push.service.port.FeedPushPublicationGuard;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,14 +22,15 @@ public class JpaFeedPushOutbox implements FeedPushOutbox {
             """;
     private static final String ENQUEUE = """
             INSERT INTO notification_outbox
-                (id, event_id, feed_id, recipient_user_id, push_registration_id, available_at)
-            SELECT gen_random_uuid(), :eventId, f.id, r.user_id, r.id, :publishedAt
+                (id, event_id, event_type, feed_id, recipient_user_id, push_registration_id,
+                 available_at, deadline_base_at)
+            SELECT gen_random_uuid(), :eventId, 'FEED_PUBLISHED', f.id, r.user_id, r.id, :publishedAt, :publishedAt
             FROM feeds f
             JOIN diaries d ON d.id = f.diary_id
-            JOIN push_registrations r ON r.user_id <> d.user_id AND r.revoked_at IS NULL
-            JOIN users u ON u.id = r.user_id AND u.deleted_at IS NULL
-            JOIN auth_sessions s ON s.id = r.session_id AND s.user_id = r.user_id AND s.revoked_at IS NULL
-            WHERE f.id = :feedId AND f.deleted_at IS NULL
+            JOIN push_registrations r ON r.user_id <> d.user_id
+            """ + ValidPushRegistrationSql.JOINS + """
+            WHERE f.id = :feedId AND f.deleted_at IS NULL AND
+            """ + ValidPushRegistrationSql.CONDITION + """
               AND NOT EXISTS (
                   SELECT 1 FROM user_blocks b
                   WHERE (b.blocker_id = r.user_id AND b.blocked_id = d.user_id)
@@ -35,40 +40,41 @@ public class JpaFeedPushOutbox implements FeedPushOutbox {
                   JOIN moderation_states moderation ON moderation.target_type = 'FEED'
                     AND moderation.target_id = hidden_feed.id AND moderation.restricted
                   WHERE hidden_feed.diary_id = f.diary_id)
-              AND EXISTS (
-                  SELECT 1 FROM refresh_tokens rt
-                  WHERE rt.session_id = s.id AND rt.user_id = s.user_id
-                    AND rt.revoked_at IS NULL AND rt.expires_at > CURRENT_TIMESTAMP
-              )
             ON CONFLICT (event_id, push_registration_id) DO NOTHING
             """;
 
-    private static final String CANCEL = """
-            UPDATE notification_outbox
-            SET status = 'CANCELLED', lock_token = NULL, locked_until = NULL,
-                sent_at = NULL, updated_at = CURRENT_TIMESTAMP
-            WHERE feed_id = :feedId AND status IN ('PENDING', 'PROCESSING')
-            """;
+    private static final String BY_FEED = "o.feed_id = :feedId AND " + UnsentJobUpdate.UNSENT;
+    // 피드 삭제는 그 피드의 OPEN 묶음을 모두 닫으므로 작업이 남지 않은 OPEN 묶음도 함께 잠근다.
+    private static final String FEED_DIGESTS = "g.feed_id = :feedId";
 
-    private static final String CANCEL_BETWEEN_USERS = """
-            UPDATE notification_outbox o
-            SET status = 'CANCELLED', lock_token = NULL, locked_until = NULL,
-                sent_at = NULL, updated_at = CURRENT_TIMESTAMP
-            FROM feeds f JOIN diaries d ON d.id = f.diary_id
-            WHERE o.feed_id = f.id AND o.status IN ('PENDING', 'PROCESSING')
-              AND ((o.recipient_user_id = :first AND d.user_id = :second)
-                OR (o.recipient_user_id = :second AND d.user_id = :first))
+    // 피드 작성자와 수신자 사이, 그리고 댓글 작성자와 수신자 사이의 미발송 작업이다.
+    // LIKE_DIGEST의 수신자는 피드 작성자 본인이라 첫 조건에 걸리지 않으므로 묶음을 잠그지 않는다.
+    private static final String BETWEEN_USERS = UnsentJobUpdate.UNSENT + """
+             AND (
+                EXISTS (SELECT 1 FROM feeds f JOIN diaries d ON d.id = f.diary_id
+                    WHERE f.id = o.feed_id
+                      AND ((o.recipient_user_id = :first AND d.user_id = :second)
+                        OR (o.recipient_user_id = :second AND d.user_id = :first)))
+                OR (o.event_type = 'COMMENT_CREATED' AND EXISTS (SELECT 1 FROM comments c
+                    WHERE c.id = o.event_id
+                      AND ((c.author_id = :first AND o.recipient_user_id = :second)
+                        OR (c.author_id = :second AND o.recipient_user_id = :first))))
+              )
             """;
 
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
     private final FeedPushPublicationGuard publicationGuard;
+    private final UnsentJobUpdate unsentJobs;
+    private final Clock clock;
 
     JpaFeedPushOutbox(EntityManager entityManager, ApplicationEventPublisher events,
-            FeedPushPublicationGuard publicationGuard) {
+            FeedPushPublicationGuard publicationGuard, JdbcTemplate jdbc, @Qualifier("serviceClock") Clock clock) {
         this.entityManager = entityManager;
         this.events = events;
         this.publicationGuard = publicationGuard;
+        this.unsentJobs = new UnsentJobUpdate(jdbc);
+        this.clock = clock;
     }
 
     @Override
@@ -100,9 +106,9 @@ public class JpaFeedPushOutbox implements FeedPushOutbox {
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancelUnsentByFeed(UUID feedId) {
         Objects.requireNonNull(feedId, "feedId는 필수입니다.");
-        return entityManager.createNativeQuery(CANCEL)
-                .setParameter("feedId", feedId)
-                .executeUpdate();
+        // 피드 잠금(1) 뒤 묶음(4) → 작업(5) 순서로 잠그고, 세 종류의 미발송 작업을 모두 취소한다.
+        return unsentJobs.apply(FEED_DIGESTS, BY_FEED, UnsentJobUpdate.CANCEL, Map.of("feedId", feedId),
+                clock.instant());
     }
 
     @Override
@@ -110,10 +116,8 @@ public class JpaFeedPushOutbox implements FeedPushOutbox {
     public int cancelUnsentBetweenUsers(UUID firstUserId, UUID secondUserId) {
         Objects.requireNonNull(firstUserId, "첫 번째 회원 ID는 필수입니다.");
         Objects.requireNonNull(secondUserId, "두 번째 회원 ID는 필수입니다.");
-        return entityManager.createNativeQuery(CANCEL_BETWEEN_USERS)
-                .setParameter("first", firstUserId)
-                .setParameter("second", secondUserId)
-                .executeUpdate();
+        return unsentJobs.apply(null, BETWEEN_USERS, UnsentJobUpdate.CANCEL,
+                Map.of("first", firstUserId, "second", secondUserId), clock.instant());
     }
 
     record JobsQueued() { }
