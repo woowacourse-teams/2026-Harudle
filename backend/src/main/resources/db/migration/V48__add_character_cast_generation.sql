@@ -2,13 +2,16 @@
 
 -- 등장인물 구조 응답용 프롬프트. 두 값이 모두 있는 프롬프트 버전만 등록 캐릭터를 사용한다.
 -- SQL로 직접 넣는 값은 엔티티 검증을 거치지 않으므로 공백뿐인 프롬프트도 DB에서 막는다.
+-- 한쪽만 NULL이면 비교 결과가 NULL이 되어 CHECK를 통과하므로 NOT NULL을 함께 검사한다.
 ALTER TABLE generation_prompts
     ADD COLUMN cast_storyboard_prompt_text TEXT,
     ADD COLUMN cast_image_style_prompt_text TEXT,
     ADD CONSTRAINT ck_generation_prompts_cast_pair CHECK (
         (cast_storyboard_prompt_text IS NULL AND cast_image_style_prompt_text IS NULL)
         OR (
-            btrim(cast_storyboard_prompt_text, E' \t\r\n') <> ''
+            cast_storyboard_prompt_text IS NOT NULL
+            AND cast_image_style_prompt_text IS NOT NULL
+            AND btrim(cast_storyboard_prompt_text, E' \t\r\n') <> ''
             AND btrim(cast_image_style_prompt_text, E' \t\r\n') <> ''
         )
     );
