@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.harudle.auth.presentation.AuthenticationRequiredException;
+import com.harudle.common.persistence.DeadlockRetryProperties;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.feed.repository.FeedLikeRepository;
 import com.harudle.feed.service.dto.FeedLikeResult;
 import com.harudle.feed.service.exception.FeedNotFoundException;
@@ -23,6 +26,8 @@ import com.harudle.notification.service.port.InAppNotificationRecorder;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Interaction;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Result;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Type;
+import com.harudle.push.service.port.ReactionPushOutbox;
+import com.harudle.push.service.port.ReactionPushOutbox.LikeDigestRequest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,6 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class FeedLikeServiceTest {
@@ -48,12 +54,15 @@ class FeedLikeServiceTest {
     private FeedLikeRepository feedLikeRepository;
     @Mock
     private InAppNotificationRecorder notificationRecorder;
+    @Mock
+    private ReactionPushOutbox pushOutbox;
 
     private FeedLikeService service;
 
     @BeforeEach
     void setUp() {
         service = new FeedLikeService(feedInteractionPort, feedLikeRepository, notificationRecorder,
+                pushOutbox, new DeadlockRetryingTransactions(mock(PlatformTransactionManager.class), DeadlockRetryProperties.defaults()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -75,6 +84,50 @@ class FeedLikeServiceTest {
         order.verify(feedInteractionPort).adjustCounter(FEED_ID, CounterKind.LIKE, CounterChange.ADDED);
         order.verify(notificationRecorder).record(new Interaction(savedLikeId.getValue(), Type.LIKE,
                 FEED_ID, USER_ID, AUTHOR_ID, NOW));
+    }
+
+    @Test
+    void newLikeRecordedInAppSchedulesDigestForFeedAuthorAtLikeTime() {
+        activeTarget(AUTHOR_ID, 0);
+        when(feedLikeRepository.add(any(), eq(FEED_ID), eq(USER_ID), eq(NOW))).thenReturn(true);
+        when(feedInteractionPort.adjustCounter(FEED_ID, CounterKind.LIKE, CounterChange.ADDED))
+                .thenReturn(new Counts(1, 0));
+        when(notificationRecorder.record(any())).thenReturn(Result.CREATED);
+
+        service.like(USER_ID, FEED_ID);
+
+        var order = inOrder(notificationRecorder, pushOutbox);
+        order.verify(notificationRecorder).record(any());
+        order.verify(pushOutbox).scheduleLikeDigest(new LikeDigestRequest(FEED_ID, AUTHOR_ID, NOW));
+    }
+
+    @Test
+    void selfDuplicateRepeatedAndUnlikeDoNotScheduleDigest() {
+        activeTarget(AUTHOR_ID, 0);
+        when(feedLikeRepository.add(any(), eq(FEED_ID), eq(USER_ID), eq(NOW))).thenReturn(true, false);
+        when(feedInteractionPort.adjustCounter(eq(FEED_ID), eq(CounterKind.LIKE), any()))
+                .thenReturn(new Counts(1, 0));
+        when(notificationRecorder.record(any())).thenReturn(Result.DUPLICATE);
+        when(feedLikeRepository.remove(FEED_ID, USER_ID)).thenReturn(true);
+
+        service.like(USER_ID, FEED_ID);
+        service.like(USER_ID, FEED_ID);
+        service.unlike(USER_ID, FEED_ID);
+
+        verifyNoInteractions(pushOutbox);
+    }
+
+    @Test
+    void digestReservationFailureFailsTheWholeLike() {
+        activeTarget(AUTHOR_ID, 0);
+        when(feedLikeRepository.add(any(), eq(FEED_ID), eq(USER_ID), eq(NOW))).thenReturn(true);
+        when(feedInteractionPort.adjustCounter(FEED_ID, CounterKind.LIKE, CounterChange.ADDED))
+                .thenReturn(new Counts(1, 0));
+        when(notificationRecorder.record(any())).thenReturn(Result.CREATED);
+        when(pushOutbox.scheduleLikeDigest(any())).thenThrow(new IllegalStateException("묶음 저장 실패"));
+
+        assertThatThrownBy(() -> service.like(USER_ID, FEED_ID))
+                .isInstanceOf(IllegalStateException.class).hasMessage("묶음 저장 실패");
     }
 
     @Test

@@ -60,9 +60,9 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
                 """, registration, recipient, UUID.randomUUID(), session);
         jdbc.update("""
                 INSERT INTO notification_outbox
-                    (id, event_id, feed_id, recipient_user_id, push_registration_id, available_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, job, UUID.randomUUID(), feed, recipient, registration, time(now));
+                    (id, event_id, feed_id, recipient_user_id, push_registration_id, available_at, deadline_base_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, job, UUID.randomUUID(), feed, recipient, registration, time(now), time(now));
     }
 
     @AfterEach
@@ -144,7 +144,7 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
         JdbcPushDeliveryQueue.Claim claim = queue.claim(now).orElseThrow();
         jdbc.update("UPDATE push_registrations SET recipient_value = 'F2', version = 1 WHERE id = ?", registration);
 
-        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target("F2", 1));
+        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target("F2", 1, new JdbcPushDeliveryQueue.FeedPublishedContent()));
 
         jdbc.update("UPDATE push_registrations SET revoked_at = CURRENT_TIMESTAMP WHERE id = ?", registration);
         assertThat(queue.target(claim, now)).isEmpty();
@@ -182,7 +182,7 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
         jdbc.update("UPDATE push_registrations SET recipient_value = 'F2', version = 1 WHERE id = ?", registration);
 
         assertThat(queue.revokeUnregistered(claim, sentTo, now)).isFalse();
-        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target("F2", 1));
+        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target("F2", 1, new JdbcPushDeliveryQueue.FeedPublishedContent()));
         assertThat(status()).isEqualTo("PROCESSING");
     }
 
@@ -228,7 +228,7 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
     @Test
     @DisplayName("24시간이 지난 미발송 작업은 실패로 끝내고 다시 점유하지 않는다")
     void expiresOldJob() {
-        jdbc.update("UPDATE feeds SET published_at = ? WHERE id = ?", time(now.minus(Duration.ofHours(25))), feed);
+        expireDeadlineBase();
 
         assertThat(queue.expire(now)).isEqualTo(1);
         assertThat(queue.claim(now)).isEmpty();
@@ -238,7 +238,7 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
     @Test
     @DisplayName("24시간이 지나도 다른 워커가 점유 중이면 점유 만료까지 기다린다")
     void waitsForActiveLeaseBeforeExpiring() {
-        jdbc.update("UPDATE feeds SET published_at = ? WHERE id = ?", time(now.minus(Duration.ofHours(25))), feed);
+        expireDeadlineBase();
         jdbc.update("""
                 UPDATE notification_outbox SET status = 'PROCESSING', lock_token = ?, locked_until = ?
                 WHERE id = ?
@@ -248,6 +248,12 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
         assertThat(status()).isEqualTo("PROCESSING");
         assertThat(queue.expire(now.plus(Duration.ofMinutes(6)))).isEqualTo(1);
         assertThat(status()).isEqualTo("FAILED");
+    }
+
+    // 새 피드 작업의 기한 기준 시각은 예약 때 피드 게시 시각을 복사한 값이다.
+    private void expireDeadlineBase() {
+        jdbc.update("UPDATE notification_outbox SET deadline_base_at = ? WHERE id = ?",
+                time(now.minus(Duration.ofHours(25))), job);
     }
 
     private String status() {

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,8 @@ import com.harudle.comment.repository.CommentSnapshot;
 import com.harudle.comment.service.exception.CommentAccessDeniedException;
 import com.harudle.comment.service.exception.CommentIntegrationUnavailableException;
 import com.harudle.comment.service.exception.CommentNotFoundException;
+import com.harudle.common.persistence.DeadlockRetryProperties;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.feed.service.exception.FeedNotFoundException;
 import com.harudle.feed.service.port.FeedInteractionPort;
 import com.harudle.feed.service.port.FeedInteractionPort.CounterChange;
@@ -25,11 +28,14 @@ import com.harudle.feed.service.port.FeedInteractionPort.CounterKind;
 import com.harudle.feed.service.port.FeedInteractionPort.Counts;
 import com.harudle.feed.service.port.FeedInteractionPort.Target;
 import com.harudle.notification.service.port.InAppNotificationRecorder;
-import com.harudle.notification.service.port.InAppNotificationRecorder.Interaction;
-import com.harudle.notification.service.port.InAppNotificationRecorder.Result;
+import com.harudle.notification.service.port.InAppNotificationRecorder.Broadcast;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Type;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
+import com.harudle.push.service.ReactionPushProperties;
+import com.harudle.push.service.port.FeedPushPublicationGuard;
+import com.harudle.push.service.port.ReactionPushOutbox;
+import com.harudle.push.service.port.ReactionPushOutbox.CommentCreated;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,6 +56,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,11 +77,16 @@ class CommentServiceTest {
     @Mock private PublicProfileReader profiles;
     @Mock private ObjectProvider<PublicProfileReader> profileProvider;
     @Mock private CommentCursorCodec codec;
+    @Mock private FeedPushPublicationGuard publicationGuard;
+    @Mock private ReactionPushOutbox pushOutbox;
     private CommentService service;
 
     @BeforeEach
     void setUp() {
-        service = new CommentService(repository, feeds, notifications, profileProvider, codec,
+        service = new CommentService(repository, feeds, notifications, profileProvider, codec, publicationGuard,
+                pushOutbox, ReactionPushProperties.defaults(),
+                new DeadlockRetryingTransactions(mock(PlatformTransactionManager.class),
+                        DeadlockRetryProperties.defaults()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -86,7 +98,8 @@ class CommentServiceTest {
         when(repository.create(any(), eq(FEED_ID), eq(ACTOR_ID), eq("<b>안녕 😀</b>"), eq(NOW)))
                 .thenAnswer(invocation -> new CommentSnapshot(invocation.getArgument(0), FEED_ID, ACTOR_ID,
                         "<b>안녕 😀</b>", NOW));
-        when(notifications.record(any())).thenReturn(Result.CREATED);
+        UUID participant = UUID.randomUUID();
+        when(repository.findPushParticipants(FEED_ID, ACTOR_ID, AUTHOR_ID, 50)).thenReturn(List.of(participant));
 
         var result = service.create(ACTOR_ID, FEED_ID, "  <b>안녕 😀</b> \n");
 
@@ -94,15 +107,50 @@ class CommentServiceTest {
         assertThat(result.author()).isEqualTo(PROFILE);
         assertThat(result.isMine()).isTrue();
         ArgumentCaptor<UUID> commentId = ArgumentCaptor.forClass(UUID.class);
-        var order = inOrder(repository, feeds, profiles, notifications);
+        var order = inOrder(repository, feeds, profiles, publicationGuard, notifications, pushOutbox);
         order.verify(repository).isActiveMember(ACTOR_ID);
         order.verify(feeds).lockActiveForInteraction(FEED_ID, ACTOR_ID);
         order.verify(profiles).readAll(Set.of(ACTOR_ID));
         order.verify(repository).create(commentId.capture(), eq(FEED_ID), eq(ACTOR_ID), eq("<b>안녕 😀</b>"), eq(NOW));
         order.verify(feeds).adjustCounter(FEED_ID, CounterKind.COMMENT, CounterChange.ADDED);
-        order.verify(notifications).record(new Interaction(commentId.getValue(), Type.COMMENT,
-                FEED_ID, ACTOR_ID, AUTHOR_ID, NOW));
+        // 피드 잠금 뒤 회원 쌍 가드를 얻은 다음에 수신자를 계산해야 차단 저장과 직렬화된다.
+        order.verify(publicationGuard).lockForPublication(Set.of(ACTOR_ID, AUTHOR_ID));
+        order.verify(repository).findPushParticipants(FEED_ID, ACTOR_ID, AUTHOR_ID, 50);
+        order.verify(notifications).recordAll(new Broadcast(commentId.getValue(), Type.COMMENT,
+                FEED_ID, ACTOR_ID, Set.of(AUTHOR_ID, participant), NOW));
+        order.verify(pushOutbox).enqueueComment(new CommentCreated(commentId.getValue(), FEED_ID, ACTOR_ID,
+                Set.of(AUTHOR_ID, participant), NOW));
         assertThat(result.id()).isEqualTo(commentId.getValue());
+    }
+
+    @Test
+    void feedAuthorCommentNotifiesOnlyParticipantsWithTheSameRecipientsForInAppAndPush() {
+        activeActor();
+        when(feeds.lockActiveForInteraction(FEED_ID, ACTOR_ID)).thenReturn(new Target(FEED_ID, ACTOR_ID, new Counts(0, 2)));
+        availableProfiles(Map.of(ACTOR_ID, PROFILE), Set.of(ACTOR_ID));
+        when(repository.create(any(), any(), any(), eq("안녕"), eq(NOW))).thenReturn(snapshot(COMMENT_ID, ACTOR_ID));
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        when(repository.findPushParticipants(FEED_ID, ACTOR_ID, ACTOR_ID, 50)).thenReturn(List.of(first, second));
+
+        service.create(ACTOR_ID, FEED_ID, "안녕");
+
+        verify(publicationGuard).lockForPublication(Set.of(ACTOR_ID));
+        verify(notifications).recordAll(new Broadcast(COMMENT_ID, Type.COMMENT, FEED_ID, ACTOR_ID,
+                Set.of(first, second), NOW));
+        verify(pushOutbox).enqueueComment(new CommentCreated(COMMENT_ID, FEED_ID, ACTOR_ID, Set.of(first, second), NOW));
+    }
+
+    @Test
+    void pushReservationFailureFailsTheWholeCreate() {
+        activeActor();
+        when(feeds.lockActiveForInteraction(FEED_ID, ACTOR_ID)).thenReturn(new Target(FEED_ID, AUTHOR_ID, new Counts(0, 0)));
+        availableProfiles(Map.of(ACTOR_ID, PROFILE), Set.of(ACTOR_ID));
+        when(repository.create(any(), any(), any(), eq("안녕"), eq(NOW))).thenReturn(snapshot(COMMENT_ID, ACTOR_ID));
+        when(pushOutbox.enqueueComment(any())).thenThrow(new IllegalStateException("푸시 예약 저장 실패"));
+
+        assertThatThrownBy(() -> service.create(ACTOR_ID, FEED_ID, "안녕"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("푸시 예약 저장 실패");
     }
 
     @Test
@@ -112,7 +160,6 @@ class CommentServiceTest {
         availableProfiles(Map.of(ACTOR_ID, PROFILE), Set.of(ACTOR_ID));
         when(repository.create(any(), any(), any(), eq("안녕"), eq(NOW)))
                 .thenReturn(snapshot(COMMENT_ID, ACTOR_ID));
-        when(notifications.record(any())).thenReturn(Result.SELF_SKIPPED);
         var created = service.create(ACTOR_ID, FEED_ID, "안녕");
         assertThat(created.id()).isEqualTo(COMMENT_ID);
         assertThat(created.author()).isEqualTo(PROFILE);
@@ -339,6 +386,21 @@ class CommentServiceTest {
         order.verify(repository).delete(COMMENT_ID, FEED_ID, NOW);
         order.verify(feeds).adjustCounter(FEED_ID, CounterKind.COMMENT, CounterChange.REMOVED);
         verifyNoInteractions(profileProvider, profiles, notifications);
+    }
+
+    @Test
+    void deleteCancelsUnsentCommentPushAfterRemovingTheComment() {
+        activeActor();
+        when(repository.findActiveById(COMMENT_ID)).thenReturn(Optional.of(snapshot(COMMENT_ID, ACTOR_ID)));
+        when(repository.delete(COMMENT_ID, FEED_ID, NOW)).thenReturn(true);
+
+        service.delete(ACTOR_ID, COMMENT_ID);
+
+        var order = inOrder(feeds, repository, pushOutbox);
+        order.verify(feeds).lockActive(FEED_ID);
+        order.verify(repository).delete(COMMENT_ID, FEED_ID, NOW);
+        order.verify(pushOutbox).cancelUnsentByComment(COMMENT_ID);
+        verifyNoInteractions(notifications);
     }
 
     @Test
