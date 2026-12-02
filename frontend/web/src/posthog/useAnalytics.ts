@@ -100,6 +100,7 @@ interface AnalyticsEventMap {
   };
   app_download_store_clicked: {
     platform: AppStorePlatform;
+    location: 'bottom_sheet' | 'desktop_panel';
   };
   landing_direct_login_clicked: {
     location: 'hero' | 'final';
