@@ -32,6 +32,7 @@ export const theme = {
       criticalWeak: '#FFF7F7',
       positiveWeak: palette.green[50],
       kakao: '#FFD66B',
+      scrollbarThumb: palette.gray[100],
     },
     // 글자와 아이콘의 색상. 마스크 아이콘도 CSS 속성과 관계없이 전경입니다.
     foreground: {

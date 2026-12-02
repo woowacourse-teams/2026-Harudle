@@ -19,7 +19,9 @@ const goToSetting = async (
 
 const expectProfile = async (page: Page) => {
   await expect(page.getByRole('strong')).toHaveText('하루들');
-  await expect(page.getByText('kakao', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('카카오 · 하루들', { exact: true }),
+  ).toBeVisible();
 };
 
 test.describe('설정', () => {
@@ -75,6 +77,25 @@ test.describe('설정', () => {
     await page.getByRole('button', { name: '다시 불러오기' }).click();
 
     await expectProfile(page);
+  });
+
+  test('계정 정보에서 로그인 계정을 확인하고 회원 탈퇴 확인창을 연다', async ({
+    page,
+  }) => {
+    await goToSetting(page);
+    await expectProfile(page);
+
+    await page.getByRole('link', { name: '계정 정보' }).click();
+
+    await expect(page).toHaveURL('/setting/account');
+    await expect(page.getByText('카카오', { exact: true })).toBeVisible();
+    await expect(page.getByText('하루들', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '회원 탈퇴' }).click();
+    await expect(page.getByRole('dialog')).toContainText(
+      '정말 탈퇴하시겠어요?',
+    );
+    await page.getByRole('button', { name: '더 둘러보기' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
   });
 
   test('로그아웃하면 페이지를 다시 불러와 이전 사용자 피드를 초기화하고 로그인 안내를 보여준다', async ({

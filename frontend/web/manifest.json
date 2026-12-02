@@ -23,5 +23,12 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "prefer_related_applications": true,
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "com.harudle.app"
+    }
   ]
 }

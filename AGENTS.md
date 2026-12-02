@@ -300,6 +300,8 @@ EC2에서는 Gradle·Node 빌드를 수행하지 않는다. 네이티브 의존�
 
 현재 작업 트리에는 PR 검증용 `.github/workflows/test.yml`과 배포 확인 후 수동으로
 실행하는 `.github/workflows/frontend-release.yml`, `.github/workflows/backend-release.yml`이 정의되어 있다.
+`develop-frontend → dev` PR에서는 `.github/workflows/frontend-release-guard.yml`이 운영(main)에 없는
+웹 변경의 버전과 CHANGELOG를 검사한다. 관찰 기간이라 아직 필수 체크가 아니며 기준은 `frontend/web/docs/releases.md`를 따른다.
 백엔드 버전은 `backend/build.gradle`의 `version`, 변경 내역은 `backend/CHANGELOG.md`이며 태그는 `backend-vX.Y.Z`다.
 절차는 `backend/docs/releases.md`를 따른다.
 PR 백엔드 CI는 `gradle/actions/setup-gradle`로 실행 파일, 의존성과 컴파일 결과를 저장한다.
@@ -311,7 +313,9 @@ PR 백엔드 CI는 `gradle/actions/setup-gradle`로 실행 파일, 의존성과 
 바뀌면 같은 Job에서 `classes testClasses --build-cache`로 후속 PR용 공통 캐시를 만든다.
 이 push 실행은 컴파일과 캐시 저장만 수행하며, PR 검증과 실행 그룹을 나눠 서로 취소하지 않는다.
 AWS 배포 파이프라인과 GitHub 워크플로의 역할을 구분해 확인한다.
-프론트엔드 PR CI는 타입 검사, 린트, 형식 검사, 테스트와 배포용 빌드를 실행한다.
+프론트엔드 PR CI는 타입 검사, 린트, 형식 검사, 테스트, Playwright E2E와 배포용 빌드를 실행한다.
+E2E 전에 Chromium과 시스템 의존성을 설치하고 `USE_MSW=true`로 모의 API를 활성화한다.
+E2E가 실패하면 스크린샷과 트레이스를 HTML 보고서에 남긴다. CI 실행 상세에서 `playwright-report`를 7일간 내려받을 수 있다.
 CodeBuild는 프론트엔드 입력이 같으면 이전 이미지를 재사용하고, 다르면 새 이미지를
 빌드한다. 배포 브랜치에 PR 없이 직접 변경을 넣으면 PR 검사를 거치지 않는다.
 

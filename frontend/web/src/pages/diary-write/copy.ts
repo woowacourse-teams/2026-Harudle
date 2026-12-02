@@ -7,6 +7,12 @@ export const DIARY_WRITE_COPY = {
   minLengthError: '10자 이상 적어주세요.',
   generationInProgress: '만들고 있는 네컷만화가 있어요',
   canMakeAfterGenerate: '완성되면 다른 순간도 네컷으로 남길 수 있어요.',
-  characterTip:
-    '팁: 나(모자를 쓴 사람)처럼 특징을 적으면 그림에 반영하는 데 도움이 돼요.',
+  characterTipEmpty:
+    '자주 나오는 사람을 캐릭터로 등록하면 늘 같은 모습으로 그려요.',
+  characterTipRegistered:
+    '등록한 캐릭터의 이름이나 별칭을 적으면 같은 모습으로 그려요.',
+  characterTipMentioned: '등장 캐릭터',
+  characterRegister: '캐릭터 등록',
+  characterManage: '캐릭터 관리',
+  characterChips: '이 만화에 나올 등록 캐릭터',
 } as const;

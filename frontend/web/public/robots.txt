@@ -7,3 +7,5 @@ Disallow: /diary-generating
 Disallow: /setting
 Disallow: /admin
 Disallow: /landing/result/
+
+Sitemap: https://www.harudle.com/sitemap.xml

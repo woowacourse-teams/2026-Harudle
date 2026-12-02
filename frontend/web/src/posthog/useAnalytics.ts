@@ -3,6 +3,7 @@ import { usePostHog } from '@posthog/react';
 
 import { identifyCurrentUserForPostHog, isPostHogEnabled } from './posthog';
 import type { FeedSort } from '../domain/feeds/feedList';
+import type { AppStorePlatform } from '../shared/appStore';
 import { readGuestTrialDiaryId } from '../pages/feed/guest-trial/guestTrialStorage';
 
 let hasConfirmedSession = false;
@@ -94,6 +95,13 @@ interface AnalyticsEventMap {
   diary_image_copied: {
     diary_id: string;
   };
+  app_download_sheet_viewed: {
+    platform: AppStorePlatform;
+  };
+  app_download_store_clicked: {
+    platform: AppStorePlatform;
+    location: 'bottom_sheet' | 'desktop_panel';
+  };
   landing_direct_login_clicked: {
     location: 'hero' | 'final';
   };
@@ -101,10 +109,6 @@ interface AnalyticsEventMap {
   landing_trial_login_clicked: {
     location: 'result' | 'already_used';
   };
-  pwa_install_clicked: {
-    method: 'native_prompt' | 'ios_guide';
-  };
-  pwa_first_launched: undefined;
   guest_trial_guide_viewed: undefined;
   guest_trial_submitted: undefined;
   guest_trial_result_viewed: {
