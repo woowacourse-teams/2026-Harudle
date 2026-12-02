@@ -12,7 +12,7 @@ import PageHeader from '../../shared/PageHeader';
 import { useToastContext } from '../../shared/ToastContext';
 import { RequestError } from '../../shared/api';
 import { theme } from '../../styles/theme';
-import CharacterDeleteButton from './CharacterDeleteButton';
+import CharacterOptionsButton from './CharacterOptionsButton';
 import CharacterForm from './CharacterForm';
 import {
   clearChangedErrors,
@@ -32,6 +32,12 @@ const CharacterEditPage = () => {
   const { characterId } = useParams();
   const { request, reload } = useCharacterBook();
   const isEdit = characterId !== undefined;
+  // 불러온 목록에 있는 캐릭터를 수정할 때만 삭제 메뉴를 둔다.
+  const canDelete =
+    request.status === 'success' &&
+    request.data.characters.some(
+      (character): boolean => character.id === characterId,
+    );
 
   return (
     <main css={pageStyle}>
@@ -50,7 +56,14 @@ const CharacterEditPage = () => {
             ? CHARACTER_EDIT_COPY.editTitle
             : CHARACTER_EDIT_COPY.createTitle
         }
-        right={null}
+        right={
+          canDelete && characterId !== undefined ? (
+            <CharacterOptionsButton
+              characterId={characterId}
+              listPath={LIST_PATH}
+            />
+          ) : null
+        }
       />
       {request.status === 'success' ? (
         <CharacterEditor
@@ -174,28 +187,23 @@ const CharacterEditor = ({
   };
 
   return (
-    <>
-      <CharacterForm
-        state={state}
-        onChange={handleChange}
-        errors={errors}
-        protagonistTaken={protagonistTaken}
-        savedAppearance={
-          current === null
-            ? null
-            : {
-                text: current.appearance,
-                status: current.appearanceStatus,
-                note: current.appearanceNote,
-              }
-        }
-        isSaving={saveRequest.status === 'loading'}
-        onSubmit={handleSubmit}
-      />
-      {current !== null && (
-        <CharacterDeleteButton characterId={current.id} listPath={LIST_PATH} />
-      )}
-    </>
+    <CharacterForm
+      state={state}
+      onChange={handleChange}
+      errors={errors}
+      protagonistTaken={protagonistTaken}
+      savedAppearance={
+        current === null
+          ? null
+          : {
+              text: current.appearance,
+              status: current.appearanceStatus,
+              note: current.appearanceNote,
+            }
+      }
+      isSaving={saveRequest.status === 'loading'}
+      onSubmit={handleSubmit}
+    />
   );
 };
 

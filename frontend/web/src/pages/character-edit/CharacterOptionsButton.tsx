@@ -1,7 +1,10 @@
 import { css } from '@emotion/react';
 import { useRef } from 'react';
 import { useNavigate } from 'react-router';
+import moreIcon from '../../assets/icons/feed-more.svg';
+import deleteIcon from '../../assets/icons/delete.svg';
 import type { Character } from '../../domain/character/character';
+import BottomSheet, { type BottomSheetHandle } from '../../shared/BottomSheet';
 import ConfirmModal from '../../shared/ConfirmModal';
 import type { ModalHandle } from '../../shared/Modal';
 import { useToastContext } from '../../shared/ToastContext';
@@ -9,21 +12,23 @@ import { theme } from '../../styles/theme';
 import { CHARACTER_EDIT_COPY } from './copy';
 import useCharacterDelete from './useCharacterDelete';
 
-interface CharacterDeleteButtonProps {
+interface CharacterOptionsButtonProps {
   readonly characterId: Character['id'];
   readonly listPath: string;
 }
 
-const CharacterDeleteButton = ({
+const CharacterOptionsButton = ({
   characterId,
   listPath,
-}: CharacterDeleteButtonProps) => {
+}: CharacterOptionsButtonProps) => {
   const navigate = useNavigate();
   const { addToast } = useToastContext();
+  const menuRef = useRef<BottomSheetHandle>(null);
   const confirmRef = useRef<ModalHandle>(null);
   const { request, reset, execute } = useCharacterDelete({ characterId });
 
   const handleDeleteClick = (): void => {
+    menuRef.current?.close();
     reset();
     confirmRef.current?.open();
   };
@@ -43,9 +48,32 @@ const CharacterDeleteButton = ({
 
   return (
     <>
-      <button type="button" css={deleteButtonStyle} onClick={handleDeleteClick}>
-        {CHARACTER_EDIT_COPY.delete}
+      <button
+        type="button"
+        aria-label={CHARACTER_EDIT_COPY.menuAction}
+        css={menuButtonStyle}
+        disabled={request.status === 'loading'}
+        onClick={() => menuRef.current?.open()}
+      >
+        <img src={moreIcon} alt="" width={24} height={24} />
       </button>
+      <BottomSheet ref={menuRef} title={CHARACTER_EDIT_COPY.menuTitle}>
+        <button
+          type="button"
+          css={actionButtonStyle}
+          onClick={handleDeleteClick}
+          disabled={request.status === 'loading'}
+        >
+          <img
+            src={deleteIcon}
+            alt=""
+            aria-hidden="true"
+            width={24}
+            height={24}
+          />
+          {CHARACTER_EDIT_COPY.delete}
+        </button>
+      </BottomSheet>
       <ConfirmModal
         ref={confirmRef}
         title={CHARACTER_EDIT_COPY.deleteTitle}
@@ -61,23 +89,42 @@ const CharacterDeleteButton = ({
   );
 };
 
-export default CharacterDeleteButton;
+export default CharacterOptionsButton;
 
-const deleteButtonStyle = css`
-  flex-shrink: 0;
+const menuButtonStyle = css`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+`;
+
+const actionButtonStyle = css`
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  height: 56px;
-  padding: 0 16px;
-  border: 1px solid ${theme.colors.stroke.outline};
-  border-radius: 16px;
+  min-height: 56px;
+  padding: 12px 0;
+  border: none;
   background-color: transparent;
   color: ${theme.colors.foreground.critical};
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 16px;
+  line-height: 24px;
   text-align: left;
   cursor: pointer;
 
-  &:active {
-    background-color: ${theme.colors.background.criticalWeak};
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 `;

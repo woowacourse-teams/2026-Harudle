@@ -37,6 +37,9 @@ jest.mock('../../domain/character/character', () => ({
   deleteCharacter: jest.fn(),
 }));
 jest.mock('../../assets/icons/back.svg', () => 'back.svg');
+jest.mock('../../assets/icons/feed-more.svg', () => 'more.svg');
+jest.mock('../../assets/icons/delete.svg', () => 'delete.svg');
+jest.mock('../../assets/icons/bottom-sheet-close.svg', () => 'close.svg');
 jest.mock('../../assets/images/loading-animation.webp', () => 'loading.webp');
 jest.mock('../../assets/icons/toast-success.svg', () => 'toast-success.svg');
 jest.mock('../../assets/icons/toast-error.svg', () => 'toast-error.svg');
@@ -291,7 +294,23 @@ describe('캐릭터 저장 중', (): void => {
 });
 
 describe('캐릭터 삭제', (): void => {
-  it('삭제 확인 창을 다시 열면 이전 오류를 지운다', async (): Promise<void> => {
+  const openDeleteConfirm = async (
+    user: ReturnType<typeof userEvent.setup>,
+  ): Promise<void> => {
+    await user.click(screen.getByRole('button', { name: '캐릭터 메뉴 열기' }));
+    await user.click(screen.getByRole('button', { name: '캐릭터 삭제' }));
+  };
+
+  it('새로 등록할 때는 메뉴를 두지 않는다', async (): Promise<void> => {
+    renderPage();
+
+    await screen.findByRole('button', { name: '저장' });
+    expect(
+      screen.queryByRole('button', { name: '캐릭터 메뉴 열기' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('메뉴에서 삭제 확인 창을 다시 열면 이전 오류를 지운다', async (): Promise<void> => {
     const user = userEvent.setup();
     mockParams = { characterId: minji.id };
     jest
@@ -299,20 +318,22 @@ describe('캐릭터 삭제', (): void => {
       .mockRejectedValue(new Error('캐릭터를 삭제하지 못했어요.'));
     renderPage();
 
-    const dialog = await screen.findByRole('dialog', { hidden: true });
-    // JSDOM에 없는 dialog API를 이 요소에만 보완한다.
-    Object.defineProperties(dialog, {
-      showModal: { value: (): void => dialog.setAttribute('open', '') },
-      close: { value: (): void => dialog.removeAttribute('open') },
-    });
+    await screen.findByRole('button', { name: '캐릭터 메뉴 열기' });
+    // JSDOM에 없는 dialog API를 메뉴와 확인 창에만 보완한다.
+    for (const dialog of screen.getAllByRole('dialog', { hidden: true })) {
+      Object.defineProperties(dialog, {
+        showModal: { value: (): void => dialog.setAttribute('open', '') },
+        close: { value: (): void => dialog.removeAttribute('open') },
+      });
+    }
 
-    await user.click(screen.getByRole('button', { name: '캐릭터 삭제' }));
+    await openDeleteConfirm(user);
     await user.click(screen.getByRole('button', { name: '삭제' }));
     expect(
       await screen.findByText('캐릭터를 삭제하지 못했어요.'),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '캐릭터 삭제' }));
+    await openDeleteConfirm(user);
     expect(
       screen.queryByText('캐릭터를 삭제하지 못했어요.'),
     ).not.toBeInTheDocument();
