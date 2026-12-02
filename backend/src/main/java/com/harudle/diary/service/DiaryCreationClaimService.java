@@ -29,7 +29,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -55,7 +54,6 @@ class DiaryCreationClaimService {
     private final GenerationQueueMetrics queueMetrics;
     private final CastSnapshotSelector castSnapshotSelector;
 
-    @Autowired
     DiaryCreationClaimService(
             DiaryRepository diaryRepository,
             GenerationPromptRepository generationPromptRepository,
@@ -86,26 +84,6 @@ class DiaryCreationClaimService {
         this.maxUnfinishedGenerations = workerProperties.concurrency();
         this.queueMetrics = queueMetrics;
         this.castSnapshotSelector = castSnapshotSelector;
-    }
-
-    DiaryCreationClaimService(
-            DiaryRepository diaryRepository,
-            GenerationPromptRepository generationPromptRepository,
-            DiaryGenerationRepository diaryGenerationRepository,
-            DiaryGenerationCompletionService completionService,
-            RequestFingerprintGenerator requestFingerprintGenerator,
-            DiarySourceTextCipher sourceTextCipher,
-            DiarySourceTextWriteProperties sourceTextWriteProperties,
-            @Qualifier("serviceClock") Clock clock,
-            GenerationLifecycleProperties generationLifecycleProperties,
-            DiaryGenerationAdmissionLock admissionLock,
-            GenerationWorkerProperties workerProperties,
-            GenerationQueueMetrics queueMetrics
-    ) {
-        this(diaryRepository, generationPromptRepository, diaryGenerationRepository, completionService,
-                requestFingerprintGenerator, sourceTextCipher, sourceTextWriteProperties, clock,
-                generationLifecycleProperties, admissionLock, workerProperties, queueMetrics,
-                CastSnapshotSelector.none());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

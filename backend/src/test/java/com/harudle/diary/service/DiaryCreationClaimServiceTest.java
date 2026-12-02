@@ -587,7 +587,8 @@ class DiaryCreationClaimServiceTest {
                 ),
                 admissionLock,
                 new GenerationWorkerProperties(concurrency, Duration.ofSeconds(5)),
-                queueMetrics
+                queueMetrics,
+                CastSnapshotSelector.none()
         );
     }
 
