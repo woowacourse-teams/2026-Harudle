@@ -21,6 +21,7 @@ import {
   feedHandlers,
   resetFeedMockState,
 } from './feedHandlers';
+import { MOCK_SCENARIO_HEADER, MOCK_SCENARIOS } from './mockScenarios';
 
 jest.mock('msw', () => {
   class MockHttpResponse extends Response {
@@ -409,6 +410,87 @@ describe('피드 페이지 MSW', () => {
     expect(missing.status).toBe(404);
     await expect(missing.json()).resolves.toMatchObject({
       code: 'FEED_NOT_FOUND',
+    });
+  });
+});
+
+describe('피드 검색 MSW 계약', (): void => {
+  it('다음 페이지 없이 검색어 글자 수만큼의 공개 피드를 돌려준다', async (): Promise<void> => {
+    const result = await listFeeds('/search?q=고양이');
+    expect(result.items).toHaveLength(3);
+    expect(result.nextCursor).toBeNull();
+    expect(result.hasNext).toBe(false);
+    expect(
+      result.items.every(
+        (feed): boolean => feed.isMine === false && feed.likedByMe === false,
+      ),
+    ).toBe(true);
+
+    const trimmed = await listFeeds(
+      `/search?q=${encodeURIComponent('  고양이  ')}`,
+    );
+    expect(trimmed.items).toEqual(result.items);
+
+    const capped = await listFeeds(
+      `/search?q=${'가'.repeat(30)}&size=6`,
+      memberHeaders,
+    );
+    expect(capped.items).toHaveLength(6);
+    expect(new Set(capped.items.map((feed) => feed.id)).size).toBe(6);
+
+    const longest = await listFeeds(`/search?q=${'가'.repeat(50)}`);
+    expect(longest.items).toHaveLength(20);
+  });
+
+  it('검색어가 다르면 글자 수가 같아도 다른 피드를 돌려준다', async (): Promise<void> => {
+    const ids = async (query: string): Promise<unknown[]> => {
+      const result = await listFeeds(`/search?q=${encodeURIComponent(query)}`);
+      return result.items.map((feed) => feed.id);
+    };
+
+    const cat = await ids('고양이');
+    expect(await ids('고양이')).toEqual(cat);
+    expect(await ids('강아지')).not.toEqual(cat);
+    expect(await ids('비 오는 날')).toHaveLength(6);
+  });
+
+  it('비었거나 50자를 넘는 검색어와 잘못된 size를 거부한다', async (): Promise<void> => {
+    const invalidQueries = [
+      '',
+      '?q=',
+      `?q=${encodeURIComponent('   ')}`,
+      `?q=${'가'.repeat(51)}`,
+      '?q=고양이&size=0',
+      '?q=고양이&size=51',
+      '?q=고양이&size=abc',
+    ];
+    for (const query of invalidQueries) {
+      const response = await requestApi(`/api/v1/feeds/search${query}`);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        code: 'VALIDATION_ERROR',
+      });
+    }
+
+    const longest = await requestApi(
+      `/api/v1/feeds/search?q=${'가'.repeat(50)}`,
+    );
+    expect(longest.status).toBe(200);
+  });
+
+  it('결과 없음과 색인 준비 중 시나리오를 재현한다', async (): Promise<void> => {
+    const empty = await listFeeds('/search?q=보라색 우산 든 펭귄', {
+      [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.feedSearchEmpty,
+    });
+    expect(empty).toEqual({ items: [], nextCursor: null, hasNext: false });
+
+    const unavailable = await requestApi('/api/v1/feeds/search?q=고양이', {
+      headers: { [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.feedSearchUnavailable },
+    });
+    expect(unavailable.status).toBe(503);
+    await expect(unavailable.json()).resolves.toMatchObject({
+      code: 'SEARCH_UNAVAILABLE',
+      detail: '검색을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.',
     });
   });
 });
