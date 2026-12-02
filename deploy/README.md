@@ -877,6 +877,9 @@ V47부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 �
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
 | `HARUDLE_PUSH_LIKE_DIGEST_WINDOW` | `10m` | 피드마다 첫 좋아요부터 모으는 시간입니다. 0보다 커야 합니다. |
+| `HARUDLE_PUSH_CLEANUP_CRON` | `0 0 5 * * *` | 끝난 푸시 작업 정리 시각입니다. `-`이면 예약 실행을 끕니다. |
+| `HARUDLE_PUSH_CLEANUP_ZONE` | `Asia/Seoul` | 정리 시각의 시간대입니다. |
+| `HARUDLE_PUSH_CLEANUP_RETENTION` | `7d` | 끝난 뒤 보관하는 기간입니다. 0보다 커야 합니다. |
 | `DEADLOCK_RETRY_ATTEMPTS` | `3` | 교착 상태(`40P01`)로 중단된 트랜잭션의 총 시도 횟수입니다. |
 | `DEADLOCK_RETRY_BACKOFF_MIN`, `DEADLOCK_RETRY_BACKOFF_MAX` | `10ms`, `50ms` | 다시 시도하기 전 무작위 대기 범위입니다. |
 
@@ -884,7 +887,19 @@ V47부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 �
   댓글 작업은 새 피드 작업처럼 저장되지만 워커가 없어 보내지 않습니다.
 - 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
   좋아요는 묶음 발송 예정 시각입니다.
+- 끝난 작업(`SENT`, `CANCELLED`, `FAILED`)과 닫힌 좋아요 묶음(`SENT`, `SKIPPED`)은 보관 기간이 지나면 매일 지웁니다.
+  묶음은 보내지 않은 작업이 남아 있으면 지우지 않습니다. 1,000행씩 나눠 지우고, 결과는 `event=push_cleanup_run` 로그에
+  `deletedJobs`, `deletedDigests`로 남습니다. 실패하면 `event=push_cleanup_failed`를 남기고 다음 날 다시 실행합니다.
+  DB 백업 타이머(04:00)와 겹치지 않도록 기본 시각을 05:00으로 둡니다. FCM이 꺼진 환경에서도 실행합니다.
 - 환경 변수를 바꾸면 백엔드 컨테이너를 재생성합니다.
+
+### V48 배포 전 확인
+
+V48은 정리에 쓰는 부분 인덱스 두 개를 `notification_outbox`와 `like_push_digests`에 만듭니다. Flyway는 한 트랜잭션으로
+실행하므로 인덱스를 만드는 동안 두 표의 쓰기(워커 상태 변경, 새 알림 예약)가 기다립니다. V47과 같은 기준으로
+`notification_outbox` 전체 행이 **10만 행 이하**이면 그대로 배포합니다. 넘으면 V48을 트랜잭션 밖
+`CREATE INDEX CONCURRENTLY`로 바꿔 격리 복원 DB에서 실행 시간을 먼저 잽니다. 첫 정리 실행은 그동안 쌓인 끝난 행을 한 번에
+지우므로, 행이 많다면 첫 실행 뒤 `event=push_cleanup_run` 로그의 소요 시간을 확인합니다.
 
 ### V47 배포 전 확인
 

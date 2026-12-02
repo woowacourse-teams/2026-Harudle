@@ -74,7 +74,8 @@ flowchart TB
 
 - 좋아요와 댓글 알림은 인앱 기록과 함께 기존 `notification_outbox`와 푸시 워커로 보낸다(V47). 좋아요는 피드마다
   첫 좋아요부터 `HARUDLE_PUSH_LIKE_DIGEST_WINDOW`(기본 `10m`) 동안 `like_push_digests`에 모아 한 번 보내고,
-  댓글은 피드 작성자와 댓글 참여자 모두에게 인원 제한 없이 댓글마다 보낸다.
+  댓글은 피드 작성자와 댓글 참여자 모두에게 인원 제한 없이 댓글마다 보낸다. 끝난 작업과 닫힌 묶음은 매일 05:00(KST)에
+  보관 기간 `HARUDLE_PUSH_CLEANUP_RETENTION`(기본 `7d`)이 지난 것만 지운다(V48 인덱스).
   재시도 기한 기준은 `deadline_base_at`이다. V47은 한 트랜잭션이라 전체가 `notification_outbox`의 `ACCESS EXCLUSIVE`
   잠금 아래에서 실행되므로 배포 전 행 수를 확인한다. 잠금 순서, 교착 상태 재시도, 이전 배포본으로 되돌릴 때의 미발송 작업 취소는
   [백엔드 안내](backend/README.md#좋아요와-댓글-푸시)와 [배포 안내](deploy/README.md#좋아요와-댓글-푸시)를 따른다.

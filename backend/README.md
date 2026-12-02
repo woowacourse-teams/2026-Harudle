@@ -313,6 +313,9 @@ GOOGLE_APPLICATION_CREDENTIALS=/var/run/harudle/gcp-wif.json
 - 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
   좋아요는 묶음 발송 예정 시각입니다. 점유한 작업이 발송 전에 기한을 넘겨도 주기 만료와 같은 경로로 끝내며,
   `LIKE_DIGEST`면 열린 묶음도 닫습니다.
+- 끝난 작업과 닫힌 좋아요 묶음은 `FinishedPushCleanupScheduler`가 매일 05:00(KST)에 지웁니다. 끝난 지
+  `harudle.push.cleanup.retention`(기본 `7d`)이 지난 행만 1,000행씩 나눠 지우고, 보내지 않은 작업이 남은 묶음은 남깁니다.
+  `harudle.push.cleanup.cron`을 `-`로 두면 끕니다.
 - 피드와 회원 쌍 가드 잠금은 서비스가 얻고, 푸시 저장소는 좋아요 묶음과 작업만 잠급니다. 취소 시각과 묶음 종료 시각은
   서비스와 같은 `serviceClock`에서 정합니다.
 - 여러 트랜잭션은 피드 → 회원 쌍 가드 → 세션과 기기 등록 → 좋아요 묶음 → 작업 순서로만 잠급니다. 탈퇴의 FK 연쇄 삭제처럼
