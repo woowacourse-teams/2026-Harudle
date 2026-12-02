@@ -3,6 +3,7 @@ package com.harudle.character.service;
 import com.harudle.character.domain.AppearanceTranslation;
 import com.harudle.character.domain.UserCharacter;
 import com.harudle.character.service.exception.CharacterNotFoundException;
+import com.harudle.character.service.exception.CharacterVersionConflictException;
 import com.harudle.character.service.port.CharacterDescriptionTranslator;
 import com.harudle.character.service.port.CharacterTranslationUnavailableException;
 import java.util.UUID;
@@ -59,8 +60,9 @@ public class CharacterRegistrationService {
             return characterService.applyAppearanceTranslation(
                     userId, character.getId(), sourceText, pet, translation
             );
-        } catch (CharacterNotFoundException exception) {
-            // 변환하는 동안 다른 요청이 캐릭터를 삭제했다. 저장 요청 자체는 성공했으므로 저장 당시 상태를 반환한다.
+        } catch (CharacterNotFoundException | CharacterVersionConflictException exception) {
+            // 변환하는 동안 다른 요청이 캐릭터를 삭제하거나 먼저 수정했다. 저장 요청 자체는 이미 성공했으므로
+            // 저장 당시 상태를 반환한다. 변환 결과는 버려지고 외형은 변환 대기로 남아 다음 저장 때 다시 변환한다.
             return character;
         }
     }

@@ -14,6 +14,7 @@ import com.harudle.character.domain.AppearanceTranslation;
 import com.harudle.character.domain.CharacterRole;
 import com.harudle.character.domain.UserCharacter;
 import com.harudle.character.service.exception.CharacterNotFoundException;
+import com.harudle.character.service.exception.CharacterVersionConflictException;
 import com.harudle.character.service.port.CharacterDescriptionTranslator;
 import com.harudle.character.service.port.CharacterTranslationUnavailableException;
 import java.util.List;
@@ -83,6 +84,22 @@ class CharacterRegistrationServiceTest {
                 .thenThrow(new CharacterNotFoundException());
 
         assertThat(registrationService.update(USER_ID, saved.getId(), 0L, command)).isSameAs(saved);
+    }
+
+    @Test
+    @DisplayName("변환 결과를 저장하는 사이 다른 요청이 먼저 수정해도 이미 끝난 저장은 성공으로 응답하고 변환 대기로 둔다")
+    void returnSavedCharacterWhenModifiedDuringTranslation() {
+        CharacterCommand command = command(APPEARANCE);
+        UserCharacter saved = character(APPEARANCE);
+        when(characterService.create(USER_ID, command)).thenReturn(saved);
+        when(translator.translate(APPEARANCE, false)).thenReturn(TRANSLATION);
+        when(characterService.applyAppearanceTranslation(eq(USER_ID), eq(saved.getId()), eq(APPEARANCE), eq(false), any()))
+                .thenThrow(new CharacterVersionConflictException());
+
+        UserCharacter result = registrationService.create(USER_ID, command);
+
+        assertThat(result).isSameAs(saved);
+        assertThat(result.needsAppearanceTranslation()).isTrue();
     }
 
     private static CharacterCommand command(String appearance) {
