@@ -1,3 +1,8 @@
+/* 서비스 화면의 최대 폭. 미디어 쿼리에는 변수를 쓸 수 없어 같은 값을 직접 적는다. */
+:root {
+  --app-max-width: 480px;
+}
+
 html,
 body {
   width: 100%;
@@ -24,13 +29,23 @@ select {
   font-family: inherit;
 }
 
+/* 서비스 화면 바깥을 브랜드 색으로 물들여 가운데 화면과 구분한다. */
+@media (min-width: 481px) {
+  html,
+  body {
+    background-color: #f4f1fc;
+  }
+}
+
 #root {
   width: 100%;
-  max-width: 430px;
+  max-width: var(--app-max-width);
   height: 100%;
   margin: 0 auto;
+  background-color: #ffffff;
+  /* 연보라 배경 위에서 회색 그림자가 탁해 보이지 않도록 브랜드 색으로 경계를 흐린다. */
   box-shadow:
-    0 10px 25px -5px rgba(0, 0, 0, 0.1),
-    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    0 0 0 1px rgb(115 85 218 / 6%),
+    0 0 48px rgb(115 85 218 / 10%);
   box-sizing: border-box;
 }

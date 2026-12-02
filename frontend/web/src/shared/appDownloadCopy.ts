@@ -7,3 +7,9 @@ export const APP_DOWNLOAD_COPY = {
   },
   continueOnWebAction: '웹에서 계속 보기',
 } as const;
+
+export const DESKTOP_APP_DOWNLOAD_COPY = {
+  title: '하루들, 앱으로 더 편하게',
+  description:
+    "휴대폰으로 QR 코드를 스캔하거나\n스토어에서 '하루들'을 검색해 보세요.",
+} as const;

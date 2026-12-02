@@ -54,6 +54,7 @@ const AppDownloadBottomSheet = () => {
           onClick={() => {
             track('app_download_store_clicked', {
               platform: appStore.platform,
+              location: 'bottom_sheet',
             });
             sheetRef.current?.close();
           }}

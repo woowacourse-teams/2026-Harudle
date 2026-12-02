@@ -1,11 +1,12 @@
 import { css } from '@emotion/react';
 import { useState } from 'react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useMatch } from 'react-router';
 
 import AgreementRoute from './AgreementRoute';
 import CanonicalLink from './CanonicalLink';
 import PublicFeedRoute from './PublicFeedRoute';
 import AccountPage from './pages/account/AccountPage';
+import DesktopAppDownloadPanel from './shared/DesktopAppDownloadPanel';
 import AdminGuard from './pages/admin/AdminGuard';
 import AlbumPage from './pages/album/AlbumPage/AlbumPage';
 import BlockedUsersPage from './pages/blocked-users/BlockedUsersPage';
@@ -26,12 +27,20 @@ import NotFoundPage from './pages/not-found/NotFoundPage';
 import SettingPage from './pages/setting/SettingPage';
 import type { NativePushControls } from './domain/push/NativePushRegistration';
 import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
+import DiaryGenerationNotice from './shared/DiaryGenerationNotice';
 
 const App = () => {
   const [push, setPush] = useState<NativePushControls | null>(null);
+  // 랜딩 소개와 관리자 화면은 전체 폭을 쓰므로 옆 공간의 앱 설치 안내를 두지 않는다.
+  // 체험 결과(`/landing/result/:diaryId`)는 가운데 화면을 쓰므로 안내를 보여준다.
+  const isLanding = useMatch('/landing') !== null;
+  const isAdmin = useMatch('/admin/*') !== null;
   return (
     <div css={appStyle}>
       <CanonicalLink />
+      {/* 화면을 이동해도 생성 상태 조회 주기가 끊기지 않도록 라우트 밖에서 추적한다. */}
+      <DiaryGenerationNotice />
+      {!isLanding && !isAdmin && <DesktopAppDownloadPanel />}
 
       <Routes>
         {/* 약관 검사 없이 접근하는 로그인·문서·동의 화면 */}
@@ -94,7 +103,7 @@ export default App;
 
 const appStyle = css`
   width: 100%;
-  max-width: 430px;
+  max-width: var(--app-max-width);
   height: 100%;
   margin: 0 auto;
 `;
