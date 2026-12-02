@@ -26,6 +26,11 @@ jest.mock('./assets/slack-toothpaste.png', () => 'slack-toothpaste.png');
 jest.mock('./assets/slack-favorite.png', () => 'slack-favorite.png');
 jest.mock('./assets/slack-song-quiz.png', () => 'slack-song-quiz.png');
 jest.mock('./assets/slack-chorok.png', () => 'slack-chorok.png');
+jest.mock('./assets/team-chorok.webp', () => 'team-chorok.webp');
+jest.mock('./assets/team-iq.webp', () => 'team-iq.webp');
+jest.mock('./assets/team-kaemo.webp', () => 'team-kaemo.webp');
+jest.mock('./assets/team-ihyun.webp', () => 'team-ihyun.webp');
+jest.mock('./assets/team-isan.webp', () => 'team-isan.webp');
 jest.mock('./assets/slack-iq.png', () => 'slack-iq.png');
 jest.mock('./assets/slack-ihyun.png', () => 'slack-ihyun.png');
 jest.mock('./assets/friends-birthday.png', () => 'friends-birthday.png');
@@ -46,7 +51,42 @@ afterEach(() => {
 });
 
 describe('브랜드 소개와 체험을 연결하는 랜딩', () => {
-  it('첫 화면에서는 공개 피드를 주 행동으로 안내하고 체험과 로그인을 제공한다', () => {
+  it('랜딩에는 게스트 체험 입력과 버튼이 표시되지 않는다', () => {
+    render(<LandingContent trialSection={null} />);
+    expect(
+      screen.queryByRole('button', { name: '직접 만들어 보기' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    const final = screen.getByRole('region', { name: /최근에 같이 웃었던/ });
+    expect(
+      within(final).getByRole('link', { name: '하루들 시작하기' }),
+    ).toHaveAttribute('href', '/');
+  });
+
+  it('상단 메뉴에서 기록 보호 영역으로 이동한다', async () => {
+    HTMLElement.prototype.scrollTo = jest.fn();
+    const user = userEvent.setup();
+    render(<LandingContent trialSection={null} />);
+    const menu = screen.getByRole('navigation', { name: '랜딩 메뉴' });
+    await user.click(within(menu).getByRole('link', { name: '기록 보호' }));
+    expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled();
+  });
+
+  it('기록 보호 안내와 자주 묻는 질문을 보여준다', async () => {
+    const user = userEvent.setup();
+    render(<LandingContent trialSection={null} />);
+    expect(
+      screen.getByRole('heading', { name: /일기 원문은/ }),
+    ).toBeInTheDocument();
+    const question = screen.getByText('하루들에서는 어떻게 만화를 만드나요?');
+    await user.click(question);
+    expect(screen.getByText(/기억하고 싶은 순간을 글로 적으면/)).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: /개인정보처리방침 자세히 보기/ }),
+    ).toHaveAttribute('href', '/legal/privacy');
+  });
+
+  it('첫 화면에서 피드와 체험으로 이동할 수 있다', () => {
     render(
       <LandingContent trialSection={<textarea aria-label="체험 내용" />} />,
     );
@@ -57,18 +97,11 @@ describe('브랜드 소개와 체험을 연결하는 랜딩', () => {
       within(hero).getByRole('button', { name: '직접 만들어 보기' }),
     ).toBeInTheDocument();
     expect(
-      within(hero).getByRole('link', { name: '피드 보러 가기' }),
+      within(hero).getByRole('link', { name: '하루들 시작하기' }),
     ).toHaveAttribute('href', '/');
     expect(
-      within(hero).getByText('로그인 없이 바로 구경할 수 있어요.'),
-    ).toBeInTheDocument();
-    expect(
-      within(hero).getByText(/이 화면으로 돌아오려면 뒤로가기를/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '로그인' })).toHaveAttribute(
-      'href',
-      '/login',
-    );
+      within(hero).queryByRole('link', { name: '로그인' }),
+    ).not.toBeInTheDocument();
   });
 
   it('체험 버튼은 페이지 이동 없이 입력 영역으로 스크롤하고 입력창에 초점을 준다', async () => {
@@ -158,6 +191,54 @@ describe('브랜드 소개와 체험을 연결하는 랜딩', () => {
     expect(
       within(feed).getByRole('link', { name: '피드 둘러보기' }),
     ).toHaveAttribute('href', '/');
+  });
+
+  it('걸어온 길에서 가설 검증 단계와 확인한 결과를 순서대로 보여준다', async () => {
+    HTMLElement.prototype.scrollTo = jest.fn();
+    const user = userEvent.setup();
+    render(<LandingContent trialSection={null} />);
+    const menu = screen.getByRole('navigation', { name: '랜딩 메뉴' });
+    await user.click(within(menu).getByRole('link', { name: '걸어온 길' }));
+    expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled();
+
+    const journey = screen.getByRole('region', { name: /작은 실험부터/ });
+    const steps = within(
+      within(journey).getByRole('list', { name: '하루들의 가설 검증 과정' }),
+    ).getAllByRole('listitem');
+    expect(steps).toHaveLength(6);
+    expect(
+      within(steps[0]).getByRole('heading', {
+        name: '손으로 먼저 만들어 봤어요',
+      }),
+    ).toBeInTheDocument();
+    expect(within(steps[2]).getByText('36.3%')).toBeInTheDocument();
+  });
+
+  it('팀 소개에서 팀원 다섯 명과 GitHub, 공식 문의 메일을 보여준다', async () => {
+    HTMLElement.prototype.scrollTo = jest.fn();
+    const user = userEvent.setup();
+    render(<LandingContent trialSection={null} />);
+    const menu = screen.getByRole('navigation', { name: '랜딩 메뉴' });
+    await user.click(within(menu).getByRole('link', { name: '팀 소개' }));
+    expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled();
+
+    const team = screen.getByRole('region', {
+      name: /하루들을\s*만드는 사람들/,
+    });
+    const members = within(
+      within(team).getByRole('list', { name: '하루들 팀원' }),
+    ).getAllByRole('listitem');
+    expect(members).toHaveLength(5);
+    expect(within(team).getByText('김제신')).toBeInTheDocument();
+    expect(
+      within(team).getByRole('link', { name: '캐모(김제신)의 GitHub' }),
+    ).toHaveAttribute('href', 'https://github.com/jason0904');
+    expect(
+      within(team).getByRole('link', { name: 'official@harudle.com' }),
+    ).toHaveAttribute('href', 'mailto:official@harudle.com');
+    expect(
+      screen.getByRole('link', { name: /하루들에 문의하기/ }),
+    ).toHaveAttribute('href', 'mailto:official@harudle.com');
   });
 
   it('사용한 체험의 CTA는 로그인 안내로 바꾸고 해당 링크로 초점을 준다', async () => {

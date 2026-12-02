@@ -19,7 +19,7 @@ ARG REACT_APP_POSTHOG_HOST
 
 RUN pnpm build
 
-FROM nginx:1.29-alpine3.22 AS runtime
+FROM nginx:1.30.8-alpine3.24 AS runtime
 
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /workspace/web/dist /usr/share/nginx/html

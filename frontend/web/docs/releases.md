@@ -27,19 +27,38 @@
 | **Minor** `1.1.0` | 기존 동작을 유지하면서 사용자 기능 추가                   | 새로운 필터, 설정 옵션, 새로운 공유 방식 추가                             |
 | **Patch** `1.0.1` | 기존 기능의 오류 수정이나 작은 개선                       | 버튼 오류 수정, 모바일 레이아웃 보정, 문구, 임시 공지 수정                |
 
-여러 종류가 섞이면 가장 높은 등급을 적용합니다. Minor를 올리면 Patch를 `0`으로, Major를 올리면 Minor와 Patch를 `0`으로 초기화합니다. 동작을 유지하는 리팩터링, 의존성, 빌드 변경을 릴리스할 때는 팀 규칙으로 Patch를 적용합니다. 문서만 바뀐다던가 백엔드만 바뀌어 프론트 결과물이 그대로라면 프론트 버전은 유지합니다.
+여러 종류가 섞이면 가장 높은 등급을 적용합니다. Minor를 올리면 Patch를 `0`으로, Major를 올리면 Minor와 Patch를 `0`으로 초기화합니다. 동작을 유지하는 리팩터링과 빌드 변경을 릴리스할 때는 팀 규칙으로 Patch를 적용합니다. 관리자 화면, 의존성(`package.json`, `pnpm-lock.yaml`), nginx 설정, 테스트, 문서만 바뀌었거나 백엔드만 바뀌어 사용자 화면이 그대로라면 웹 버전은 유지합니다.
 
 **한 번 릴리스한 버전은 다른 코드에 재사용하지 않습니다. 이미 만든 태그를 지우거나 다른 커밋으로 옮기지도 않습니다.**
 
 ## 릴리스 담당자가 하는 일
 
-1. 릴리스할 버전을 `frontend/web/package.json`에 적고, [CHANGELOG.md](../CHANGELOG.md)에 정확히 `## 1.0.0` 형식의 제목과 변경 내역을 불릿으로 작성합니다.
-2. `frontend/web`에서 `pnpm check`를 통과시킵니다. 기존 브랜치 흐름대로 `develop-frontend → dev → main`에 변경을 반영합니다. `main`에 머지됐다는 사실만으로는 아직 릴리스 기록을 만들지는 않습니다.
+1. 릴리스할 버전을 `frontend/web/package.json`에 적고, [CHANGELOG.md](../CHANGELOG.md)에 정확히 `## 1.0.0` 형식의 제목과 변경 내역을 불릿으로 작성합니다. 초안은 `.agents/skills/frontend-release-draft` 스킬로 만들 수 있으며, `chore/web-version-X.Y.Z → develop-frontend` PR에서 승인자가 등급과 문장을 검토합니다.
+2. `frontend/web`에서 `pnpm check`를 통과시킵니다. 기존 브랜치 흐름대로 `develop-frontend → dev → stage → main`에 변경을 반영합니다. `main`에 머지됐다는 사실만으로는 아직 릴리스 기록을 만들지는 않습니다.
 3. AWS에서 **운영 배포가 성공했고 주요 동작이 정상인지** 확인합니다. 성공한 CodePipeline 또는 CodeDeploy 실행에서 Source revision의 **전체 커밋 SHA 40자리**와 실행 기록 URL을 가져옵니다. 보통 `dev → main` 머지 커밋이지만, 현재 `main`의 최신 커밋을 추측해서 입력하지 않습니다([이곳](https://ap-northeast-2.console.aws.amazon.com/codesuite/codepipeline/pipelines/harudle-prod-pipeline/view?region=ap-northeast-2)에서 직접 확인합니다).
 4. GitHub **Actions → Frontend Release → Run workflow**를 열고 실행 브랜치로 `main`을 선택합니다. `commit`에 AWS의 SHA, `deployment_url`에 성공한 배포 실행 URL을 입력합니다. URL에는 비밀번호나 임시 인증 토큰을 넣지 않습니다. `deployment_verified`를 체크한 뒤 실행합니다.
 5. 실행이 끝나면 Actions 로그와 [Releases](https://github.com/woowacourse-teams/2026-Harudle/releases)에서 `frontend-vX.Y.Z`가 입력한 커밋을 가리키고 변경 내역이 맞는지 확인합니다.
 
 GitHub Actions에 수동 실행 버튼이 나타나려면 [워크플로](../../../.github/workflows/frontend-release.yml)가 기본 브랜치 `main`에 먼저 반영되어 있어야 합니다.
+
+## dev 반영 전 버전 검사
+
+`develop-frontend → dev` PR에서 [Frontend Release Guard](../../../.github/workflows/frontend-release-guard.yml)가 [check-frontend-release.mjs](../../../.github/scripts/check-frontend-release.mjs)를 실행합니다. 운영(`main`)에 아직 없는 웹 변경이 있으면 다음을 확인합니다.
+
+- `frontend/web/package.json`의 버전이 `main`의 버전보다 높은지
+- `CHANGELOG.md`에 그 버전의 `## X.Y.Z` 항목이 정확히 하나 있고 불릿이 있는지
+
+비교 기준을 `dev`가 아니라 `main`으로 잡으므로, QA 중 수정처럼 이미 올린 버전을 유지하는 PR도 통과합니다. 웹 변경에서 제외하는 파일은 [frontend-release-rules.mjs](../../../.github/scripts/frontend-release-rules.mjs)가 정합니다. 관리자 화면(`src/pages/admin`), 의존성(`package.json`), 테스트, 문서(`.md`), 개발용 MSW(`src/mocks`)이며 `frontend/web` 밖의 nginx 설정과 백엔드도 대상이 아닙니다. 버전을 유지하는 예외 라벨은 두지 않습니다.
+
+현재는 관찰 기간이라 ruleset의 필수 체크가 아닙니다. 실패해도 병합은 막히지 않으며, 릴리스 1~2회 동안 오탐이 없으면 ruleset `dev-integration`의 필수 체크에 `Frontend Release Guard`를 추가합니다.
+
+로컬에서는 저장소 루트에서 다음 명령으로 같은 검사를 실행합니다.
+
+```bash
+git fetch origin main develop-frontend
+node .github/scripts/check-frontend-release.mjs origin/develop-frontend
+node --test .github/scripts/test_frontend_release.mjs
+```
 
 ## 릴리스 버튼을 누르면 실행되는 일
 

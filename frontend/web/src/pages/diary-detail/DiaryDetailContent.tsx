@@ -8,7 +8,7 @@ import PageHeader from '../../shared/PageHeader';
 import backIcon from '../../assets/icons/back.svg';
 import sendIcon from '../../assets/icons/feed-send.svg';
 import deleteIcon from '../../assets/icons/delete.svg';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { css } from '@emotion/react';
 import DiaryImageDownloadButton from './DiaryImageDownloadButton';
 import { theme } from '../../styles/theme';
@@ -22,9 +22,16 @@ import type { ModalHandle } from '../../shared/Modal';
 import { FEED_ACTION_COPY } from '../../shared/feed/copy';
 import useFeedDelete from '../../shared/feed/useFeedDelete';
 import type { Feed } from '../../domain/feeds/feedList';
+import AppDownloadBottomSheet from '../../shared/AppDownloadBottomSheet';
 
 const DiaryDetailContent = ({ diaryId }: { diaryId: string }) => {
   const navigate = useNavigate();
+  const state: unknown = useLocation().state;
+  const isFromGeneration =
+    typeof state === 'object' &&
+    state !== null &&
+    'fromGeneration' in state &&
+    state.fromGeneration === true;
   const { request: diaryDetailRequest } = useDiaryDetail({ diaryId });
 
   if (
@@ -113,6 +120,7 @@ const DiaryDetailContent = ({ diaryId }: { diaryId: string }) => {
           </div>
         </div>
       </main>
+      {isFromGeneration && <AppDownloadBottomSheet />}
     </div>
   );
 };
@@ -254,7 +262,6 @@ const diaryImageStyle = css`
   width: 100%;
   aspect-ratio: 1;
   border-radius: 16px;
-  outline: 1px solid ${theme.colors.stroke.outline};
   background-color: transparent;
   object-fit: cover;
 `;
