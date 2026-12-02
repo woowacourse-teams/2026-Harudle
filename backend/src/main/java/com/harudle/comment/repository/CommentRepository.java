@@ -26,10 +26,10 @@ public interface CommentRepository {
     List<CommentSnapshot> findAfter(UUID feedId, Optional<CommentCursor> cursor, int limit, @Nullable UUID viewerId);
 
     /**
-     * 새 댓글 알림을 받을 댓글 참여자를 최근 유효 댓글 기준으로 limit명까지 반환한다. 피드 작성자와 댓글 작성자는 뺀다.
+     * 새 댓글 알림을 받을 댓글 참여자를 인원 제한 없이 모두 반환한다. 피드 작성자와 댓글 작성자는 뺀다.
      * 참여자는 삭제되지 않고 관리자 제한되지 않은 댓글을 1개 이상 가진 활성 회원이다. 이번 댓글 작성자(actorId) 또는
      * 피드 작성자와 어느 방향으로든 차단 관계인 회원은 뺀다. 참여자끼리의 차단과 계정 정지는 보지 않는다.
-     * 순서는 참여자별 가장 최근 유효 댓글의 작성 시각 내림차순, 같으면 그 댓글 ID 내림차순이다.
+     * 순서는 보장하지 않는다.
      */
-    List<UUID> findPushParticipants(UUID feedId, UUID actorId, UUID feedAuthorId, int limit);
+    List<UUID> findPushParticipants(UUID feedId, UUID actorId, UUID feedAuthorId);
 }

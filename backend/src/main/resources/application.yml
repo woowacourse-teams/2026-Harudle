@@ -157,8 +157,6 @@ harudle:
       project-id: ${FIREBASE_PROJECT_ID:}
     like-digest:
       window: ${HARUDLE_PUSH_LIKE_DIGEST_WINDOW:10m}
-    comment:
-      max-participants: ${HARUDLE_PUSH_COMMENT_MAX_PARTICIPANTS:50}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}

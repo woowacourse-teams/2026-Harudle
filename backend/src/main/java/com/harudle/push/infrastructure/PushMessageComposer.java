@@ -45,7 +45,8 @@ final class PushMessageComposer {
 
     private static String likeBody(LikeDigestContent like, @Nullable String nickname) {
         if (!like.nicknameUsable() || !usable(nickname)) {
-            return UNKNOWN_ACTOR + " 좋아요를 눌렀어요.";
+            // '누군가 외 N명'은 어색하므로 닉네임을 못 쓰면 전체 인원만 적는다.
+            return like.likeCount() <= 1 ? UNKNOWN_ACTOR + " 좋아요를 눌렀어요." : like.likeCount() + "명이 좋아요를 눌렀어요.";
         }
         if (like.likeCount() <= 1) {
             return nickname + "님이 좋아요를 눌렀어요.";

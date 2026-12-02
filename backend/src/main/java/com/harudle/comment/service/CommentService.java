@@ -21,7 +21,6 @@ import com.harudle.notification.service.port.InAppNotificationRecorder.Broadcast
 import com.harudle.notification.service.port.InAppNotificationRecorder.Type;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
-import com.harudle.push.service.ReactionPushProperties;
 import com.harudle.push.service.port.FeedPushPublicationGuard;
 import com.harudle.push.service.port.ReactionPushOutbox;
 import com.harudle.push.service.port.ReactionPushOutbox.CommentCreated;
@@ -52,7 +51,6 @@ public class CommentService {
     private final CommentCursorCodec cursorCodec;
     private final FeedPushPublicationGuard publicationGuard;
     private final ReactionPushOutbox pushOutbox;
-    private final ReactionPushProperties pushProperties;
     private final DeadlockRetryingTransactions transactions;
     private final Clock clock;
 
@@ -64,7 +62,6 @@ public class CommentService {
             CommentCursorCodec cursorCodec,
             FeedPushPublicationGuard publicationGuard,
             ReactionPushOutbox pushOutbox,
-            ReactionPushProperties pushProperties,
             DeadlockRetryingTransactions transactions,
             @Qualifier("serviceClock") Clock clock
     ) {
@@ -75,7 +72,6 @@ public class CommentService {
         this.cursorCodec = Objects.requireNonNull(cursorCodec);
         this.publicationGuard = Objects.requireNonNull(publicationGuard);
         this.pushOutbox = Objects.requireNonNull(pushOutbox);
-        this.pushProperties = Objects.requireNonNull(pushProperties);
         this.transactions = Objects.requireNonNull(transactions);
         this.clock = Objects.requireNonNull(clock);
     }
@@ -102,14 +98,13 @@ public class CommentService {
         return toResult(comment, profile, actorId);
     }
 
-    // 피드 작성자는 상한과 별개로 항상 받는다. 피드 작성자와 댓글 작성자의 차단은 피드 잠금 단계에서 이미 막힌다.
+    // 피드 작성자는 참여자 조회와 별개로 항상 받는다. 피드 작성자와 댓글 작성자의 차단은 피드 잠금 단계에서 이미 막힌다.
     private Set<UUID> recipients(UUID feedId, UUID actorId, UUID feedAuthorId) {
         Set<UUID> recipients = new LinkedHashSet<>();
         if (!feedAuthorId.equals(actorId)) {
             recipients.add(feedAuthorId);
         }
-        recipients.addAll(commentRepository.findPushParticipants(feedId, actorId, feedAuthorId,
-                pushProperties.comment().maxParticipants()));
+        recipients.addAll(commentRepository.findPushParticipants(feedId, actorId, feedAuthorId));
         return recipients;
     }
 
