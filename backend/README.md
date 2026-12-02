@@ -303,11 +303,13 @@ GOOGLE_APPLICATION_CREDENTIALS=/var/run/harudle/gcp-wif.json
   워커가 처음 점유할 때 개수와 가장 최근 작성자를 고정하고 묶음을 `SENT` 또는 `SKIPPED`로 닫습니다.
   취소된 좋아요, 탈퇴 회원, 수신자와 차단 관계인 회원, 수신자 본인의 좋아요는 세지 않습니다.
   `harudle.push.fcm.enabled=false`면 묶음과 작업을 만들지 않습니다.
-- **댓글**: 피드 작성자와 최근 유효 댓글 기준 참여자 `harudle.push.comment.max-participants`명(기본 `50`)에게
+- **댓글**: 피드 작성자와 유효한 댓글을 단 참여자 모두에게 인원 제한 없이
   인앱 COMMENT와 기기별 `COMMENT_CREATED` 작업을 댓글마다 예약합니다. 댓글 작성자 본인, 탈퇴 회원,
   댓글 작성자나 피드 작성자와 차단 관계인 회원은 뺍니다. 참여자에게 보이는 인앱 문구는 `참여한 피드에 댓글을 남겼습니다.`입니다.
 - 푸시에는 제목과 본문, `data`의 `type`, `eventId`, `feedId`(좋아요는 `likeCount`)만 넣습니다. 댓글 내용과 일기 원문은 넣지 않으며,
-  닉네임은 발송할 때 `PublicNicknameReader`로 닉네임만 다시 읽습니다. 프로필 이미지 서명 주소는 만들지 않습니다.
+  닉네임은 발송할 때 `PublicNicknameReader`로 닉네임만 다시 읽습니다. 좋아요에서 닉네임을 쓸 수 없으면 여러 명은
+  `3명이 좋아요를 눌렀어요.`처럼 인원만 적고, 한 명이면 보내지 않습니다. 댓글 닉네임을 읽지 못하면 보내지 않고
+  `NICKNAME_UNAVAILABLE`로 다시 시도합니다. 프로필 이미지 서명 주소는 만들지 않습니다.
 - 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
   좋아요는 묶음 발송 예정 시각입니다. 점유한 작업이 발송 전에 기한을 넘겨도 주기 만료와 같은 경로로 끝내며,
   `LIKE_DIGEST`면 열린 묶음도 닫습니다.

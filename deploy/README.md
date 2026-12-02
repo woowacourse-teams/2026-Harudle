@@ -877,7 +877,6 @@ V47부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 �
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
 | `HARUDLE_PUSH_LIKE_DIGEST_WINDOW` | `10m` | 피드마다 첫 좋아요부터 모으는 시간입니다. 0보다 커야 합니다. |
-| `HARUDLE_PUSH_COMMENT_MAX_PARTICIPANTS` | `50` | 피드 작성자를 뺀 댓글 참여자 수신 상한입니다. 1 이상이어야 합니다. |
 | `DEADLOCK_RETRY_ATTEMPTS` | `3` | 교착 상태(`40P01`)로 중단된 트랜잭션의 총 시도 횟수입니다. |
 | `DEADLOCK_RETRY_BACKOFF_MIN`, `DEADLOCK_RETRY_BACKOFF_MAX` | `10ms`, `50ms` | 다시 시도하기 전 무작위 대기 범위입니다. |
 
