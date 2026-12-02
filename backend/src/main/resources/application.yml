@@ -157,6 +157,10 @@ harudle:
       project-id: ${FIREBASE_PROJECT_ID:}
     like-digest:
       window: ${HARUDLE_PUSH_LIKE_DIGEST_WINDOW:10m}
+    cleanup:
+      cron: "${HARUDLE_PUSH_CLEANUP_CRON:0 0 5 * * *}"
+      zone: "${HARUDLE_PUSH_CLEANUP_ZONE:Asia/Seoul}"
+      retention: ${HARUDLE_PUSH_CLEANUP_RETENTION:7d}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}
