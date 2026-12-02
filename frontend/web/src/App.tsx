@@ -5,6 +5,7 @@ import { Route, Routes } from 'react-router';
 import AgreementRoute from './AgreementRoute';
 import CanonicalLink from './CanonicalLink';
 import PublicFeedRoute from './PublicFeedRoute';
+import AccountPage from './pages/account/AccountPage';
 import AdminGuard from './pages/admin/AdminGuard';
 import AlbumPage from './pages/album/AlbumPage/AlbumPage';
 import BlockedUsersPage from './pages/blocked-users/BlockedUsersPage';
@@ -65,6 +66,7 @@ const App = () => {
               element={<FeedPostPage />}
             />
             <Route path="/setting" element={<SettingPage push={push} />} />
+            <Route path="/setting/account" element={<AccountPage />} />
             <Route
               path="/setting/blocked-users"
               element={<BlockedUsersPage />}
