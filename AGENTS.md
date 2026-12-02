@@ -72,6 +72,13 @@ flowchart TB
 - 피드 `shareUrl`의 `/feeds/{feedId}` 형식은 유지한다. Nginx가 알려진 공유 수집기만 공개 OG HTML로 연결한다.
   고정 JPEG는 매 요청 익명 공개 여부를 검사한다. CDN과 배포 조건은 [피드 공유 미리보기](backend/docs/feed-open-graph.md)를 따른다.
 
+- 좋아요와 댓글 알림은 인앱 기록과 함께 기존 `notification_outbox`와 푸시 워커로 보낸다(V47). 좋아요는 피드마다
+  첫 좋아요부터 `HARUDLE_PUSH_LIKE_DIGEST_WINDOW`(기본 `10m`) 동안 `like_push_digests`에 모아 한 번 보내고,
+  댓글은 피드 작성자와 최근 참여자 `HARUDLE_PUSH_COMMENT_MAX_PARTICIPANTS`명(기본 `50`)에게 댓글마다 보낸다.
+  재시도 기한 기준은 `deadline_base_at`이다. V47은 한 트랜잭션이라 전체가 `notification_outbox`의 `ACCESS EXCLUSIVE`
+  잠금 아래에서 실행되므로 배포 전 행 수를 확인한다. 잠금 순서, 교착 상태 재시도, 이전 배포본으로 되돌릴 때의 미발송 작업 취소는
+  [백엔드 안내](backend/README.md#좋아요와-댓글-푸시)와 [배포 안내](deploy/README.md#좋아요와-댓글-푸시)를 따른다.
+
 ## 실행 자원과 설정 위치
 
 만료된 Refresh Token은 전용 스케줄러가 매일 한국 시간 새벽 4시에 삭제한다.
