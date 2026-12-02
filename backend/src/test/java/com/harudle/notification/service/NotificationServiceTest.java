@@ -2,12 +2,14 @@ package com.harudle.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.any;
 
 import com.harudle.auth.presentation.AuthenticationRequiredException;
 import com.harudle.notification.query.NotificationCursor;
@@ -194,6 +196,32 @@ class NotificationServiceTest {
         service.markRead(RECIPIENT, FIRST);
         service.markRead(RECIPIENT, FIRST);
         verify(repository, times(2)).markRead(FIRST, RECIPIENT, NOW);
+        verifyNoInteractions(profileProvider, profiles, codec);
+    }
+
+    @Test
+    void capturesBulkReadTimeBeforeValidatingMembership() {
+        Clock time = mock(Clock.class);
+        when(time.instant()).thenReturn(NOW);
+        when(repository.isActiveMember(RECIPIENT)).thenReturn(true);
+        var timedService = new NotificationService(repository, profileProvider, codec, time);
+
+        timedService.markAllRead(RECIPIENT);
+
+        var order = inOrder(time, repository);
+        order.verify(time).instant();
+        order.verify(repository).isActiveMember(RECIPIENT);
+        order.verify(repository).markAllRead(RECIPIENT, NOW);
+        verifyNoInteractions(profileProvider, profiles, codec);
+    }
+
+    @Test
+    void rejectsInactiveAndMissingMemberBeforeBulkRead() {
+        assertThatThrownBy(() -> service.markAllRead(RECIPIENT))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> service.markAllRead(null))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        verify(repository, never()).markAllRead(any(), any());
         verifyNoInteractions(profileProvider, profiles, codec);
     }
 

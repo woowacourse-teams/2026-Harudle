@@ -1,5 +1,6 @@
 package com.harudle.generation.adapter.out.storyboard;
 
+import com.harudle.generation.diary.service.port.dto.StoryboardGenerationRequest;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,24 +34,55 @@ public final class StoryboardResponseSchema {
             "emotion",
             "props"
     );
+    private static final List<String> CAST_ROOT_FIELDS = List.of(
+            "title",
+            "cast",
+            "panels",
+            "visual_plan"
+    );
+    private static final List<String> CAST_MEMBER_FIELDS = List.of(
+            "id",
+            "profile",
+            "label",
+            "appearance",
+            "outfit_today"
+    );
+    private static final List<String> CAST_PANEL_FIELDS = List.of(
+            "panel_number",
+            "story_role",
+            "caption",
+            "scene",
+            "characters",
+            "cast_ids",
+            "emotion",
+            "props"
+    );
+    private static final int MAX_CAST_SIZE = 8;
     private static final Map<String, Object> SCHEMA = canonicalize(createSchema());
+    private static final Map<String, Object> CAST_SCHEMA = canonicalize(createCastSchema());
 
     private StoryboardResponseSchema() {
     }
 
+    /** 기존 {@code cast_continuity} 응답 스키마다. */
     public static Map<String, Object> schema() {
         return SCHEMA;
+    }
+
+    /** 등장인물 목록과 패널별 등장인물 ID를 담는 응답 스키마다. */
+    public static Map<String, Object> castSchema() {
+        return CAST_SCHEMA;
+    }
+
+    public static Map<String, Object> schemaFor(StoryboardGenerationRequest request) {
+        return request.usesCast() ? CAST_SCHEMA : SCHEMA;
     }
 
     private static Map<String, Object> createSchema() {
         return Map.of(
                 "type", "object",
                 "properties", Map.of(
-                        "title", Map.of(
-                                "type", "string",
-                                "description", "A concise, natural Korean title, preferably 4-18 characters, "
-                                        + "that hints at the central contrast without summarizing all events."
-                        ),
+                        "title", createTitleSchema(),
                         "cast_continuity", Map.of(
                                 "type", "string",
                                 "description", "In English, identify recurring people, source-supported names "
@@ -58,7 +90,7 @@ public final class StoryboardResponseSchema {
                                         + "annotated persistent traits. Exclude plot events, temporary actions "
                                         + "or emotions, inferred appearance, and internal labels."
                         ),
-                        "panels", createPanelsSchema(),
+                        "panels", createPanelsSchema(createPanelPropertiesSchema(), PANEL_FIELDS),
                         "visual_plan", createVisualPlanSchema()
                 ),
 
@@ -66,16 +98,94 @@ public final class StoryboardResponseSchema {
         );
     }
 
-    private static Map<String, Object> createPanelsSchema() {
+    private static Map<String, Object> createCastSchema() {
+        Map<String, Object> panelProperties = new LinkedHashMap<>(createPanelPropertiesSchema());
+        panelProperties.put("characters", Map.of(
+                "type", "string",
+                "description", "In English, describe visible people, positions, actions, and interactions. "
+                        + "Refer to cast members only by their cast id such as p1. Do not repeat the setting, "
+                        + "names, or persistent traits."
+        ));
+        panelProperties.put("cast_ids", Map.of(
+                "type", "array",
+                "maxItems", MAX_CAST_SIZE,
+                "items", Map.of("type", "string"),
+                "description", "Ids of every cast member visible in this panel, without duplicates. Use an "
+                        + "empty array when no person is visible."
+        ));
+        return Map.of(
+                "type", "object",
+                "properties", Map.of(
+                        "title", createTitleSchema(),
+                        "cast", createCastSchemaItems(),
+                        "panels", createPanelsSchema(panelProperties, CAST_PANEL_FIELDS),
+                        "visual_plan", createVisualPlanSchema()
+                ),
+
+                "required", CAST_ROOT_FIELDS
+        );
+    }
+
+    private static Map<String, Object> createTitleSchema() {
+        return Map.of(
+                "type", "string",
+                "description", "A concise, natural Korean title, preferably 4-18 characters, "
+                        + "that hints at the central contrast without summarizing all events."
+        );
+    }
+
+    private static Map<String, Object> createCastSchemaItems() {
+        return Map.of(
+                "type", "array",
+                "maxItems", MAX_CAST_SIZE,
+                "description", "Every person who visibly appears in at least one panel, each listed once.",
+                "items", Map.of(
+                        "type", "object",
+                        "properties", Map.of(
+                                "id", Map.of(
+                                        "type", "string",
+                                        "description", "A unique id in order of first appearance: p1, p2, p3."
+                                ),
+                                "profile", Map.of(
+                                        "type", "string",
+                                        "description", "The matching cast_profiles ref such as c1 when this "
+                                                + "person is that registered character; otherwise an empty "
+                                                + "string. Never guess a match the diary does not support."
+                                ),
+                                "label", Map.of(
+                                        "type", "string",
+                                        "description", "For an unregistered person, a short English role label "
+                                                + "such as convenience store clerk. Empty for a registered "
+                                                + "character."
+                                ),
+                                "appearance", Map.of(
+                                        "type", "string",
+                                        "description", "For an unregistered person, only appearance the diary "
+                                                + "states, in English. Empty for a registered character or "
+                                                + "when the diary states none."
+                                ),
+                                "outfit_today", Map.of(
+                                        "type", "string",
+                                        "description", "Clothing the diary explicitly states for this day, in "
+                                                + "English; otherwise an empty string."
+                                )
+                        ),
+
+                        "required", CAST_MEMBER_FIELDS
+                )
+        );
+    }
+
+    private static Map<String, Object> createPanelsSchema(Map<String, Object> panelProperties, List<String> fields) {
         return Map.of(
                 "type", "array",
                 "minItems", 4,
                 "maxItems", 4,
                 "items", Map.of(
                         "type", "object",
-                        "properties", createPanelPropertiesSchema(),
+                        "properties", panelProperties,
 
-                        "required", PANEL_FIELDS
+                        "required", fields
                 )
         );
     }

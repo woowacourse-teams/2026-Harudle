@@ -70,4 +70,20 @@ class GenerationPromptTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("1,024바이트");
     }
+
+    @Test
+    @DisplayName("등록 캐릭터용 프롬프트는 두 값을 함께 지정했을 때만 지원한다")
+    void supportCastOnlyWithBothPrompts() {
+        String key = "harudle/references/generation/dev/style.png";
+
+        assertThat(new GenerationPrompt("sb", "style", key).supportsCast()).isFalse();
+        assertThat(new GenerationPrompt("sb", "style", key, " ", null).supportsCast()).isFalse();
+        GenerationPrompt castPrompt = new GenerationPrompt("sb", "style", key, " cast sb ", " cast style ");
+        assertThat(castPrompt.supportsCast()).isTrue();
+        assertThat(castPrompt.getCastStoryboardPromptText()).isEqualTo("cast sb");
+        assertThat(castPrompt.getCastImageStylePromptText()).isEqualTo("cast style");
+        assertThatThrownBy(() -> new GenerationPrompt("sb", "style", key, "cast sb", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("함께 지정");
+    }
 }

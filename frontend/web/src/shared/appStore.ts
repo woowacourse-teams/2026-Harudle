@@ -5,7 +5,8 @@ export interface AppStore {
   readonly url: string;
 }
 
-const APP_STORES: Record<AppStorePlatform, AppStore> = {
+// 주소를 바꾸면 assets/images/app-download-qr-*.svg의 QR 코드도 다시 만든다.
+export const APP_STORES: Record<AppStorePlatform, AppStore> = {
   ios: { platform: 'ios', url: 'https://apps.apple.com/kr/app/id6827633489' },
   android: {
     platform: 'android',
