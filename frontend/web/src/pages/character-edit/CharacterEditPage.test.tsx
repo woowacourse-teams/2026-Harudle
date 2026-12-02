@@ -120,7 +120,7 @@ describe('캐릭터 등록 화면', (): void => {
     renderPage();
 
     expect(
-      await screen.findByRole('button', { name: '주인공' }),
+      await screen.findByRole('button', { name: '나 (주인공)' }),
     ).toBeDisabled();
   });
 

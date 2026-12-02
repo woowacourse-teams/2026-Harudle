@@ -14,7 +14,7 @@ export const CHARACTER_ROLES = [
 export type CharacterRole = (typeof CHARACTER_ROLES)[number];
 
 export const CHARACTER_ROLE_LABELS: Readonly<Record<CharacterRole, string>> = {
-  PROTAGONIST: '주인공',
+  PROTAGONIST: '나 (주인공)',
   FRIEND: '친구',
   FAMILY: '가족',
   PARTNER: '연인',
