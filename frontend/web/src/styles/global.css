@@ -29,11 +29,11 @@ select {
   font-family: inherit;
 }
 
-/* 서비스 화면 바깥을 브랜드 색으로 물들여 가운데 화면과 구분한다. */
+/* 서비스 화면 바깥을 옅은 회색으로 칠해 가운데 화면과 구분한다. */
 @media (min-width: 481px) {
   html,
   body {
-    background-color: #f4f1fc;
+    background-color: #fcfcfc;
   }
 }
 
@@ -43,9 +43,9 @@ select {
   height: 100%;
   margin: 0 auto;
   background-color: #ffffff;
-  /* 연보라 배경 위에서 회색 그림자가 탁해 보이지 않도록 브랜드 색으로 경계를 흐린다. */
+  /* 회색 배경과 어울리도록 무채색 선과 그림자로 경계를 흐린다. */
   box-shadow:
-    0 0 0 1px rgb(115 85 218 / 6%),
-    0 0 48px rgb(115 85 218 / 10%);
+    0 0 0 1px rgb(0 0 0 / 5%),
+    0 0 48px rgb(0 0 0 / 6%);
   box-sizing: border-box;
 }

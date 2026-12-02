@@ -626,7 +626,9 @@ test.describe('일기 생성', (): void => {
     await advanceToPoll(page, 5_000);
     await expect(toast).toContainText(LOADING_MESSAGE);
     await page.getByRole('button', { name: '설정', exact: true }).click();
-    await expect(page.getByText('kakao', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('카카오 · 하루들', { exact: true }),
+    ).toBeVisible();
     // Mock 서버에는 세션이 없으므로 로그아웃 이후의 세션 만료를 명시한다.
     await page.setExtraHTTPHeaders({
       [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.authRefreshFailure,
