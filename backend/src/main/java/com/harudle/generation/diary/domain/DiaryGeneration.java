@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.hibernate.annotations.CreationTimestamp;
@@ -85,7 +86,33 @@ public class DiaryGeneration {
     @Column(name = "usage_date")
     private LocalDate usageDate;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cast_snapshot", columnDefinition = "jsonb")
+    private List<CastSnapshotEntry> castSnapshot;
+
     protected DiaryGeneration() {
+    }
+
+    /**
+     * 접수 시점에 고른 등록 캐릭터 후보를 남긴다. 아직 처리하지 않은 생성에만 한 번 지정할 수 있다.
+     * 후보가 없으면 등록 캐릭터를 쓰지 않는 기존 생성으로 남긴다.
+     */
+    public void attachCastSnapshot(List<CastSnapshotEntry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        if (castSnapshot != null) {
+            throw new IllegalStateException("등록 캐릭터 후보는 한 번만 지정할 수 있습니다.");
+        }
+        if (status != GenerationStatus.PENDING && status != GenerationStatus.PROCESSING || completedAt != null) {
+            throw new IllegalStateException("완료된 생성에는 등록 캐릭터 후보를 지정할 수 없습니다.");
+        }
+        this.castSnapshot = List.copyOf(entries);
+    }
+
+    /** 등록 캐릭터 후보 스냅샷. 등록 캐릭터를 쓰지 않는 생성은 빈 목록이다. */
+    public List<CastSnapshotEntry> getCastSnapshot() {
+        return castSnapshot == null ? List.of() : List.copyOf(castSnapshot);
     }
 
     private DiaryGeneration(

@@ -1,11 +1,19 @@
 package com.harudle.generation.adapter.out.gemini;
 
+import com.harudle.generation.diary.domain.CastMember;
 import com.harudle.generation.diary.domain.FocalColor;
 import com.harudle.generation.diary.domain.ScenePlan;
 import com.harudle.generation.diary.domain.StoryPanel;
 import com.harudle.generation.diary.domain.Storyboard;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public final class DiaryImagePromptRenderer {
@@ -37,9 +45,10 @@ public final class DiaryImagePromptRenderer {
 
     public String render(Storyboard storyboard) {
         List<String> lines = new ArrayList<>();
-        addStoryOverview(lines, storyboard);
+        CastNames castNames = CastNames.of(storyboard.cast());
+        addStoryOverview(lines, storyboard, castNames);
         addScenePlan(lines, storyboard.scenePlan());
-        addPanels(lines, storyboard.panels());
+        addPanels(lines, storyboard.panels(), castNames);
         addFinalStoryCheck(lines, storyboard);
         addCanvasAndGridRules(lines);
         addFooterRules(lines, storyboard.title());
@@ -74,7 +83,7 @@ public final class DiaryImagePromptRenderer {
                 + "keep the same color in every appearance.";
     }
 
-    private static void addStoryOverview(List<String> lines, Storyboard storyboard) {
+    private static void addStoryOverview(List<String> lines, Storyboard storyboard, CastNames castNames) {
         lines.add("SELECTED STORY: " + storyboard.title());
         lines.add("This selected-story line is internal metadata only. Never render it inside any panel.");
         lines.add("");
@@ -85,7 +94,11 @@ public final class DiaryImagePromptRenderer {
                 + CREATOR_HANDLE + "\" is required metadata outside the panel grid.");
         lines.add("");
         lines.add("CAST AND CONTINUITY:");
-        lines.add(storyboard.castContinuity());
+        if (storyboard.cast() == null) {
+            lines.add(storyboard.castContinuity());
+        } else {
+            addCast(lines, storyboard.cast(), castNames);
+        }
         lines.add("Use the same recognizable character designs in every panel where they recur.");
         lines.add("Preserve source-required clothing marks, accessories, logos, or brands explicitly "
                 + "defined in CAST AND CONTINUITY. Render each only on its assigned character, never as "
@@ -93,30 +106,139 @@ public final class DiaryImagePromptRenderer {
         lines.add("");
     }
 
-    private static void addPanels(List<String> lines, List<StoryPanel> panels) {
+    /**
+     * 등장인물 구조가 있으면 서버가 확정한 외형을 같은 순서와 표현으로 적는다.
+     * 이름은 식별용이며 그림 안의 글자가 되지 않도록 별도로 금지한다.
+     */
+    private static void addCast(List<String> lines, List<CastMember> cast, CastNames castNames) {
+        if (cast.isEmpty()) {
+            lines.add("- No person appears in this story. Do not draw any person.");
+        } else {
+            cast.forEach(member -> lines.add(renderCastMember(member, castNames)));
+        }
+        lines.add("Character names above are identifiers only. Never write any character name as text "
+                + "in the image.");
+        lines.add("Registered characters keep every trait defined above in every panel; only a listed outfit "
+                + "in this story replaces the default outfit.");
+        if (cast.stream().anyMatch(member -> member.hair() != null)) {
+            lines.add("A character with a Hair line uses only that hairstyle and hair color, which fully replace "
+                    + "the default reference hair. Never add the reference hair marks on top of, around, or "
+                    + "behind that hairstyle. All other human-form construction rules still apply.");
+        }
+    }
+
+    /** 머리는 화풍의 참조 머리를 대신하므로 다른 외형과 섞지 않고 별도 줄로 적는다. */
+    private static String renderCastMember(CastMember member, CastNames castNames) {
+        StringBuilder line = new StringBuilder("- ").append(castNames.nameOf(member.id()));
+        line.append(member.registered() ? " (registered character): " : ": ");
+        line.append(member.appearance() == null
+                ? "no stated appearance; keep one simple consistent design."
+                : sentence(member.appearance()));
+        if (member.outfitToday() != null) {
+            line.append(" Outfit in this story: ").append(sentence(member.outfitToday()));
+        } else if (member.defaultOutfit() != null) {
+            line.append(" Outfit: ").append(sentence(member.defaultOutfit()));
+        }
+        if (member.hair() != null) {
+            line.append("\n  Hair: ").append(sentence(member.hair()))
+                    .append(" This replaces the reference hair entirely; no reference hair marks.");
+        }
+        return line.toString();
+    }
+
+    private static String sentence(String text) {
+        char last = text.charAt(text.length() - 1);
+        return last == '.' || last == '!' || last == '?' ? text : text + ".";
+    }
+
+    private static void addPanels(List<String> lines, List<StoryPanel> panels, CastNames castNames) {
         for (int index = 0; index < panels.size(); index++) {
-            addPanel(lines, panels.get(index), index);
+            addPanel(lines, panels.get(index), index, castNames);
             if (index < panels.size() - 1) {
                 lines.add("");
             }
         }
     }
 
-    private static void addPanel(List<String> lines, StoryPanel panel, int index) {
-        addPanelScene(lines, panel, index);
+    private static void addPanel(List<String> lines, StoryPanel panel, int index, CastNames castNames) {
+        addPanelScene(lines, panel, index, castNames);
         addPanelTextRules(lines, panel.caption());
     }
 
-    private static void addPanelScene(List<String> lines, StoryPanel panel, int index) {
+    private static void addPanelScene(List<String> lines, StoryPanel panel, int index, CastNames castNames) {
         lines.add(PANEL_HEADER_FORMAT.formatted(
                 panel.panelNumber(),
                 PANEL_POSITIONS.get(index),
                 STORY_ROLES.get(index)
         ));
-        lines.add("Scene: " + panel.scene());
-        lines.add("Characters and action: " + panel.characters());
-        lines.add("Visible emotion: " + panel.emotion());
+        lines.add("Scene: " + castNames.replaceIds(panel.scene()));
+        lines.add("Characters and action: " + castNames.replaceIds(panel.characters()));
+        if (castNames.enabled()) {
+            lines.add("Visible cast: " + renderVisibleCast(panel, castNames));
+        }
+        lines.add("Visible emotion: " + castNames.replaceIds(panel.emotion()));
         lines.add("Sparse symbolic props: " + renderProps(panel.props()));
+    }
+
+    private static String renderVisibleCast(StoryPanel panel, CastNames castNames) {
+        if (panel.castIds().isEmpty()) {
+            return "none; draw no person in this panel.";
+        }
+        String names = panel.castIds().stream()
+                .map(castId -> castNames.hasOwnHair(castId)
+                        ? castNames.nameOf(castId) + " (own Hair, no reference hair marks)"
+                        : castNames.nameOf(castId))
+                .collect(Collectors.joining(", "));
+        return names + " — draw each exactly as defined in CAST AND CONTINUITY.";
+    }
+
+    /**
+     * 스토리보드의 등장인물 ID를 이미지 프롬프트용 이름으로 바꾼다.
+     *
+     * <p>{@code p1} 같은 ID가 그대로 남으면 모델이 그림 안에 글자로 그릴 수 있어 프롬프트에 남기지 않는다.
+     * 같은 이름이 둘 이상이면 뒤 인물에 번호를 붙여 구분한다. 등장인물 구조가 없으면 문장을 바꾸지 않는다.
+     */
+    private record CastNames(Map<String, String> namesById, Set<String> ownHairIds) {
+
+        private static final Pattern CAST_ID = Pattern.compile("\\bp[1-9][0-9]?\\b");
+
+        static CastNames of(List<CastMember> cast) {
+            if (cast == null) {
+                return new CastNames(null, Set.of());
+            }
+            Map<String, String> namesById = new LinkedHashMap<>();
+            Map<String, Integer> nameCounts = new HashMap<>();
+            Set<String> ownHairIds = new HashSet<>();
+            for (CastMember member : cast) {
+                int count = nameCounts.merge(member.name(), 1, Integer::sum);
+                namesById.put(member.id(), count == 1 ? member.name() : member.name() + " " + count);
+                if (member.hair() != null) {
+                    ownHairIds.add(member.id());
+                }
+            }
+            return new CastNames(namesById, ownHairIds);
+        }
+
+        boolean hasOwnHair(String castId) {
+            return ownHairIds.contains(castId);
+        }
+
+        boolean enabled() {
+            return namesById != null;
+        }
+
+        String nameOf(String castId) {
+            return namesById.get(castId);
+        }
+
+        String replaceIds(String text) {
+            if (!enabled()) {
+                return text;
+            }
+            return CAST_ID.matcher(text).replaceAll(match -> Matcher.quoteReplacement(
+                    namesById.getOrDefault(match.group(), match.group())
+            ));
+        }
     }
 
     private static void addPanelTextRules(List<String> lines, String caption) {

@@ -221,10 +221,14 @@ class DiaryGenerationPendingMigrationTest {
         return generationId;
     }
 
+    /**
+     * 생성 기록을 JSON으로 읽는다. 이후 마이그레이션이 추가하는 nullable 컬럼은 기존 기록의 변경이 아니므로
+     * 비교에서 뺀다.
+     */
     private String readGeneration(UUID generationId) throws SQLException {
         try (Connection connection = openConnection();
                 PreparedStatement statement = connection.prepareStatement("""
-                        SELECT row_to_json(generation)::text
+                        SELECT (to_jsonb(generation) - 'cast_snapshot')::text
                         FROM diary_generations AS generation
                         WHERE id = ?
                         """)) {
