@@ -2,6 +2,7 @@ import { css } from '@emotion/react';
 import type { NativePushControls } from '../../domain/push/NativePushRegistration';
 import { isNativeApp } from '../../shared/bridge';
 import { theme } from '../../styles/theme';
+import notificationIcon from '../../assets/icons/settings-notification.svg';
 
 const NotificationToggle = ({
   push,
@@ -12,6 +13,7 @@ const NotificationToggle = ({
 
   return (
     <div css={rowStyle}>
+      <img css={iconStyle} src={notificationIcon} alt="" aria-hidden="true" />
       <div>
         <span id="push-notification-label">푸시 알림</span>
         <p css={descriptionStyle}>이 기기에서 새 네컷만화 알림을 받아요.</p>
@@ -33,22 +35,35 @@ const NotificationToggle = ({
 export default NotificationToggle;
 
 const rowStyle = css`
-  display: flex;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid ${theme.colors.stroke.outline};
-  border-radius: 16px;
+  gap: 13px;
+  min-height: 49px;
+  padding: 6px 0;
   color: ${theme.colors.foreground.neutral};
-  font-size: 15px;
-  line-height: 24px;
+  font-size: 15.5px;
+  font-weight: 560;
+  letter-spacing: -0.018em;
+  line-height: 1.4;
+
+  @media (max-width: 350px) {
+    gap: 10px;
+  }
+`;
+
+const iconStyle = css`
+  display: block;
+  width: 23px;
+  height: 23px;
 `;
 
 const descriptionStyle = css`
-  margin-top: 4px;
+  margin-top: 2px;
   color: ${theme.colors.foreground.neutralMuted};
   font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
   line-height: 18px;
 `;
 
@@ -62,6 +77,7 @@ const switchStyle = css`
   border-radius: 14px;
   background: ${theme.colors.background.neutralWeak};
   cursor: pointer;
+  transition: background-color 0.2s ease;
 
   &::after {
     content: '';
@@ -72,6 +88,7 @@ const switchStyle = css`
     height: 20px;
     border-radius: 50%;
     background: ${theme.colors.background.surface};
+    transition: transform 0.2s ease;
   }
 
   &[aria-checked='true'] {
@@ -79,7 +96,14 @@ const switchStyle = css`
   }
 
   &[aria-checked='true']::after {
-    left: 20px;
+    transform: translateX(16px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &::after {
+      transition: none;
+    }
   }
 
   &:disabled {
