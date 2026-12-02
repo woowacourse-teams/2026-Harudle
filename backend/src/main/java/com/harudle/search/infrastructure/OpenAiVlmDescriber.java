@@ -53,7 +53,7 @@ public class OpenAiVlmDescriber implements ImageDescriber {
                 "text", Map.of("format", Map.of(
                         "type", "json_schema", "name", "harudle_vlm_v1", "schema", schema, "strict", true)));
         JsonNode response = client.post(OpenAiSearchClient.RESPONSES_URL, body);
-        return new DescribedImage(parse(outputText(response)), response.path("model").asString(model), promptHash);
+        return new DescribedImage(parse(OpenAiSearchClient.outputText(response)), response.path("model").asString(model), promptHash);
     }
 
     String promptHash() {
@@ -65,24 +65,6 @@ public class OpenAiVlmDescriber implements ImageDescriber {
         String scene = out.path("scene").asString("").strip();
         return new VlmDescription(list(out, "objects"), List.of(), list(out, "actions"), scene,
                 list(out, "mood"), list(out, "aliases"), list(out, "feelings"), list(out, "situations"));
-    }
-
-    private static String outputText(JsonNode response) {
-        for (JsonNode item : response.path("output")) {
-            if (!"message".equals(item.path("type").asString(""))) {
-                continue;
-            }
-            for (JsonNode content : item.path("content")) {
-                String type = content.path("type").asString("");
-                if ("refusal".equals(type)) {
-                    throw new OpenAiSearchException("refusal");
-                }
-                if ("output_text".equals(type)) {
-                    return content.path("text").asString();
-                }
-            }
-        }
-        throw new OpenAiSearchException("no_output_text");
     }
 
     private static List<String> list(JsonNode out, String field) {

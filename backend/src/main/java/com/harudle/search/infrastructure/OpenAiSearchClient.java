@@ -56,4 +56,23 @@ public class OpenAiSearchClient {
             throw new UncheckedIOException(e);
         }
     }
+
+    /** Responses API 응답에서 모델이 쓴 글을 꺼낸다. 거절이나 글이 없으면 분류 코드로 실패를 알린다. */
+    public static String outputText(JsonNode response) {
+        for (JsonNode item : response.path("output")) {
+            if (!"message".equals(item.path("type").asString(""))) {
+                continue;
+            }
+            for (JsonNode content : item.path("content")) {
+                String type = content.path("type").asString("");
+                if ("refusal".equals(type)) {
+                    throw new OpenAiSearchException("refusal");
+                }
+                if ("output_text".equals(type)) {
+                    return content.path("text").asString();
+                }
+            }
+        }
+        throw new OpenAiSearchException("no_output_text");
+    }
 }
