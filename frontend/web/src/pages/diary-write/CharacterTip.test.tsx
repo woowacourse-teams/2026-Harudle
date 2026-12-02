@@ -64,4 +64,29 @@ describe('일기 작성의 캐릭터 안내', (): void => {
     ).toHaveAttribute('href', '/setting/characters');
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
+
+  it('불러오는 동안 등록 안내 대신 칩 자리를 스켈레톤으로 채운다', async (): Promise<void> => {
+    let resolve: (characters: readonly Character[]) => void = (): void => {};
+    jest.mocked(getCharacters).mockReturnValue(
+      new Promise((done): void => {
+        resolve = done;
+      }),
+    );
+
+    render(<CharacterTip diaryContent="민지랑 놀았다." />);
+
+    expect(screen.getByTestId('character-chip-skeleton')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: '캐릭터 등록' }),
+    ).not.toBeInTheDocument();
+
+    resolve([jiwoo]);
+
+    expect(
+      await screen.findByRole('list', { name: '이 일기에 나올 등록 캐릭터' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('character-chip-skeleton'),
+    ).not.toBeInTheDocument();
+  });
 });

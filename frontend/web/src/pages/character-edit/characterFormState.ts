@@ -59,6 +59,27 @@ export const validateForm = (
   return errors;
 };
 
+/**
+ * 바뀐 입력의 오류를 지운다. 반려동물만 외형이 필수라서 관계를 바꿔도 외형 오류를 지운다.
+ * 폼 전체 오류는 어떤 입력을 바꿔도 지운다.
+ */
+export const clearChangedErrors = (
+  errors: CharacterFormErrors,
+  previous: CharacterFormState,
+  next: CharacterFormState,
+): CharacterFormErrors => {
+  const cleared: CharacterFormErrors = { ...errors };
+  delete cleared.form;
+  if (next.role !== previous.role) {
+    delete cleared.role;
+    delete cleared.appearance;
+  }
+  if (next.name !== previous.name) delete cleared.name;
+  if (next.aliases !== previous.aliases) delete cleared.aliases;
+  if (next.appearance !== previous.appearance) delete cleared.appearance;
+  return cleared;
+};
+
 /** 별칭 하나를 추가한다. 추가할 수 없으면 이유를 돌려준다. */
 export const addAlias = (
   aliases: readonly string[],

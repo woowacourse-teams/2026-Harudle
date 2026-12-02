@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import CharacterEditPage from './CharacterEditPage';
 import {
   createCharacter,
+  deleteCharacter,
   getCharacters,
   updateCharacter,
   type Character,
@@ -17,14 +18,14 @@ interface MockLinkProps extends ComponentProps<'a'> {
   readonly to: string;
 }
 
-const mockNavigate = jest.fn<(to: string) => void>();
+const mockNavigate =
+  jest.fn<(to: string, options?: { replace?: boolean }) => void>();
 let mockParams: { characterId?: string } = {};
 
 jest.mock('react-router', () => ({
   Link: ({ to, ...props }: MockLinkProps) => <a href={to} {...props} />,
   useNavigate: () => mockNavigate,
   useParams: () => mockParams,
-  useSearchParams: () => [new URLSearchParams()],
 }));
 jest.mock('../../domain/character/character', () => ({
   ...jest.requireActual<typeof import('../../domain/character/character')>(
@@ -66,6 +67,7 @@ beforeEach((): void => {
   jest.mocked(getCharacters).mockReset().mockResolvedValue([jiwoo, minji]);
   jest.mocked(createCharacter).mockReset();
   jest.mocked(updateCharacter).mockReset();
+  jest.mocked(deleteCharacter).mockReset();
 });
 
 describe('캐릭터 등록 화면', (): void => {
@@ -95,10 +97,16 @@ describe('캐릭터 등록 화면', (): void => {
     expect(createCharacter).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText('외형'), '흰색 말티즈, 분홍 목줄');
+    expect(screen.getByLabelText('외형')).toHaveAttribute(
+      'aria-invalid',
+      'false',
+    );
     await user.click(screen.getByRole('button', { name: '저장' }));
 
     await waitFor((): void =>
-      expect(mockNavigate).toHaveBeenCalledWith('/setting/characters'),
+      expect(mockNavigate).toHaveBeenCalledWith('/setting/characters', {
+        replace: true,
+      }),
     );
     expect(createCharacter).toHaveBeenCalledWith({
       role: 'PET',
@@ -143,6 +151,12 @@ describe('캐릭터 등록 화면', (): void => {
       'true',
     );
     expect(mockNavigate).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('이름'), '야');
+    expect(screen.getByLabelText('이름')).toHaveAttribute(
+      'aria-invalid',
+      'false',
+    );
   });
 });
 
@@ -163,6 +177,38 @@ describe('캐릭터 수정 화면', (): void => {
         expect.objectContaining({ aliases: ['민지야', '민지랑', '우리 민지'] }),
       ),
     );
+  });
+
+  it('추가를 누르지 않은 별칭도 함께 저장한다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    mockParams = { characterId: minji.id };
+    jest.mocked(updateCharacter).mockResolvedValue({ ...minji, version: 2 });
+    renderPage();
+
+    await user.type(await screen.findByLabelText('별칭'), '우리 민지');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor((): void =>
+      expect(updateCharacter).toHaveBeenCalledWith(
+        minji.id,
+        minji.version,
+        expect.objectContaining({ aliases: ['민지야', '민지랑', '우리 민지'] }),
+      ),
+    );
+  });
+
+  it('추가할 수 없는 별칭이 입력돼 있으면 저장하지 않는다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    mockParams = { characterId: minji.id };
+    renderPage();
+
+    await user.type(await screen.findByLabelText('별칭'), '민지야');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(
+      await screen.findByText('이미 추가한 별칭이에요.'),
+    ).toBeInTheDocument();
+    expect(updateCharacter).not.toHaveBeenCalled();
   });
 
   it('다른 곳에서 먼저 수정됐으면 알리고 최신 정보를 다시 불러온다', async (): Promise<void> => {
@@ -201,5 +247,35 @@ describe('캐릭터 수정 화면', (): void => {
     expect(
       screen.queryByText('주근깨는 그림에 반영되지 않아요.'),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('캐릭터 삭제', (): void => {
+  it('삭제 확인 창을 다시 열면 이전 오류를 지운다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    mockParams = { characterId: minji.id };
+    jest
+      .mocked(deleteCharacter)
+      .mockRejectedValue(new Error('캐릭터를 삭제하지 못했어요.'));
+    renderPage();
+
+    const dialog = await screen.findByRole('dialog', { hidden: true });
+    // JSDOM에 없는 dialog API를 이 요소에만 보완한다.
+    Object.defineProperties(dialog, {
+      showModal: { value: (): void => dialog.setAttribute('open', '') },
+      close: { value: (): void => dialog.removeAttribute('open') },
+    });
+
+    await user.click(screen.getByRole('button', { name: '캐릭터 삭제' }));
+    await user.click(screen.getByRole('button', { name: '삭제' }));
+    expect(
+      await screen.findByText('캐릭터를 삭제하지 못했어요.'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '캐릭터 삭제' }));
+    expect(
+      screen.queryByText('캐릭터를 삭제하지 못했어요.'),
+    ).not.toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

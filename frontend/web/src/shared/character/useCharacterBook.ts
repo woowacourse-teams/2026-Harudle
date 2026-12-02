@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ApiRequest } from '../../shared/api';
-import { getCharacters, type Character } from './character';
+import {
+  getCharacters,
+  type Character,
+} from '../../domain/character/character';
+import type { ApiRequest } from '../api';
+import { CHARACTER_COPY } from './copy';
 
 export interface CharacterBook {
   readonly characters: readonly Character[];
@@ -22,7 +26,7 @@ const useCharacterBook = (): {
     controllerRef.current = controller;
     setRequest({ status: 'loading' });
     try {
-      const characters = await getCharacters(controller.signal);
+      const characters = await getCharacters({ signal: controller.signal });
       if (controller.signal.aborted) return;
       setRequest({ status: 'success', data: { characters } });
     } catch (caught: unknown) {
@@ -32,7 +36,7 @@ const useCharacterBook = (): {
         error:
           caught instanceof Error
             ? caught
-            : new Error('캐릭터를 불러오지 못했어요. 다시 시도해 주세요.'),
+            : new Error(CHARACTER_COPY.loadFailed),
       });
     }
   }, []);

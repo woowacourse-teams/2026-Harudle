@@ -94,9 +94,33 @@ const throwRequestFailure = (data: unknown, fallback: string): never => {
   throw new Error(fallback);
 };
 
-export const getCharacters = async (
-  signal?: AbortSignal,
-): Promise<readonly Character[]> => {
+/**
+ * CSRF 토큰을 붙여 보낸다. 토큰 복원 중 CSRF 쿠키가 교체된 경우에만 저장 전 거절된 요청을 한 번 재시도한다.
+ */
+const fetchWithCsrf = async (
+  url: string,
+  init: { method: string; headers?: Record<string, string>; body?: string },
+): Promise<Response> => {
+  const send = async (): Promise<Response> => {
+    const csrfToken = await requestCsrfToken();
+    return authFetch(url, {
+      ...init,
+      headers: { ...init.headers, 'X-XSRF-TOKEN': csrfToken },
+    });
+  };
+  const response = await send();
+  if (response.status !== 403) return response;
+  const data = await readJson(response.clone());
+  return isProblemDetails(data) && data.code === 'INVALID_CSRF_TOKEN'
+    ? send()
+    : response;
+};
+
+export const getCharacters = async ({
+  signal,
+}: {
+  readonly signal?: AbortSignal;
+} = {}): Promise<readonly Character[]> => {
   const response = await authFetch(`${API_BASE_URL}/me/characters`, {
     signal,
   });
@@ -116,13 +140,9 @@ const sendCharacter = async (
   method: 'POST' | 'PUT',
   body: unknown,
 ): Promise<Character> => {
-  const csrfToken = await requestCsrfToken();
-  const response = await authFetch(url, {
+  const response = await fetchWithCsrf(url, {
     method,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-XSRF-TOKEN': csrfToken,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const data = await readJson(response);
@@ -150,10 +170,9 @@ export const updateCharacter = (
   );
 
 export const deleteCharacter = async (characterId: string): Promise<void> => {
-  const csrfToken = await requestCsrfToken();
-  const response = await authFetch(
+  const response = await fetchWithCsrf(
     `${API_BASE_URL}/me/characters/${encodeURIComponent(characterId)}`,
-    { method: 'DELETE', headers: { 'X-XSRF-TOKEN': csrfToken } },
+    { method: 'DELETE' },
   );
   if (response.status === 204) return;
   throwRequestFailure(

@@ -29,7 +29,7 @@ interface Props {
   readonly protagonistTaken: boolean;
   readonly savedAppearance: SavedAppearance | null;
   readonly isSaving: boolean;
-  readonly onSubmit: () => void;
+  readonly onSubmit: (state: CharacterFormState) => void;
 }
 
 /** 캐릭터 입력 화면이다. 입력값과 저장은 부모가 관리하고, 이 컴포넌트는 입력과 표시만 맡는다. */
@@ -50,22 +50,27 @@ const CharacterForm = ({
     errors.appearance ??
     appearanceNote(savedAppearance, state.appearance.trim());
 
-  const submitAlias = (): void => {
+  /** 입력 중인 별칭을 추가한 상태를 돌려준다. 추가할 수 없으면 오류를 보여 주고 null을 돌려준다. */
+  const commitAliasDraft = (): CharacterFormState | null => {
     const result = addAlias(state.aliases, aliasDraft, {
       name: state.name,
       maxCount: CHARACTER_LIMITS.maxAliasCount,
       maxLength: CHARACTER_LIMITS.maxNameLength,
     });
     setAliasError(result.error);
-    if (result.error === null) {
-      set({ aliases: result.aliases });
-      setAliasDraft('');
-    }
+    if (result.error !== null) return null;
+    setAliasDraft('');
+    if (result.aliases === state.aliases) return state;
+    const next = { ...state, aliases: result.aliases };
+    onChange(next);
+    return next;
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    onSubmit();
+    // '추가'를 누르지 않고 저장해도 입력 중인 별칭을 함께 저장한다.
+    const submitted = commitAliasDraft();
+    if (submitted !== null) onSubmit(submitted);
   };
 
   return (
@@ -169,10 +174,16 @@ const CharacterForm = ({
               if (event.key !== 'Enter' || event.nativeEvent.isComposing)
                 return;
               event.preventDefault();
-              submitAlias();
+              commitAliasDraft();
             }}
           />
-          <button type="button" css={aliasAddStyle} onClick={submitAlias}>
+          <button
+            type="button"
+            css={aliasAddStyle}
+            onClick={(): void => {
+              commitAliasDraft();
+            }}
+          >
             {CHARACTER_EDIT_COPY.aliasAdd}
           </button>
         </div>

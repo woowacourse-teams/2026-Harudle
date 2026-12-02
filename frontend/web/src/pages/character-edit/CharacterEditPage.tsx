@@ -1,27 +1,21 @@
 import { css } from '@emotion/react';
-import { useRef, useState, type ReactElement } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useState, type ReactElement } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import backIcon from '../../assets/icons/back.svg';
-import {
-  isCharacterRole,
-  createCharacter,
-  deleteCharacter,
-  updateCharacter,
-  type Character,
-} from '../../domain/character/character';
+import type { Character } from '../../domain/character/character';
 import useCharacterBook, {
   type CharacterBook,
-} from '../../domain/character/useCharacterBook';
-import ActionButton from '../../shared/ActionButton';
-import ConfirmModal from '../../shared/ConfirmModal';
+} from '../../shared/character/useCharacterBook';
+import CharacterLoadError from '../../shared/character/CharacterLoadError';
 import LoadingSpinner from '../../shared/LoadingSpinner';
-import { type ModalHandle } from '../../shared/Modal';
 import PageHeader from '../../shared/PageHeader';
 import { useToastContext } from '../../shared/ToastContext';
 import { RequestError } from '../../shared/api';
 import { theme } from '../../styles/theme';
+import CharacterDeleteButton from './CharacterDeleteButton';
 import CharacterForm from './CharacterForm';
 import {
+  clearChangedErrors,
   createFormState,
   formStateFrom,
   toCharacterInput,
@@ -30,6 +24,7 @@ import {
   type CharacterFormState,
 } from './characterFormState';
 import { CHARACTER_EDIT_COPY } from './copy';
+import useCharacterSave from './useCharacterSave';
 
 const LIST_PATH = '/setting/characters';
 
@@ -59,23 +54,15 @@ const CharacterEditPage = () => {
       />
       {request.status === 'success' ? (
         <CharacterEditor
-          // 다시 불러오면 최신 값으로 입력 상태를 새로 시작한다.
-          key={request.data.characters
-            .map((character): string => `${character.id}:${character.version}`)
-            .join(',')}
           book={request.data}
           characterId={characterId}
           onConflict={reload}
         />
       ) : request.status === 'error' ? (
-        <div css={errorStyle} role="alert">
-          <p>{request.error.message}</p>
-          <ActionButton
-            label={CHARACTER_EDIT_COPY.retry}
-            variant="secondary"
-            onClick={(): void => void reload()}
-          />
-        </div>
+        <CharacterLoadError
+          message={request.error.message}
+          onRetry={(): void => void reload()}
+        />
       ) : (
         <LoadingSpinner />
       )}
@@ -95,7 +82,6 @@ const CharacterEditor = ({
   readonly onConflict: () => Promise<void>;
 }): ReactElement => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const { addToast } = useToastContext();
   const current =
     characterId === undefined
@@ -107,24 +93,15 @@ const CharacterEditor = ({
     (character): boolean =>
       character.role === 'PROTAGONIST' && character.id !== current?.id,
   );
-  const requestedRole = searchParams.get('role');
   const [state, setState] = useState<CharacterFormState>(() =>
     current !== null
       ? formStateFrom(current)
-      : createFormState(
-          isCharacterRole(requestedRole) &&
-            !(requestedRole === 'PROTAGONIST' && protagonistTaken)
-            ? requestedRole
-            : protagonistTaken
-              ? 'FRIEND'
-              : 'PROTAGONIST',
-        ),
+      : createFormState(protagonistTaken ? 'FRIEND' : 'PROTAGONIST'),
   );
   const [errors, setErrors] = useState<CharacterFormErrors>({});
-  const [isSaving, setIsSaving] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | undefined>();
-  const [isDeleting, setIsDeleting] = useState(false);
-  const deleteModalRef = useRef<ModalHandle>(null);
+  const { request: saveRequest, execute: save } = useCharacterSave({
+    current,
+  });
 
   if (characterId !== undefined && current === null) {
     return <p css={errorStyle}>{CHARACTER_EDIT_COPY.notFound}</p>;
@@ -141,15 +118,12 @@ const CharacterEditor = ({
           },
       3000,
     );
-    void navigate(LIST_PATH);
+    void navigate(LIST_PATH, { replace: true });
   };
 
-  const handleSaveError = (caught: unknown): void => {
+  const handleSaveError = (caught: Error): void => {
     if (!(caught instanceof RequestError)) {
-      setErrors({
-        form:
-          caught instanceof Error ? caught.message : CHARACTER_EDIT_COPY.retry,
-      });
+      setErrors({ form: caught.message });
       return;
     }
     const { problem } = caught;
@@ -182,47 +156,28 @@ const CharacterEditor = ({
     }
   };
 
-  const handleSubmit = async (): Promise<void> => {
-    if (isSaving) return;
-    const validation = validateForm(state);
-    setErrors(validation);
-    if (Object.keys(validation).length > 0) return;
-    setIsSaving(true);
-    try {
-      const input = toCharacterInput(state);
-      const saved =
-        current === null
-          ? await createCharacter(input)
-          : await updateCharacter(current.id, current.version, input);
-      handleSaved(saved);
-    } catch (caught: unknown) {
-      handleSaveError(caught);
-    } finally {
-      setIsSaving(false);
-    }
+  const handleChange = (next: CharacterFormState): void => {
+    setErrors(clearChangedErrors(errors, state, next));
+    setState(next);
   };
 
-  const handleDelete = async (): Promise<void> => {
-    if (current === null || isDeleting) return;
-    setIsDeleting(true);
-    setDeleteError(undefined);
-    try {
-      await deleteCharacter(current.id);
-      deleteModalRef.current?.close();
-      addToast({ type: 'success', message: CHARACTER_EDIT_COPY.deleted }, 2000);
-      void navigate(LIST_PATH);
-    } catch (caught: unknown) {
-      setDeleteError(caught instanceof Error ? caught.message : undefined);
-    } finally {
-      setIsDeleting(false);
-    }
+  const handleSubmit = (submitted: CharacterFormState): void => {
+    if (saveRequest.status === 'loading') return;
+    const validation = validateForm(submitted);
+    setErrors(validation);
+    if (Object.keys(validation).length > 0) return;
+    void save({
+      input: toCharacterInput(submitted),
+      onSuccess: handleSaved,
+      onError: handleSaveError,
+    });
   };
 
   return (
     <>
       <CharacterForm
         state={state}
-        onChange={setState}
+        onChange={handleChange}
         errors={errors}
         protagonistTaken={protagonistTaken}
         savedAppearance={
@@ -234,28 +189,11 @@ const CharacterEditor = ({
                 note: current.appearanceNote,
               }
         }
-        isSaving={isSaving}
-        onSubmit={(): void => void handleSubmit()}
+        isSaving={saveRequest.status === 'loading'}
+        onSubmit={handleSubmit}
       />
       {current !== null && (
-        <>
-          <button
-            type="button"
-            css={deleteButtonStyle}
-            onClick={(): void => deleteModalRef.current?.open()}
-          >
-            {CHARACTER_EDIT_COPY.delete}
-          </button>
-          <ConfirmModal
-            ref={deleteModalRef}
-            title={CHARACTER_EDIT_COPY.deleteTitle}
-            description={CHARACTER_EDIT_COPY.deleteDescription}
-            confirmLabel={CHARACTER_EDIT_COPY.deleteConfirm}
-            errorMessage={deleteError}
-            isSubmitting={isDeleting}
-            onConfirm={(): void => void handleDelete()}
-          />
-        </>
+        <CharacterDeleteButton characterId={current.id} listPath={LIST_PATH} />
       )}
     </>
   );
@@ -285,25 +223,6 @@ const backButtonStyle = css`
   img {
     width: 24px;
     height: 24px;
-  }
-`;
-
-const deleteButtonStyle = css`
-  flex-shrink: 0;
-  width: 100%;
-  height: 56px;
-  padding: 0 16px;
-  border: 1px solid ${theme.colors.stroke.outline};
-  border-radius: 16px;
-  background-color: transparent;
-  color: ${theme.colors.foreground.critical};
-  font-size: 15px;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-
-  &:active {
-    background-color: ${theme.colors.background.criticalWeak};
   }
 `;
 

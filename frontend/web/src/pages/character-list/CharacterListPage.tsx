@@ -11,7 +11,8 @@ import {
 } from '../../domain/character/character';
 import useCharacterBook, {
   type CharacterBook,
-} from '../../domain/character/useCharacterBook';
+} from '../../shared/character/useCharacterBook';
+import CharacterLoadError from '../../shared/character/CharacterLoadError';
 import ActionButton from '../../shared/ActionButton';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 import PageHeader from '../../shared/PageHeader';
@@ -39,14 +40,10 @@ const CharacterListPage = () => {
       {request.status === 'success' ? (
         <CharacterList book={request.data} />
       ) : request.status === 'error' ? (
-        <div css={errorStyle} role="alert">
-          <p>{request.error.message}</p>
-          <ActionButton
-            label={CHARACTER_LIST_COPY.retry}
-            variant="secondary"
-            onClick={(): void => void reload()}
-          />
-        </div>
+        <CharacterLoadError
+          message={request.error.message}
+          onRetry={(): void => void reload()}
+        />
       ) : (
         <LoadingSpinner />
       )}
@@ -71,9 +68,7 @@ const CharacterList = ({ book }: { readonly book: CharacterBook }) => {
         <div css={emptyActionStyle}>
           <ActionButton
             label={CHARACTER_LIST_COPY.emptyAction}
-            onClick={(): void =>
-              void navigate('/setting/characters/new?role=PROTAGONIST')
-            }
+            onClick={(): void => void navigate('/setting/characters/new')}
           />
         </div>
       </div>
@@ -333,13 +328,4 @@ const emptyTitleStyle = css`
 const emptyActionStyle = css`
   width: 100%;
   margin-top: 24px;
-`;
-
-const errorStyle = css`
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: ${theme.colors.foreground.critical};
-  font-size: 14px;
-  line-height: 22px;
 `;

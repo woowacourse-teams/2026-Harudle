@@ -1,12 +1,10 @@
 import { css } from '@emotion/react';
-import { useEffect, useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { Link } from 'react-router';
-import {
-  findMentionedCharacters,
-  getCharacters,
-  type Character,
-} from '../../domain/character/character';
+import { findMentionedCharacters } from '../../domain/character/character';
+import useCharacterBook from '../../shared/character/useCharacterBook';
 import { theme } from '../../styles/theme';
+import CharacterChipListSkeleton from './CharacterChipListSkeleton';
 import { DIARY_WRITE_COPY } from './copy';
 
 /**
@@ -18,23 +16,12 @@ const CharacterTip = ({
 }: {
   readonly diaryContent: string;
 }): ReactElement => {
-  const [characters, setCharacters] = useState<readonly Character[] | null>(
-    null,
-  );
+  const { request } = useCharacterBook();
+  const isLoading = request.status === 'idle' || request.status === 'loading';
+  const characters =
+    request.status === 'success' ? request.data.characters : [];
 
-  useEffect((): (() => void) => {
-    const controller = new AbortController();
-    getCharacters(controller.signal)
-      .then((items): void => {
-        if (!controller.signal.aborted) setCharacters(items);
-      })
-      .catch((): void => {
-        if (!controller.signal.aborted) setCharacters([]);
-      });
-    return (): void => controller.abort();
-  }, []);
-
-  if (characters === null || characters.length === 0) {
+  if (!isLoading && characters.length === 0) {
     return (
       <div css={tipStyle}>
         <span css={iconStyle} aria-hidden="true">
@@ -65,9 +52,9 @@ const CharacterTip = ({
         ✨
       </span>
       <div css={contentStyle}>
-        <p css={[textStyle, shown.length > 0 && headerStyle]}>
+        <p css={[textStyle, (isLoading || shown.length > 0) && headerStyle]}>
           <span>
-            {shown.length > 0
+            {isLoading || shown.length > 0
               ? DIARY_WRITE_COPY.characterTipMentioned
               : DIARY_WRITE_COPY.characterTipRegistered}
           </span>{' '}
@@ -75,6 +62,7 @@ const CharacterTip = ({
             {DIARY_WRITE_COPY.characterManage}
           </Link>
         </p>
+        {isLoading && <CharacterChipListSkeleton />}
         {shown.length > 0 && (
           <ul css={chipListStyle} aria-label={DIARY_WRITE_COPY.characterChips}>
             {shown.map((character): ReactElement => (

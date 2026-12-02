@@ -13,5 +13,4 @@ export const CHARACTER_LIST_COPY = {
   noAppearance: '기본 모습으로 그려요',
   appearancePending: '외형 반영 준비 중',
   appearanceRejected: '외형은 그림에 반영되지 않아요',
-  retry: '다시 불러오기',
 } as const;
