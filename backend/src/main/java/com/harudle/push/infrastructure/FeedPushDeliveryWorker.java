@@ -124,8 +124,16 @@ class FeedPushDeliveryWorker {
         if (!now.isBefore(claim.lockedUntil())) {
             return;
         }
-        if (claim.eventType() == PushEventType.LIKE_DIGEST && !prepareDigest(claim, now)) {
-            return;
+        if (claim.eventType() == PushEventType.LIKE_DIGEST) {
+            if (!prepareDigest(claim, now)) {
+                return;
+            }
+            // 고정 트랜잭션이 걸린 시간만큼 기한을 넘겼을 수 있으므로 시각을 다시 읽는다.
+            now = clock.instant();
+            if (!now.isBefore(claim.deadlineBaseAt().plus(DEADLINE))) {
+                queue.expireClaimed(claim, now);
+                return;
+            }
         }
         sendToCurrentTarget(claim, now);
     }

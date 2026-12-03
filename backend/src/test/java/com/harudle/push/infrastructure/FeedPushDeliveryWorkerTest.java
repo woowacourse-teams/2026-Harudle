@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -344,6 +345,30 @@ class FeedPushDeliveryWorkerTest {
         verify(queue).expireClaimed(digest, NOW);
         verify(queue, never()).fail(any(), any(), any());
         verify(fixation, never()).prepare(any(), any());
+        verify(sender, never()).send(any(), any());
+    }
+
+    @Test
+    @DisplayName("묶음 고정에 걸린 시간 동안 기한을 넘겼으면 보내지 않고 만료로 끝낸다")
+    void expiresDigestWhenDeadlinePassesDuringFixation() throws Exception {
+        JdbcPushDeliveryQueue.Claim digest = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(),
+                claim.feedId(), claim.registrationId(), claim.lockToken(), claim.lockedUntil(), 1,
+                NOW.minus(Duration.ofHours(24)).plusSeconds(1), PushEventType.LIKE_DIGEST);
+        Instant afterFixation = NOW.plusSeconds(2);
+        AtomicReference<Instant> current = new AtomicReference<>(NOW);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> current.get());
+        FeedPushDeliveryWorker timed = new FeedPushDeliveryWorker(queue, sender, fixation, nicknames, clock, scheduler);
+        when(queue.claim(NOW)).thenReturn(Optional.of(digest));
+        when(fixation.prepare(digest, NOW)).thenAnswer(call -> {
+            current.set(afterFixation);
+            return LikeDigestFixation.DigestPreparation.READY;
+        });
+
+        timed.runBatch();
+
+        verify(queue).expireClaimed(digest, afterFixation);
+        verify(queue, never()).target(eq(digest), any());
         verify(sender, never()).send(any(), any());
     }
 

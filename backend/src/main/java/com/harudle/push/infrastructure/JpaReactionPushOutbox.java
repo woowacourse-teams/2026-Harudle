@@ -4,6 +4,7 @@ import com.harudle.push.service.ReactionPushProperties;
 import com.harudle.push.service.port.ReactionPushOutbox;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,9 +50,11 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
             FOR NO KEY UPDATE
             """;
     // 잠금을 얻은 뒤 별도 문장으로 읽어야 READ COMMITTED에서 고정 트랜잭션의 커밋 결과를 본다.
+    // 재시도 기한이 지난 작업은 워커가 점유하지 않고 만료시키므로, 남아 있어도 살아 있는 묶음으로 보지 않는다.
     private static final String DIGEST_ALIVE = """
             SELECT count(*) FROM notification_outbox
             WHERE event_id = :digestId AND event_type = 'LIKE_DIGEST' AND status IN ('PENDING', 'PROCESSING')
+              AND deadline_base_at > :deadline
             """;
     private static final String CLOSE_DEAD_DIGEST = """
             UPDATE like_push_digests SET status = 'SKIPPED', closed_at = :closedAt
@@ -76,6 +79,9 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
                    :scheduledAt, :scheduledAt
             FROM digest CROSS JOIN devices
             """;
+
+    /** 워커와 같은 재시도 기한이다. */
+    private static final Duration DEADLINE = Duration.ofHours(24);
 
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
@@ -129,7 +135,7 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
                 .getResultList();
         if (!open.isEmpty()) {
             UUID digestId = (UUID) open.getFirst();
-            if (alive(digestId)) {
+            if (alive(digestId, request.likedAt())) {
                 return LikeDigestScheduleResult.ABSORBED;
             }
             // 기기 등록 삭제의 CASCADE처럼 서비스 코드를 거치지 않고 작업이 사라진 묶음을 닫는다.
@@ -158,8 +164,10 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
                 UnsentJobUpdate.CANCEL, Map.of("commentId", commentId), clock.instant());
     }
 
-    private boolean alive(UUID digestId) {
+    private boolean alive(UUID digestId, Instant now) {
         return ((Number) entityManager.createNativeQuery(DIGEST_ALIVE)
-                .setParameter("digestId", digestId).getSingleResult()).longValue() > 0;
+                .setParameter("digestId", digestId)
+                .setParameter("deadline", now.minus(DEADLINE))
+                .getSingleResult()).longValue() > 0;
     }
 }

@@ -965,6 +965,28 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("재시도 기한이 지난 작업만 남은 묶음에는 새 좋아요를 흡수하지 않고 닫은 뒤 새 묶음을 연다")
+    void opensNewDigestWhenOpenDigestOnlyHasExpiredJobs() {
+        UUID author = member("작성자");
+        device(author);
+        UUID feed = feed(author, base);
+        likeAt(member("비"), feed, base);
+        UUID expired = digestId(feed);
+        // 워커가 하루 넘게 멈춰 기한이 지난 작업이 PENDING으로 남은 상태다.
+        Instant late = base.plus(Duration.ofHours(25));
+
+        likeAt(member("씨"), feed, late);
+
+        assertThat(jdbc.queryForObject("SELECT status FROM like_push_digests WHERE id = ?", String.class, expired))
+                .isEqualTo("SKIPPED");
+        assertThat(jdbc.queryForList("SELECT id FROM like_push_digests WHERE feed_id = ? AND status = 'OPEN'",
+                UUID.class, feed)).hasSize(1).doesNotContain(expired);
+        assertThat(jdbc.queryForObject("""
+                SELECT window_started_at FROM like_push_digests WHERE feed_id = ? AND status = 'OPEN'
+                """, OffsetDateTime.class, feed).toInstant()).isEqualTo(late);
+    }
+
+    @Test
     @DisplayName("묶음을 연 뒤 등록한 기기에는 그 묶음 작업을 추가하지 않고 창 안의 좋아요는 흡수한다")
     void doesNotAddJobForDeviceRegisteredAfterDigestOpened() {
         UUID author = member("작성자");
@@ -1250,9 +1272,10 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, name, nickname, profile_image_code) VALUES (?, ?, ?, 1)",
                 id, "반응푸시", "반응" + id.toString().substring(0, 8));
+        // 다음 INSERT가 실패해도 tearDown이 지우도록 회원 행을 만든 직후 등록한다.
+        users.add(id);
         jdbc.update("INSERT INTO oauth_accounts (user_id, provider, provider_subject) VALUES (?, 'KAKAO', ?)",
                 id, id.toString());
-        users.add(id);
         nicknames.put(id, nickname);
         return id;
     }
