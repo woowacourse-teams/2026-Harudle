@@ -63,8 +63,11 @@ const SEARCH_FRAMES: Readonly<Record<RenderedSearchEntry, SearchFrame>> = {
 // 피드 상세에서 돌아와 같은 기록으로 다시 열릴 때는 진입으로 세지 않는다.
 const enteredLocationKeys = new Set<string>();
 
+// iOS 16.4 미만 Safari가 lookbehind를 지원하지 않아 문장 끝 부호까지 묶어 찾는다.
 const splitSentences = (message: string): string[] =>
-  message.split(/(?<=[.!?])\s+/);
+  message.match(/[^.!?]+[.!?]*/g)?.map((sentence) => sentence.trim()) ?? [
+    message,
+  ];
 
 const SearchPage = () => {
   const navigate = useNavigate();
