@@ -987,20 +987,34 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("좋아요 시각은 기한 전이어도 묶음 잠금 뒤 현재 시각에 기한이 지났으면 흡수하지 않는다")
-    void checksDigestDeadlineWithTimeAfterLock() {
+    @DisplayName("묶음 잠금을 기다리는 동안 기한이 지나면 잠금 뒤 현재 시각으로 판단해 흡수하지 않는다")
+    void checksDigestDeadlineWithTimeAfterLockWait() throws Exception {
         UUID author = member("작성자");
         device(author);
         UUID feed = feed(author, base);
         likeAt(member("비"), feed, base);
         UUID expired = digestId(feed);
         Instant deadline = base.plus(Duration.ofMinutes(10)).plus(Duration.ofHours(24));
-        // 좋아요 시각을 읽은 뒤 묶음 잠금을 기다리는 사이 기한이 지난 상황이다.
         Instant likedAt = deadline.minusSeconds(1);
-        clock.set(deadline.plusSeconds(1));
+        clock.set(likedAt);
+        AtomicInteger schedulerPid = new AtomicInteger();
 
-        LikeDigestScheduleResult result = transactions.execute(status ->
-                enabledOutbox.scheduleLikeDigest(new LikeDigestRequest(feed, author, likedAt)));
+        LikeDigestScheduleResult result;
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            List<Future<LikeDigestScheduleResult>> scheduling = new ArrayList<>();
+            // 다른 트랜잭션이 열린 묶음을 잠근 동안 좋아요 예약이 기다리게 하고, 그 사이 기한을 넘긴다.
+            transactions.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM like_push_digests WHERE id = ? FOR NO KEY UPDATE", UUID.class,
+                        expired);
+                scheduling.add(executor.submit(() -> transactions.execute(inner -> {
+                    schedulerPid.set(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    return enabledOutbox.scheduleLikeDigest(new LikeDigestRequest(feed, author, likedAt));
+                })));
+                waitForUngrantedLock(schedulerPid);
+                clock.set(deadline.plusSeconds(1));
+            });
+            result = scheduling.getFirst().get(10, TimeUnit.SECONDS);
+        }
 
         assertThat(result).isEqualTo(LikeDigestScheduleResult.CREATED);
         assertThat(jdbc.queryForObject("SELECT status FROM like_push_digests WHERE id = ?", String.class, expired))
