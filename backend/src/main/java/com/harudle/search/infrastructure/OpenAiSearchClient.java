@@ -1,5 +1,6 @@
 package com.harudle.search.infrastructure;
 
+import com.harudle.generation.adapter.out.http.SingleAttemptHttpTransport;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
@@ -33,12 +34,9 @@ public class OpenAiSearchClient {
         this.apiKey = apiKey;
     }
 
+    // OkHttp는 연결 재시도를 꺼도 503과 Retry-After: 0을 받으면 같은 POST를 다시 보낸다. 생성 쪽과 같은 설정으로 막는다.
     public static OkHttpClient httpClient(Duration timeout) {
-        return new OkHttpClient.Builder()
-                .callTimeout(timeout)
-                .readTimeout(timeout)
-                .retryOnConnectionFailure(false)
-                .build();
+        return SingleAttemptHttpTransport.builder(timeout).build();
     }
 
     public JsonNode post(String url, Object body) {
