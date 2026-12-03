@@ -11,8 +11,12 @@ const source = fs.readFileSync(new URL('./members.js', import.meta.url), 'utf8')
 function runner(mode = 'peak', env = {}) {
   const metrics = {};
   class Metric {
-    constructor(name) { this.values = metrics[name] = []; }
-    add(value) { this.values.push(value); }
+    constructor(name) {
+      this.values = metrics[name] = [];
+      // Tags stay out of deepEqual comparisons of the recorded values.
+      Object.defineProperty(this.values, 'tags', { value: [] });
+    }
+    add(value, tags = {}) { this.values.push(value); this.values.tags.push(tags); }
   }
   const fixture = {
     version: 3, runName: 'test', baseUrl: 'http://127.0.0.1', runId: 'run-1', cleanupKey: 'ab'.repeat(32),
@@ -307,16 +311,18 @@ function pushHttp(r, devices) {
   r.context.http.cookieJar = () => ({
     clear() {}, set: (_url, name, value) => { if (name === 'refresh_token') refreshTokens.push(value); },
   });
-  r.context.http.request = (method, url, payload) => {
-    requests.push({ method, url, payload });
+  r.context.http.request = (method, url, payload, params) => {
+    requests.push({ method, url, payload, auth: params?.headers?.Authorization });
     const body = url.endsWith('/auth/csrf') ? { token: 'csrf' }
       : url.endsWith('/auth/refresh') ? { tokenType: 'Bearer', accessToken: `access-${requests.length}`, expiresIn: 1800 }
         : url.includes('/push-registrations/') ? { id: 'registration', version: 0, stateVersion: 1 }
-          : url.endsWith('/load-test/ai-stub') ? { environment: 'dev', pushEnabled: true, pushSender: r.pushSender ?? 'fake' }
+          : url.endsWith('/load-test/ai-stub') ? { environment: 'dev', pushEnabled: true,
+            pushSender: r.pushSender ?? 'fake', likeDigestWindowSeconds: r.likeDigestWindowSeconds ?? 60 }
           : url.endsWith('/me') ? { id: '0', role: 'USER' }
             : url.endsWith('/categories') ? [{ id: 3, name: 'load-category' }]
               : { id: 'feed-1' };
-    return { status: method === 'POST' && url.endsWith('/feeds') ? 201 : 200, timings: { duration: 5 }, headers: {},
+    const created = method === 'POST' && (url.endsWith('/feeds') || url.endsWith('/comments'));
+    return { status: created ? 201 : 200, timings: { duration: 5 }, headers: {},
       json: () => body };
   };
   return { requests, refreshTokens };
@@ -333,6 +339,8 @@ test('push mode validates the device count and schedules three bursts', () => {
   assert.equal(scenarios.push_background.rate, 5);
   assert.equal(vm.runInContext('options.thresholds.push_registered[0]', r.context), 'count==600');
   assert.equal(vm.runInContext('options.thresholds.push_published[0]', r.context), 'count==3');
+  assert.equal(vm.runInContext('options.thresholds.push_commented[0]', r.context), 'count==30');
+  assert.equal(vm.runInContext('options.thresholds.push_liked[0]', r.context), 'count==150');
 });
 
 test('push setup registers every device in its own session and keeps the first 200 members', () => {
@@ -364,22 +372,61 @@ test('push setup stops before registering any device unless the backend uses the
   }
 });
 
-test('push bursts publish each author diary once and background reads are tagged by phase', () => {
+test('push setup stops when like digests would close after the run', () => {
+  for (const seconds of [600, 0, undefined]) {
+    const r = runner('push', { PUSH_DEVICES: '600' });
+    r.likeDigestWindowSeconds = seconds ?? 'unknown';
+    const { requests } = pushHttp(r, 600);
+    assert.throws(() => vm.runInContext('setup()', r.context), /like digests within 60s/);
+    assert.equal(requests.filter((request) => request.url.includes('/push-registrations/')).length, 0);
+  }
+});
+
+test('push bursts publish, comment and like in order with separate members', () => {
   const r = runner('push', { PUSH_DEVICES: '600' });
   const { requests } = pushHttp(r, 600);
-  const session = { accessToken: 'access', csrfToken: 'csrf' };
-  r.context.data = { sessions: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i, session])),
-    categoryId: 3, startedAt: Date.now() - 61000 };
+  r.context.data = {
+    sessions: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i, { accessToken: `access-${i}`, csrfToken: 'c' }])),
+    categoryId: 3, startedAt: Date.now() - 61000,
+  };
   r.context.execution.scenario = { name: 'push_burst_2', iterationInTest: 0 };
   vm.runInContext('pushPublish(data)', r.context);
-  assert.deepEqual(JSON.parse(requests.at(-1).payload), { diaryId: 'diary-1', categoryId: 3 });
+  assert.deepEqual(JSON.parse(requests[0].payload), { diaryId: 'diary-1', categoryId: 3 });
+  assert.equal(requests[0].auth, 'Bearer access-1');
+  const comments = requests.filter((request) => request.url.endsWith('/api/v1/feeds/feed-1/comments'));
+  const likes = requests.filter((request) => request.url.endsWith('/api/v1/feeds/feed-1/like'));
+  assert.deepEqual(comments.map((request) => request.auth),
+    Array.from({ length: 10 }, (_, i) => `Bearer access-${3 + i}`));
+  assert.deepEqual(likes.map((request) => request.auth),
+    Array.from({ length: 50 }, (_, i) => `Bearer access-${13 + i}`));
+  assert.ok(likes.every((request) => request.method === 'PUT' && request.payload === null));
+  // Each comment is followed by its five likes, so later comments notify earlier commenters during the burst.
+  assert.deepEqual(requests.slice(1, 7).map((request) => request.method), ['POST', 'PUT', 'PUT', 'PUT', 'PUT', 'PUT']);
   assert.equal(r.metrics.push_published.length, 1);
+  assert.equal(r.metrics.push_commented.length, 10);
+  assert.equal(r.metrics.push_liked.length, 50);
+  assert.ok(r.metrics.push_api_failures.every((failed) => failed === false));
+  assert.ok(r.metrics.push_api_duration.tags.every((tags) => tags.phase === 'push'));
+});
+
+test('push reads are tagged as push only during the 60 seconds after each burst', () => {
+  const r = runner('push', { PUSH_DEVICES: '600' });
+  const requests = [];
   r.context.http.request = (method, url) => {
     requests.push({ method, url });
     return { status: 200, timings: { duration: 7 }, headers: {}, json: () => ({ items: [{ id: 'feed-9' }] }) };
   };
+  r.context.Date = class extends Date { static now() { return r.context.clock; } };
+  r.context.data = { sessions: { 4: { accessToken: 'a', csrfToken: 'c' } }, categoryId: 3, startedAt: 0 };
   r.context.execution.scenario = { name: 'push_background', iterationInTest: 4 };
-  vm.runInContext('pushBackground(data)', r.context);
+  const phases = [59, 60, 119.999, 120, 180, 300, 359.999, 360].map((seconds) => {
+    r.context.clock = seconds * 1000;
+    vm.runInContext('pushBackground(data)', r.context);
+    return r.metrics.push_api_duration.tags.at(-1).phase;
+  });
+  assert.deepEqual(phases, ['quiet', 'push', 'push', 'quiet', 'push', 'push', 'push', 'quiet']);
   assert.ok(requests.at(-1).url.endsWith('/api/v1/feeds/feed-9'));
-  assert.deepEqual(r.metrics.push_api_failures, [false, false, false]);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.metrics.push_api_requests.tags.slice(0, 2))), [
+    { name: 'GET feeds latest', phase: 'quiet' }, { name: 'GET feeds/:id', phase: 'quiet' },
+  ]);
 });

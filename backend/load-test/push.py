@@ -43,55 +43,115 @@ def burst_diary_ids(fixture):
     return [fixture['members'][index]['diaryId'] for index in BURST_AUTHORS]
 
 
-def push_report_sql(fixture):
-    require_push_fixture(fixture)
-    diaries = ', '.join(quote(value) for value in burst_diary_ids(fixture))
-    authors = ', '.join(quote(fixture['members'][index]['id']) for index in BURST_AUTHORS)
-    return database_guard() + f"""
-SET TRANSACTION READ ONLY;
-WITH events AS (
-    SELECT f.id, f.published_at FROM feeds f JOIN diaries d ON d.id = f.diary_id
-    WHERE f.diary_id IN ({diaries}) AND d.user_id IN ({authors})
-), jobs AS (
-    SELECT e.id AS feed_id, e.published_at, o.status, o.attempt_count, o.last_error_code,
-           EXTRACT(EPOCH FROM o.sent_at - e.published_at) AS seconds
-    FROM events e JOIN notification_outbox o ON o.feed_id = e.id AND o.event_type = 'FEED_PUBLISHED'
-)
-SELECT COALESCE(jsonb_agg(report ORDER BY report->>'publishedAt'), '[]'::jsonb) FROM (
-    SELECT jsonb_build_object(
-        'feedId', e.id, 'publishedAt', e.published_at,
-        'jobs', COUNT(j.status),
+def _delivery(event_type, target=None):
+    """한 피드의 한 알림 종류 발송 결과다. seconds는 jobs CTE가 종류별 기준 시각으로 계산한다."""
+    within = f"'sentWithinTarget', COUNT(*) FILTER (WHERE j.seconds <= {target}), " if target else ''
+    return f"""(SELECT jsonb_build_object(
+        'jobs', COUNT(*),
         'sent', COUNT(*) FILTER (WHERE j.status = 'SENT'),
         'pending', COUNT(*) FILTER (WHERE j.status = 'PENDING'),
         'processing', COUNT(*) FILTER (WHERE j.status = 'PROCESSING'),
         'failed', COUNT(*) FILTER (WHERE j.status = 'FAILED'),
         'cancelled', COUNT(*) FILTER (WHERE j.status = 'CANCELLED'),
-        'retried', COUNT(*) FILTER (WHERE j.attempt_count > 1),
-        'sentWithinTarget', COUNT(*) FILTER (WHERE j.seconds <= {DELIVERY_TARGET_SECONDS}),
+        'retried', COUNT(*) FILTER (WHERE j.attempt_count > 1), {within}
         'p50Seconds', ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY j.seconds)::numeric, 3),
         'p95Seconds', ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY j.seconds)::numeric, 3),
         'lastSentSeconds', ROUND(MAX(j.seconds)::numeric, 3),
         'errorCodes', COALESCE((SELECT jsonb_object_agg(code, total) FROM (
-            SELECT last_error_code AS code, COUNT(*) AS total FROM jobs
-            WHERE feed_id = e.id AND last_error_code IS NOT NULL GROUP BY last_error_code) errors), '{{}}'::jsonb)
-    ) AS report
-    FROM events e LEFT JOIN jobs j ON j.feed_id = e.id
-    GROUP BY e.id, e.published_at
+            SELECT x.last_error_code AS code, COUNT(*) AS total FROM jobs x
+            WHERE x.feed_id = e.id AND x.event_type = '{event_type}' AND x.last_error_code IS NOT NULL
+            GROUP BY x.last_error_code) errors), '{{}}'::jsonb))
+    FROM jobs j WHERE j.feed_id = e.id AND j.event_type = '{event_type}')"""
+
+
+def push_report_sql(fixture):
+    require_push_fixture(fixture)
+    diaries = ', '.join(quote(value) for value in burst_diary_ids(fixture))
+    authors = ', '.join(quote(fixture['members'][index]['id']) for index in BURST_AUTHORS)
+    # 새 피드는 게시 시각부터, 댓글은 작성 시각부터, 좋아요 묶음은 묶음이 닫힌 시각부터 발송까지 걸린 시간이다.
+    # 기대 작업 수는 시험 데이터 기준이다. 각 댓글은 피드 작성자와 앞선 댓글 작성자의 기기로,
+    # 좋아요 묶음은 피드 작성자의 기기로 간다. 시험 회원은 차단 관계가 없고 기기 세션이 모두 유효하다.
+    return database_guard() + f"""
+SET TRANSACTION READ ONLY;
+WITH events AS (
+    SELECT f.id, f.published_at, d.user_id AS author_id FROM feeds f JOIN diaries d ON d.id = f.diary_id
+    WHERE f.diary_id IN ({diaries}) AND d.user_id IN ({authors})
+), comment_events AS (
+    SELECT c.id, c.feed_id, (
+        SELECT COUNT(*) FROM push_registrations r
+        WHERE r.revoked_at IS NULL AND r.user_id <> c.author_id AND (r.user_id = e.author_id OR r.user_id IN (
+            SELECT p.author_id FROM comments p
+            WHERE p.feed_id = c.feed_id AND p.deleted_at IS NULL AND p.created_at < c.created_at))
+    ) AS expected
+    FROM comments c JOIN events e ON e.id = c.feed_id
+), digests AS (
+    SELECT g.id, g.feed_id, g.status, g.like_count, (
+        SELECT COUNT(*) FROM push_registrations r WHERE r.revoked_at IS NULL AND r.user_id = g.recipient_user_id
+    ) AS expected
+    FROM like_push_digests g JOIN events e ON e.id = g.feed_id
+), jobs AS (
+    SELECT o.feed_id, o.event_type, o.event_id, o.status, o.attempt_count, o.last_error_code,
+           EXTRACT(EPOCH FROM o.sent_at - CASE WHEN o.event_type = 'FEED_PUBLISHED' THEN e.published_at
+               ELSE o.available_at END) AS seconds
+    FROM events e JOIN notification_outbox o ON o.feed_id = e.id
+)
+SELECT COALESCE(jsonb_agg(report ORDER BY report->>'publishedAt'), '[]'::jsonb) FROM (
+    SELECT jsonb_build_object('feedId', e.id, 'publishedAt', e.published_at)
+        || {_delivery('FEED_PUBLISHED', DELIVERY_TARGET_SECONDS)}
+        || jsonb_build_object(
+            'comments', jsonb_build_object(
+                'comments', (SELECT COUNT(*) FROM comment_events c WHERE c.feed_id = e.id),
+                'expectedJobs', (SELECT COALESCE(SUM(c.expected), 0) FROM comment_events c WHERE c.feed_id = e.id),
+                'mismatchedComments', (SELECT COUNT(*) FROM comment_events c WHERE c.feed_id = e.id
+                    AND c.expected <> (SELECT COUNT(*) FROM jobs j
+                        WHERE j.event_id = c.id AND j.event_type = 'COMMENT_CREATED'))
+            ) || {_delivery('COMMENT_CREATED')},
+            'likes', jsonb_build_object(
+                'likes', (SELECT COUNT(*) FROM feed_likes l WHERE l.feed_id = e.id),
+                'digests', (SELECT COUNT(*) FROM digests g WHERE g.feed_id = e.id),
+                'openDigests', (SELECT COUNT(*) FROM digests g WHERE g.feed_id = e.id AND g.status = 'OPEN'),
+                'digestLikes', (SELECT COALESCE(SUM(g.like_count), 0) FROM digests g WHERE g.feed_id = e.id),
+                'expectedJobs', (SELECT COALESCE(SUM(g.expected), 0) FROM digests g WHERE g.feed_id = e.id)
+            ) || {_delivery('LIKE_DIGEST')}
+        ) AS report
+    FROM events e
 ) reports;
 ROLLBACK;
 """
 
 
+def _unfinished(result):
+    return result['pending'] + result['processing']
+
+
 def summarize(report):
     lines = []
     for number, event in enumerate(report, 1):
-        unfinished = event['pending'] + event['processing']
         passed = event['jobs'] > 0 and event['sentWithinTarget'] == event['jobs']
         lines.append(
-            f"burst {number}: jobs={event['jobs']}, sent={event['sent']}, unfinished={unfinished}, "
+            f"burst {number}: jobs={event['jobs']}, sent={event['sent']}, unfinished={_unfinished(event)}, "
             f"failed={event['failed']}, retried={event['retried']}, p50={event['p50Seconds']}s, "
             f"p95={event['p95Seconds']}s, last={event['lastSentSeconds']}s, "
             f"within{DELIVERY_TARGET_SECONDS}s={'yes' if passed else 'no'}")
+        comments = event.get('comments')
+        if comments is not None:
+            matched = comments['jobs'] == comments['expectedJobs'] and comments['mismatchedComments'] == 0
+            lines.append(
+                f"  comments: comments={comments['comments']}, jobs={comments['jobs']}, "
+                f"expected={comments['expectedJobs']}, sent={comments['sent']}, "
+                f"unfinished={_unfinished(comments)}, failed={comments['failed']}, "
+                f"p95={comments['p95Seconds']}s, last={comments['lastSentSeconds']}s, "
+                f"recipients={'ok' if matched else 'mismatch'}")
+        likes = event.get('likes')
+        if likes is not None:
+            # 묶음 하나가 시험 중 누른 좋아요를 모두 세어 작성자 기기마다 한 번씩 보내야 한다.
+            matched = (likes['digests'] == 1 and likes['digestLikes'] == likes['likes']
+                       and likes['jobs'] == likes['expectedJobs'])
+            lines.append(
+                f"  likes: likes={likes['likes']}, digests={likes['digests']}, open={likes['openDigests']}, "
+                f"counted={likes['digestLikes']}, jobs={likes['jobs']}, expected={likes['expectedJobs']}, "
+                f"sent={likes['sent']}, unfinished={_unfinished(likes)}, failed={likes['failed']}, "
+                f"last={likes['lastSentSeconds']}s, digest={'ok' if matched else 'mismatch'}")
     return '\n'.join(lines) if lines else 'No burst feed was published in this run.'
 
 

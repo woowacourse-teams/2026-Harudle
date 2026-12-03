@@ -14,6 +14,14 @@ const pushDevices = push ? Number(__ENV.PUSH_DEVICES) : 0;
 const pushBurstSeconds = [60, 180, 300];
 const pushBurstAuthors = [0, 1, 2];
 const pushSessionCount = 200;
+// 게시 직후 같은 피드에 회원 10명이 차례로 댓글을 달고, 댓글마다 다른 회원 5명이 좋아요를 누른다.
+// 반응하는 회원은 세션을 받은 앞 200명 안에서 작성자와 겹치지 않게 고른다.
+const pushFirstCommenter = 3;
+const pushCommentsPerBurst = 10;
+const pushLikesPerComment = 5;
+const pushFirstLiker = pushFirstCommenter + pushCommentsPerBurst;
+const pushReactionInterval = 2;
+const pushMaxLikeDigestSeconds = 60;
 const smokeMembers = [0, 40, 160, 190];
 const expectedRequests = smoke ? 28 : 1420;
 const expectedVisits = smoke ? 4 : mixed ? 1200 : 200;
@@ -60,10 +68,13 @@ if (push && (!Number.isInteger(pushDevices) || pushDevices < pushSessionCount ||
 }
 const pushRegistered = new Counter('push_registered');
 const pushPublished = new Counter('push_published');
+const pushCommented = new Counter('push_commented');
+const pushLiked = new Counter('push_liked');
 const pushApiRequests = new Counter('push_api_requests');
 const pushApiFailures = new Rate('push_api_failures');
 const pushApiDuration = new Trend('push_api_duration', true);
-const pushApiNames = ['GET feeds latest', 'GET feeds/:id', 'POST feeds'];
+const pushApiNames = ['GET feeds latest', 'GET feeds/:id', 'POST feeds', 'POST feeds/:id/comments',
+  'PUT feeds/:id/like'];
 
 const pushOptions = {
   scenarios: {
@@ -73,13 +84,15 @@ const pushOptions = {
     },
     ...Object.fromEntries(pushBurstSeconds.map((seconds, burst) => [`push_burst_${burst + 1}`, {
       executor: 'per-vu-iterations', vus: 1, iterations: 1, startTime: `${seconds}s`,
-      maxDuration: '1m', exec: 'pushPublish',
+      maxDuration: '2m', exec: 'pushPublish',
     }])),
   },
   setupTimeout: '40m',
   thresholds: {
     push_registered: [`count==${pushDevices}`],
     push_published: [`count==${pushBurstSeconds.length}`],
+    push_commented: [`count==${pushBurstSeconds.length * pushCommentsPerBurst}`],
+    push_liked: [`count==${pushBurstSeconds.length * pushCommentsPerBurst * pushLikesPerComment}`],
     push_api_failures: [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '30s' }],
     dropped_iterations: ['count==0'],
     'push_api_duration{phase:quiet}': [],
@@ -208,6 +221,10 @@ function requireFakePushSender(session) {
   });
   requireValue(stub.environment === 'dev' && stub.pushEnabled === true && stub.pushSender === 'fake',
     'dev backend uses the fake push sender with push enabled');
+  // 기본 10분 묶음은 시험이 끝난 뒤에 닫혀 좋아요 알림 결과를 볼 수 없다.
+  requireValue(Number.isInteger(stub.likeDigestWindowSeconds) && stub.likeDigestWindowSeconds > 0
+    && stub.likeDigestWindowSeconds <= pushMaxLikeDigestSeconds,
+  `dev backend closes like digests within ${pushMaxLikeDigestSeconds}s`);
 }
 
 // 기기마다 refresh로 새 세션을 만들고 그 세션에 기기를 등록한다.
@@ -510,6 +527,8 @@ export function pushBackground(data) {
 }
 
 // 피드 하나를 게시하면 작성자를 뺀 등록 기기마다 발송 작업이 하나씩 생긴다.
+// 이어서 단 댓글은 피드 작성자와 앞선 댓글 작성자에게, 좋아요는 묶음 시간이 지난 뒤 피드 작성자에게 간다.
+// 댓글과 좋아요 작업은 새 피드 작업 뒤에 줄을 서므로 반응 알림이 얼마나 밀리는지도 함께 본다.
 export function pushPublish(data) {
   const burst = Number(execution.scenario.name.replace('push_burst_', '')) - 1;
   const index = pushBurstAuthors[burst];
@@ -519,4 +538,16 @@ export function pushPublish(data) {
     { diaryId: member.diaryId, categoryId: data.categoryId }, 'POST feeds', 201);
   requireValue(!!feed.id, 'burst feed was published');
   pushPublished.add(1);
+  for (let step = 0; step < pushCommentsPerBurst; step += 1) {
+    sleep(pushReactionInterval);
+    pushRequest(data, data.sessions[pushFirstCommenter + step], 'POST', `/api/v1/feeds/${feed.id}/comments`,
+      { content: `부하 시험 댓글 ${step + 1}` }, 'POST feeds/:id/comments', 201);
+    pushCommented.add(1);
+    for (let like = 0; like < pushLikesPerComment; like += 1) {
+      const liker = pushFirstLiker + step * pushLikesPerComment + like;
+      pushRequest(data, data.sessions[liker], 'PUT', `/api/v1/feeds/${feed.id}/like`, null,
+        'PUT feeds/:id/like', 200);
+      pushLiked.add(1);
+    }
+  }
 }

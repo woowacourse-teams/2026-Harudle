@@ -334,13 +334,32 @@ class ReusableMembersPostgresTest(unittest.TestCase):
                  f"('{registration}', '{user_id}', '{uuid.uuid4()}', '{fid}', '{session}');")
         return registration
 
-    def push_job(self, feed, recipient, registration, status):
+    def push_job(self, feed, recipient, registration, status, event_type='FEED_PUBLISHED', event=None):
         sent = "'SENT', CURRENT_TIMESTAMP + INTERVAL '2 seconds', NULL, NULL" if status == 'SENT' else \
             "'PROCESSING', NULL, gen_random_uuid(), CURRENT_TIMESTAMP + INTERVAL '1 minute'" \
             if status == 'PROCESSING' else "'PENDING', NULL, NULL, NULL"
-        self.sql("INSERT INTO notification_outbox (id, event_id, feed_id, recipient_user_id, push_registration_id, "
-                 f"status, sent_at, lock_token, locked_until) SELECT gen_random_uuid(), '{feed}', '{feed}', "
-                 f"'{recipient}', '{registration}', {sent};")
+        self.sql("INSERT INTO notification_outbox (id, event_id, event_type, feed_id, recipient_user_id, "
+                 "push_registration_id, status, sent_at, lock_token, locked_until) SELECT gen_random_uuid(), "
+                 f"'{event or feed}', '{event_type}', '{feed}', '{recipient}', '{registration}', {sent};")
+
+    def react(self, feed, fixture, devices, author_device):
+        """5번과 6번 회원이 차례로 댓글을 달고 좋아요를 누른 결과를 저장한다."""
+        author, first, second = (fixture['members'][index]['id'] for index in (0, 5, 6))
+        comments = [uuid.uuid4(), uuid.uuid4()]
+        for offset, (comment, user) in enumerate(zip(comments, (first, second))):
+            self.sql(f"INSERT INTO comments (id, feed_id, author_id, content, created_at) VALUES ('{comment}', "
+                     f"'{feed}', '{user}', '반응 {offset}', CURRENT_TIMESTAMP + INTERVAL '{offset} seconds'); "
+                     f"INSERT INTO feed_likes (id, feed_id, user_id) VALUES (gen_random_uuid(), '{feed}', '{user}');")
+        # 첫 댓글은 피드 작성자에게, 두 번째 댓글은 피드 작성자와 첫 댓글 작성자에게 간다.
+        self.push_job(feed, author, author_device, 'SENT', 'COMMENT_CREATED', comments[0])
+        self.push_job(feed, author, author_device, 'SENT', 'COMMENT_CREATED', comments[1])
+        self.push_job(feed, first, devices[0], 'SENT', 'COMMENT_CREATED', comments[1])
+        digest = uuid.uuid4()
+        self.sql("INSERT INTO like_push_digests (id, recipient_user_id, feed_id, window_started_at, scheduled_at, "
+                 f"status, like_count, latest_actor_user_id, closed_at) VALUES ('{digest}', '{author}', '{feed}', "
+                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 minute', 'SENT', 2, "
+                 f"'{second}', CURRENT_TIMESTAMP + INTERVAL '1 minute');")
+        self.push_job(feed, author, author_device, 'SENT', 'LIKE_DIGEST', digest)
 
     def test_push_run_reports_delivery_and_cleanup_removes_devices_and_burst_feeds(self):
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()), \
@@ -368,6 +387,7 @@ class ReusableMembersPostgresTest(unittest.TestCase):
             self.push_job(feed, fixture['members'][5]['id'], devices[0], 'SENT')
             self.push_job(feed, fixture['members'][6]['id'], devices[1], 'PROCESSING')
             self.push_job(feed, outsider, outsider_device, 'PENDING')
+            self.react(feed, fixture, devices, self.register_device(fixture['members'][0]['id'], 'load-test-0'))
 
             ec2.report_push(directory, settings, self.sql)
             report = json.loads((directory / 'push-report.json').read_text())
@@ -376,6 +396,14 @@ class ReusableMembersPostgresTest(unittest.TestCase):
                              {'feedId': str(feed), 'jobs': 3, 'sent': 1, 'pending': 1, 'processing': 1})
             self.assertEqual(report[0]['sentWithinTarget'], 1)
             self.assertIn('within60s=no', push.summarize(report))
+            comments, likes = report[0]['comments'], report[0]['likes']
+            self.assertEqual({key: comments[key] for key in ['comments', 'jobs', 'expectedJobs', 'mismatchedComments',
+                                                              'sent']},
+                             {'comments': 2, 'jobs': 3, 'expectedJobs': 3, 'mismatchedComments': 0, 'sent': 3})
+            self.assertEqual({key: likes[key] for key in ['likes', 'digests', 'digestLikes', 'jobs', 'expectedJobs']},
+                             {'likes': 2, 'digests': 1, 'digestLikes': 2, 'jobs': 1, 'expectedJobs': 1})
+            self.assertIn('recipients=ok', push.summarize(report))
+            self.assertIn('digest=ok', push.summarize(report))
 
             with self.assertRaises(subprocess.CalledProcessError) as refused:
                 ec2.cleanup_run(directory, settings, self.sql, True)
@@ -388,6 +416,9 @@ class ReusableMembersPostgresTest(unittest.TestCase):
             self.assertEqual(self.sql(f"SELECT COUNT(*) FROM feeds WHERE id = '{feed}';"), '0')
             self.assertEqual(self.sql('SELECT COUNT(*) FROM feeds;'), str(int(feeds_before)))
             self.assertEqual(self.sql('SELECT COUNT(*) FROM notification_outbox;'), '0')
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM like_push_digests;'), '0')
+            for table in ['comments', 'feed_likes']:
+                self.assertEqual(self.sql(f"SELECT COUNT(*) FROM {table} WHERE feed_id = '{feed}';"), '0', table)
             for table in ['auth_sessions', 'refresh_tokens', 'push_registrations']:
                 self.assertEqual(self.sql(f'SELECT COUNT(*) FROM {table} WHERE user_id IN ({ids});'), '0', table)
                 self.assertEqual(self.sql(f"SELECT COUNT(*) FROM {table} WHERE user_id = '{outsider}';"), '1', table)

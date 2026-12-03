@@ -10,6 +10,7 @@ import com.harudle.generation.loadtest.LoadTestAiStub;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -37,6 +38,7 @@ class LoadTestDiaryController {
     private final UserRepository users;
     private final String pushSender;
     private final boolean pushEnabled;
+    private final long likeDigestWindowSeconds;
 
     LoadTestDiaryController(
             LoadTestDiaryCreationService diaryCreationService,
@@ -44,7 +46,8 @@ class LoadTestDiaryController {
             DiaryResponseAssembler responseAssembler,
             UserRepository users,
             @Value("${harudle.push.sender.mode:fcm}") String pushSender,
-            @Value("${harudle.push.fcm.enabled:false}") boolean pushEnabled
+            @Value("${harudle.push.fcm.enabled:false}") boolean pushEnabled,
+            @Value("${harudle.push.like-digest.window:10m}") Duration likeDigestWindow
     ) {
         this.diaryCreationService = diaryCreationService;
         this.authenticatedUserIdResolver = authenticatedUserIdResolver;
@@ -53,13 +56,15 @@ class LoadTestDiaryController {
         // 푸시 부하 테스트가 실제 FCM 발송 중인 서버에 기기를 등록하지 않도록 발송 방식을 알려 준다.
         this.pushSender = pushSender.trim().toLowerCase(Locale.ROOT);
         this.pushEnabled = pushEnabled;
+        // 묶음 시간이 시험 시간보다 길면 좋아요 알림이 시험 중에 나가지 않으므로 함께 알려 준다.
+        this.likeDigestWindowSeconds = likeDigestWindow.toSeconds();
     }
 
     @GetMapping("/ai-stub")
     ResponseEntity<Status> status() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new Status("dev", LoadTestAiStub.DELAY.toMillis(), "test-image", "real",
-                        "db-queue", pushSender, pushEnabled));
+                        "db-queue", pushSender, pushEnabled, likeDigestWindowSeconds));
     }
 
     @PostMapping("/diaries")
@@ -89,5 +94,5 @@ class LoadTestDiaryController {
     }
 
     record Status(String environment, long delayMs, String output, String storage, String execution,
-                  String pushSender, boolean pushEnabled) {}
+                  String pushSender, boolean pushEnabled, long likeDigestWindowSeconds) {}
 }

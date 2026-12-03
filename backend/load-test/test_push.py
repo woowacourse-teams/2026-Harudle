@@ -45,6 +45,27 @@ class PushLoadTestTest(unittest.TestCase):
         self.assertTrue(push.summarize([event, late]).endswith('within60s=no'))
         self.assertEqual(push.summarize([]), 'No burst feed was published in this run.')
 
+    def test_summary_checks_comment_recipients_and_one_like_digest(self):
+        delivery = {'jobs': 3, 'sent': 3, 'pending': 0, 'processing': 0, 'failed': 0, 'retried': 0,
+                    'p50Seconds': 1.0, 'p95Seconds': 2.0, 'lastSentSeconds': 2.0}
+        event = {**delivery, 'sentWithinTarget': 3,
+                 'comments': {**delivery, 'comments': 2, 'expectedJobs': 3, 'mismatchedComments': 0},
+                 'likes': {**delivery, 'jobs': 1, 'likes': 5, 'digests': 1, 'openDigests': 0, 'digestLikes': 5,
+                           'expectedJobs': 1}}
+        lines = push.summarize([event]).splitlines()
+        self.assertTrue(lines[1].endswith('recipients=ok'))
+        self.assertTrue(lines[2].endswith('digest=ok'))
+        missed = {**event, 'comments': {**event['comments'], 'mismatchedComments': 1},
+                  'likes': {**event['likes'], 'digests': 2}}
+        lines = push.summarize([missed]).splitlines()
+        self.assertTrue(lines[1].endswith('recipients=mismatch'))
+        self.assertTrue(lines[2].endswith('digest=mismatch'))
+
+    def test_report_measures_each_notification_type(self):
+        sql = push.push_report_sql(self.fixture)
+        for event_type in ['FEED_PUBLISHED', 'COMMENT_CREATED', 'LIKE_DIGEST']:
+            self.assertIn(f"j.event_type = '{event_type}'", sql)
+
 
 if __name__ == '__main__':
     unittest.main()
