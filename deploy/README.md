@@ -874,7 +874,7 @@ sudo certbot --nginx -d harudle.com -d www.harudle.com
 
 ## 좋아요와 댓글 푸시
 
-V47부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 워커로 보냅니다. 인앱 알림 기록은 그대로입니다.
+V49부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 워커로 보냅니다. 인앱 알림 기록은 그대로입니다.
 
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
@@ -896,17 +896,17 @@ V47부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 �
   DB 백업 타이머(04:00)와 겹치지 않도록 기본 시각을 05:00으로 둡니다. FCM이 꺼진 환경에서도 실행합니다.
 - 환경 변수를 바꾸면 백엔드 컨테이너를 재생성합니다.
 
-### V48 배포 전 확인
+### V50 배포 전 확인
 
-V48은 정리에 쓰는 부분 인덱스 두 개를 `notification_outbox`와 `like_push_digests`에 만듭니다. Flyway는 한 트랜잭션으로
-실행하므로 인덱스를 만드는 동안 두 표의 쓰기(워커 상태 변경, 새 알림 예약)가 기다립니다. V47과 같은 기준으로
-`notification_outbox` 전체 행이 **10만 행 이하**이면 그대로 배포합니다. 넘으면 V48을 트랜잭션 밖
+V50은 정리에 쓰는 부분 인덱스 두 개를 `notification_outbox`와 `like_push_digests`에 만듭니다. Flyway는 한 트랜잭션으로
+실행하므로 인덱스를 만드는 동안 두 표의 쓰기(워커 상태 변경, 새 알림 예약)가 기다립니다. V49와 같은 기준으로
+`notification_outbox` 전체 행이 **10만 행 이하**이면 그대로 배포합니다. 넘으면 V50을 트랜잭션 밖
 `CREATE INDEX CONCURRENTLY`로 바꿔 격리 복원 DB에서 실행 시간을 먼저 잽니다. 첫 정리 실행은 그동안 쌓인 끝난 행을 한 번에
 지우므로, 행이 많다면 첫 실행 뒤 `event=push_cleanup_run` 로그의 소요 시간을 확인합니다.
 
-### V47 배포 전 확인
+### V49 배포 전 확인
 
-V47은 `notification_outbox`에 기본값이 있는 `deadline_base_at`을 추가하고, `PENDING`과 `PROCESSING` 작업만 피드 게시
+V49는 `notification_outbox`에 기본값이 있는 `deadline_base_at`을 추가하고, `PENDING`과 `PROCESSING` 작업만 피드 게시
 시각으로 채웁니다. 이미 끝난 작업은 다시 쓰지 않습니다. Flyway는 스크립트 전체를 한 트랜잭션으로 실행하므로,
 **마이그레이션 전체가 `notification_outbox`의 `ACCESS EXCLUSIVE` 잠금 아래에서 실행됩니다**. 첫 `ALTER TABLE`이 얻은
 잠금을 이벤트 종류 CHECK 교체(전체 행 검사), 미발송 행 `UPDATE`, 미발송 기한 인덱스 생성(전체 행 읽기)을 지나 커밋까지
@@ -916,7 +916,7 @@ V47은 `notification_outbox`에 기본값이 있는 `deadline_base_at`을 추가
 
 - 전체 행 수가 **10만 행 이하**이고 미발송 작업이 **1만 행 이하**이면 그대로 배포합니다. 이 규모에서 CHECK 검사와
   인덱스 생성은 개별 SQL 60초 제한보다 훨씬 짧습니다.
-- 어느 쪽이든 넘으면 V47을 그대로 배포하지 않습니다. CHECK 교체와 인덱스를 별도 마이그레이션으로 나누고, 인덱스는
+- 어느 쪽이든 넘으면 V49를 그대로 배포하지 않습니다. CHECK 교체와 인덱스를 별도 마이그레이션으로 나누고, 인덱스는
   트랜잭션 밖에서 `CREATE INDEX CONCURRENTLY`로 만듭니다. 격리 복원 DB에서 실행 시간을 먼저 잽니다.
 - Flyway 잠금 대기 5초 안에 `ALTER TABLE` 잠금을 얻어야 하므로 워커의 짧은 점유 트랜잭션 외에 긴 트랜잭션이 없는지도
   확인합니다.
@@ -930,7 +930,7 @@ FROM pg_stat_activity WHERE datname = current_database() AND xact_start IS NOT N
 
 ### 이전 배포본으로 되돌릴 때
 
-V47 이전 배포본은 `event_type`을 보지 않고 작업을 점유하므로, 남은 댓글과 좋아요 작업을 **새 피드 알림 문구로 잘못
+V49 이전 배포본은 `event_type`을 보지 않고 작업을 점유하므로, 남은 댓글과 좋아요 작업을 **새 피드 알림 문구로 잘못
 보냅니다**. 이전 배포본의 새 피드 예약은 `deadline_base_at` 기본값 덕분에 그대로 동작합니다. DB 스키마는 되돌리지 않습니다.
 
 1. 이전 배포본을 배포하기 **직전**에 아래 SQL로 미발송 댓글과 좋아요 작업을 취소하고 열린 묶음을 닫습니다.
@@ -950,7 +950,7 @@ UPDATE like_push_digests SET status = 'SKIPPED', closed_at = CURRENT_TIMESTAMP W
 COMMIT;
 ```
 
-취소한 작업은 다시 보내지 않습니다. 인앱 알림 목록은 영향을 받지 않습니다. 다시 V47 이후 배포본으로 올리면 다음 좋아요와
+취소한 작업은 다시 보내지 않습니다. 인앱 알림 목록은 영향을 받지 않습니다. 다시 V49 이후 배포본으로 올리면 다음 좋아요와
 댓글부터 정상으로 예약합니다.
 
 ## 운영 명령

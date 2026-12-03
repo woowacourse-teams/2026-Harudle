@@ -3,7 +3,7 @@
 -- notification_outbox의 ACCESS EXCLUSIVE 잠금은 CHECK 검사, 미발송 행 UPDATE, CREATE INDEX를 지나
 -- 커밋할 때까지 유지된다. 그동안 워커의 점유와 새 피드 예약도 기다린다.
 -- 잠금 대기 5초, 개별 SQL 60초 제한(application.yml의 Flyway 초기 SQL)은 이 전제 아래에서
--- 배포 전 행 수로 판단한다(deploy/README.md의 V47 배포 전 확인). 행 수가 판단값을 넘으면
+-- 배포 전 행 수로 판단한다(deploy/README.md의 V49 배포 전 확인). 행 수가 판단값을 넘으면
 -- CHECK 교체와 인덱스를 별도 마이그레이션으로 나눈다(인덱스는 트랜잭션 밖의 CONCURRENTLY).
 
 -- 1. 이벤트 종류를 넓힌다. 같은 트랜잭션 안이라 NOT VALID와 VALIDATE로 나눠도 잠금이 가벼워지지 않으므로

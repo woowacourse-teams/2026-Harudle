@@ -20,7 +20,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** V47은 기존 미발송 작업의 기한을 유지하고, 이전 배포본의 INSERT를 깨지 않아야 한다. 이전 스키마가 필요해 DB를 분리한다. */
+/** V49는 기존 미발송 작업의 기한을 유지하고, 이전 배포본의 INSERT를 깨지 않아야 한다. 이전 스키마가 필요해 DB를 분리한다. */
 @Testcontainers(disabledWithoutDocker = true)
 class ReactionPushSchemaMigrationTest {
 
@@ -29,10 +29,10 @@ class ReactionPushSchemaMigrationTest {
             new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
 
     @Test
-    @DisplayName("V47은 미발송 작업의 기한 기준을 게시 시각으로 채우고 이전 배포본의 INSERT와 새 이벤트 종류를 모두 받는다")
+    @DisplayName("V49는 미발송 작업의 기한 기준을 게시 시각으로 채우고 이전 배포본의 INSERT와 새 이벤트 종류를 모두 받는다")
     void backfillsUnsentDeadlineAndKeepsLegacyInsertWorking() {
-        flyway("46").clean();
-        flyway("46").migrate();
+        flyway("48").clean();
+        flyway("48").migrate();
         JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(POSTGRESQL.getJdbcUrl(),
                 POSTGRESQL.getUsername(), POSTGRESQL.getPassword()));
         UUID author = UUID.randomUUID();
@@ -56,7 +56,7 @@ class ReactionPushSchemaMigrationTest {
         UUID sent = legacyJob(jdbc, feed, recipient, registration);
         jdbc.update("UPDATE notification_outbox SET status = 'SENT', sent_at = CURRENT_TIMESTAMP WHERE id = ?", sent);
 
-        assertThat(flyway("47").migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(flyway("49").migrate().migrationsExecuted).isEqualTo(1);
 
         assertThat(jdbc.queryForObject("SELECT deadline_base_at FROM notification_outbox WHERE id = ?",
                 OffsetDateTime.class, pending).toInstant()).isEqualTo(publishedAt);
@@ -89,8 +89,8 @@ class ReactionPushSchemaMigrationTest {
     @Test
     @DisplayName("좋아요 묶음은 피드마다 OPEN 하나만 허용하고 상태별 필드 조합을 강제한다")
     void enforcesSingleOpenDigestAndStateFields() {
-        flyway("47").clean();
-        flyway("47").migrate();
+        flyway("49").clean();
+        flyway("49").migrate();
         JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(POSTGRESQL.getJdbcUrl(),
                 POSTGRESQL.getUsername(), POSTGRESQL.getPassword()));
         UUID author = UUID.randomUUID();
