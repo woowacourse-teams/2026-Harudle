@@ -94,6 +94,11 @@ const SearchPage = () => {
     trackEntered();
   }, []);
 
+  // 검색어를 제출하면 기록이 바뀐다. 상세에서 그 기록으로 돌아와도 새 진입으로 세지 않는다.
+  useEffect((): void => {
+    enteredLocationKeys.add(location.key);
+  }, [location.key]);
+
   // 판단 지표가 제출 비율이라 빈 검색어를 빼고 제출마다 한 번만 기록한다.
   const submitQuery = (query: string, method: 'enter' | 'chip'): void => {
     const trimmedQuery = query.trim();

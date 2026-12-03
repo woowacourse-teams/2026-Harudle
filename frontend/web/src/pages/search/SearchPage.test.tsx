@@ -308,4 +308,21 @@ describe('같은 기록으로 다시 열린 검색 화면', (): void => {
 
     expect(trackedEvents('search_screen_entered')).toHaveLength(1);
   });
+
+  it('검색어를 제출한 뒤 상세에 갔다가 돌아와도 진입을 다시 기록하지 않는다', (): void => {
+    const { rerender, unmount } = renderSearchPage({
+      state: { fromFeed: true },
+    });
+    mockLocation = { search: '?q=고양이', state: null, key: 'after-submit' };
+    rerender(
+      <StrictMode>
+        <SearchPage />
+      </StrictMode>,
+    );
+    unmount();
+
+    render(<SearchPage />);
+
+    expect(trackedEvents('search_screen_entered')).toHaveLength(1);
+  });
 });
