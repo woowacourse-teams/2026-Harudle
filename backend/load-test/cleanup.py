@@ -82,6 +82,9 @@ BEGIN
         RAISE EXCEPTION 'A non-test member interacted with the baseline';
     END IF;
 END $$;
+-- 푸시 시험이 기준 일기로 게시한 피드다. 피드의 발송 작업, 알림, 좋아요 묶음도 연쇄 삭제된다.
+DELETE FROM feeds f USING diaries d WHERE d.id = f.diary_id AND d.user_id IN ({ids})
+    AND f.id NOT IN (SELECT id FROM baseline_feeds);
 DELETE FROM notifications WHERE feed_id IN (SELECT id FROM baseline_feeds)
     AND actor_user_id IN ({ids}) AND recipient_user_id IN ({ids});
 DELETE FROM comments WHERE feed_id IN (SELECT id FROM baseline_feeds)
@@ -118,6 +121,7 @@ def cleanup_sql(fixture, records, state=None):
         delete = f"""
 DELETE FROM diaries WHERE user_id IN ({ids}){extra};
 DELETE FROM daily_generation_usage WHERE user_id IN ({ids});
+DELETE FROM auth_sessions WHERE user_id IN ({ids});
 DELETE FROM refresh_tokens WHERE user_id IN ({ids});
 """
         if state is not None:
@@ -148,6 +152,11 @@ BEGIN
     IF EXISTS (SELECT 1 FROM cleanup_generations e JOIN diary_generations g ON g.id = e.id
                JOIN diaries d ON d.id = g.diary_id WHERE d.user_id <> e."userId") THEN
         RAISE EXCEPTION 'Generation belongs to another member';
+    END IF;
+    IF EXISTS (SELECT 1 FROM notification_outbox o WHERE o.status = 'PROCESSING' AND (
+               o.recipient_user_id IN ({ids}) OR EXISTS (SELECT 1 FROM feeds f JOIN diaries d ON d.id = f.diary_id
+                   WHERE f.id = o.feed_id AND d.user_id IN ({ids})))) THEN
+        RAISE EXCEPTION 'Push delivery is still processing. Wait before cleanup';
     END IF;
 {diary_guard}
 END $$;

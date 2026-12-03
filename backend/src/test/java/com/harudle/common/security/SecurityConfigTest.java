@@ -79,7 +79,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "BACKEND_BASE_URL=http://localhost:8080",
         "server.servlet.session.cookie.same-site=none",
         "server.servlet.session.cookie.secure=true",
-        "app.auth.failure-redirect=http://localhost:5173/auth/callback?error=oauth_failed"
+        "app.auth.failure-redirect=http://localhost:5173/auth/callback?error=oauth_failed",
+        "app.auth.success-redirect=http://localhost:5173/auth/callback"
 })
 class SecurityConfigTest {
 

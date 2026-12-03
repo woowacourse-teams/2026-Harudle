@@ -114,6 +114,7 @@ artifacts:
     - backend/load-test/cleanup.py
     - backend/load-test/cleanup_stopped.py
     - backend/load-test/ec2.py
+    - backend/load-test/push.py
     - backend/load-test/transfer.py
     - build-artifacts/*
     - build-artifacts/backend-gradle-profile/**/*
