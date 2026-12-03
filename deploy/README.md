@@ -900,7 +900,7 @@ V49부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 �
 | `DEADLOCK_RETRY_BACKOFF_MIN`, `DEADLOCK_RETRY_BACKOFF_MAX` | `10ms`, `50ms` | 다시 시도하기 전 무작위 대기 범위입니다. |
 
 - `HARUDLE_PUSH_FCM_ENABLED=false`인 환경에서는 좋아요 묶음(`like_push_digests`)과 `LIKE_DIGEST` 작업을 만들지 않습니다.
-  댓글 작업은 새 피드 작업처럼 저장되지만 워커가 없어 보내지 않습니다.
+  댓글도 인앱 알림만 저장하고 `COMMENT_CREATED` 작업은 만들지 않습니다. 나중에 FCM을 켜도 그전 댓글 알림은 나가지 않습니다.
 - 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
   좋아요는 묶음 발송 예정 시각입니다.
 - 끝난 작업(`SENT`, `CANCELLED`, `FAILED`)과 닫힌 좋아요 묶음(`SENT`, `SKIPPED`)은 보관 기간이 지나면 매일 지웁니다.
