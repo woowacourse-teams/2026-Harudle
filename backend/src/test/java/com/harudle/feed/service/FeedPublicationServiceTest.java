@@ -19,6 +19,7 @@ import com.harudle.feed.service.exception.DiaryAlreadyPublishedException;
 import com.harudle.feed.service.port.FeedLikeReader;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.push.service.port.FeedPushOutbox;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,6 +51,7 @@ class FeedPublicationServiceTest {
     @Mock private CategoryReader categories;
     @Mock private PublicProfileReader profiles;
     @Mock private FeedPushOutbox outbox;
+    @Mock private FeedSearchOutbox searchOutbox;
     @Mock private PostgresTransactionLockTimeout lockTimeout;
     private FeedPublicationService service;
 
@@ -59,9 +61,10 @@ class FeedPublicationServiceTest {
         beans.registerSingleton("categories", categories);
         beans.registerSingleton("profiles", profiles);
         beans.registerSingleton("pushOutbox", outbox);
+        beans.registerSingleton("searchOutbox", searchOutbox);
         FeedCollaborators collaborators = new FeedCollaborators(beans.getBeanProvider(CategoryReader.class),
                 beans.getBeanProvider(PublicProfileReader.class), beans.getBeanProvider(FeedLikeReader.class),
-                beans.getBeanProvider(FeedPushOutbox.class));
+                beans.getBeanProvider(FeedPushOutbox.class), beans.getBeanProvider(FeedSearchOutbox.class));
         service = new FeedPublicationService(diaries, feeds, collaborators, Clock.fixed(NOW, ZoneOffset.UTC),
                 lockTimeout);
         when(diaries.lockAndRead(ACTOR, DIARY))
@@ -77,6 +80,7 @@ class FeedPublicationServiceTest {
         assertThat(event.getValue().feedId()).isEqualTo(result.id());
         assertThat(event.getValue().publishedAt()).isEqualTo(result.publishedAt());
         assertThat(event.getValue().eventId()).isNotNull();
+        verify(searchOutbox).enqueueIndex(result.id());
         assertThat(result.isMine()).isTrue();
         assertThat(result.likedByMe()).isFalse();
         assertThat(result.likeCount()).isZero();
@@ -92,7 +96,7 @@ class FeedPublicationServiceTest {
         when(categories.lockActiveForPublication(1)).thenReturn(CATEGORY);
         when(feeds.existsByDiaryIdAndDeletedAtIsNull(DIARY)).thenReturn(true);
         assertThatThrownBy(() -> service.publish(ACTOR, DIARY, 1)).isInstanceOf(DiaryAlreadyPublishedException.class);
-        verifyNoInteractions(profiles, outbox);
+        verifyNoInteractions(profiles, outbox, searchOutbox);
     }
 
     @Test
@@ -101,7 +105,7 @@ class FeedPublicationServiceTest {
         assertThatThrownBy(() -> service.publish(ACTOR, DIARY, 1)).isInstanceOf(CategoryInactiveException.class);
         verify(feeds).isRestrictedForPublication(DIARY);
         verifyNoMoreInteractions(feeds);
-        verifyNoInteractions(profiles, outbox);
+        verifyNoInteractions(profiles, outbox, searchOutbox);
     }
 
     @Test

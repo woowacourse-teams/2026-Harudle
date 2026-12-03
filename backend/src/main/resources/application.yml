@@ -172,6 +172,30 @@ harudle:
       cron: "${HARUDLE_PUSH_CLEANUP_CRON:0 0 5 * * *}"
       zone: "${HARUDLE_PUSH_CLEANUP_ZONE:Asia/Seoul}"
       retention: ${HARUDLE_PUSH_CLEANUP_RETENTION:7d}
+  search:
+    api:
+      enabled: ${SEARCH_API_ENABLED:false}
+      field-weights: ${SEARCH_FIELD_WEIGHTS:title=1,caption=1,vlm_objects=1,vlm_actions=1,vlm_scene=1,vlm_moods=1,vlm_aliases=1,vlm_feelings=1,vlm_situations=1}
+      rrf-k: ${SEARCH_RRF_K:60}
+      refresh-interval: ${SEARCH_INDEX_REFRESH_INTERVAL:10s}
+      api-key: ${OPENAI_API_KEY:}
+      embedding-model: ${SEARCH_EMBEDDING_MODEL:text-embedding-3-small}
+      query-embedding-timeout: ${SEARCH_QUERY_EMBEDDING_TIMEOUT:1s}
+      # 공감 질의만 LLM 재정렬. 켜면 검색할 때 질의와 위 50개 피드 글이 OpenAI로 간다(개인정보처리방침 확인 후 켠다).
+      empathy:
+        enabled: ${SEARCH_EMPATHY_ENABLED:false}
+        threshold: ${SEARCH_EMPATHY_THRESHOLD:}
+        rerank-model: ${SEARCH_EMPATHY_RERANK_MODEL:gpt-6-luna}
+        rerank-timeout: ${SEARCH_EMPATHY_RERANK_TIMEOUT:3s}
+    indexing:
+      enabled: ${SEARCH_INDEXING_ENABLED:false}
+      poll-interval: ${SEARCH_INDEXING_POLL_INTERVAL:5s}
+      lock-timeout: ${SEARCH_INDEXING_LOCK_TIMEOUT:10m}
+      retry-delays: ${SEARCH_INDEXING_RETRY_DELAYS:1m,10m,30m,1h}
+      api-key: ${OPENAI_API_KEY:}
+      vlm-model: ${SEARCH_VLM_MODEL:gpt-6-luna}
+      embedding-model: ${SEARCH_EMBEDDING_MODEL:text-embedding-3-small}
+      request-timeout: ${SEARCH_OPENAI_REQUEST_TIMEOUT:120s}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}
