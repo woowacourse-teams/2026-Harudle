@@ -199,7 +199,7 @@ describe('피드 헤더의 검색 진입점', (): void => {
   });
 
   it('제한 시간이 지나 A안으로 정해진 방문도 헤더 아이콘을 보여준다', (): void => {
-    mockSearchEntry = { status: 'timedOut', group: 'header' };
+    mockSearchEntry = { status: 'excluded', group: 'header' };
     render(<FeedPage />);
 
     expect(getHeaderSearchButton()).toBeInTheDocument();

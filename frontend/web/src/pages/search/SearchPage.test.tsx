@@ -153,7 +153,7 @@ describe('그룹별 검색 화면의 틀', (): void => {
   });
 
   it('제한 시간이 지나 A안으로 정해지면 A안의 틀로 그린다', (): void => {
-    mockSearchEntry = { status: 'timedOut', group: 'header' };
+    mockSearchEntry = { status: 'excluded', group: 'header' };
     renderSearchPage();
 
     expect(

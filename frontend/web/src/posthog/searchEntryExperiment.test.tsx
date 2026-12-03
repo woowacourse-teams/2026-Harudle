@@ -120,7 +120,7 @@ describe('PostHog가 꺼진 환경의 그룹', (): void => {
     },
   );
 
-  it('pending 값이면 5초 동안 기다린 뒤 A안으로 정하고 제한 시간 초과로 표시한다', (): void => {
+  it('pending 값이면 5초 동안 기다린 뒤 A안으로 정하고 집계 제외로 표시한다', (): void => {
     Object.assign(window, { __HARUDLE_SEARCH_ENTRY__: 'pending' });
     loadPage();
     const { result } = renderAssignment();
@@ -129,18 +129,16 @@ describe('PostHog가 꺼진 환경의 그룹', (): void => {
     expect(result.current).toEqual({ status: 'pending' });
 
     act((): void => jest.advanceTimersByTime(1));
-    expect(result.current).toEqual({ status: 'timedOut', group: 'header' });
+    expect(result.current).toEqual({ status: 'excluded', group: 'header' });
   });
 
-  it('알 수 없는 값은 5초 동안 기다린 뒤 A안으로 정하고 제한 시간 초과로 표시한다', (): void => {
+  it('알 수 없는 값은 기다리지 않고 A안으로 정하고 집계 제외로 표시한다', (): void => {
     Object.assign(window, { __HARUDLE_SEARCH_ENTRY__: 'side' });
     loadPage();
+
     const { result } = renderAssignment();
 
-    expect(result.current).toEqual({ status: 'pending' });
-
-    act((): void => jest.advanceTimersByTime(5000));
-    expect(result.current).toEqual({ status: 'timedOut', group: 'header' });
+    expect(result.current).toEqual({ status: 'excluded', group: 'header' });
   });
 
   it('노출을 기록하지 않는다', (): void => {
@@ -189,7 +187,7 @@ describe('PostHog가 켜진 환경의 그룹', (): void => {
     act((): void => jest.advanceTimersByTime(5000));
     receiveFlags({ 'search-entry': 'tab' });
 
-    expect(result.current).toEqual({ status: 'timedOut', group: 'header' });
+    expect(result.current).toEqual({ status: 'excluded', group: 'header' });
   });
 
   it('한 번 받은 그룹은 플래그가 다시 와도 바꾸지 않는다', (): void => {
@@ -208,7 +206,7 @@ describe('PostHog가 켜진 환경의 그룹', (): void => {
     expect(result.current).toEqual({ status: 'pending' });
 
     act((): void => jest.advanceTimersByTime(5000));
-    expect(result.current).toEqual({ status: 'timedOut', group: 'header' });
+    expect(result.current).toEqual({ status: 'excluded', group: 'header' });
   });
 
   it.each<[string, Record<string, string | boolean>]>([
@@ -216,15 +214,13 @@ describe('PostHog가 켜진 환경의 그룹', (): void => {
     ['배정 대상이 아닐 때', { 'search-entry': false }],
     ['정하지 않은 변형일 때', { 'search-entry': 'side' }],
   ])(
-    '%s 기다리다가 5초 뒤 A안으로 정하고 제한 시간 초과로 표시한다',
+    '%s 기다리지 않고 A안으로 정하고 집계 제외로 표시한다',
     (_case, variants): void => {
       const { result } = renderAssignment();
 
       receiveFlags(variants);
-      expect(result.current).toEqual({ status: 'pending' });
 
-      act((): void => jest.advanceTimersByTime(5000));
-      expect(result.current).toEqual({ status: 'timedOut', group: 'header' });
+      expect(result.current).toEqual({ status: 'excluded', group: 'header' });
     },
   );
 });
@@ -265,11 +261,10 @@ describe('실험 노출 기록', (): void => {
     expect(exposureCalls()).toHaveLength(0);
   });
 
-  it('배정되지 않은 플래그 값을 받고 제한 시간이 지나 A안을 그린 방문은 노출을 기록하지 않는다', (): void => {
+  it('배정되지 않은 플래그 값으로 A안을 그린 방문은 노출을 기록하지 않는다', (): void => {
     render(<EntryFrame name="nav" />);
 
     receiveFlags({ 'search-entry': false });
-    act((): void => jest.advanceTimersByTime(5000));
 
     expect(screen.getByText('nav:header')).toBeInTheDocument();
     expect(exposureCalls()).toHaveLength(0);

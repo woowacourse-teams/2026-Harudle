@@ -12,12 +12,13 @@ export type SearchEntryGroup = 'header' | 'tab';
 
 /**
  * 이번 페이지 로드의 검색 진입점 그룹.
- * timedOut은 A안으로 그리지만 실험 집계에서 빠지는 방문이다.
+ * excluded는 A안으로 그리지만 실험 집계에서 빠지는 방문이다.
+ * 제한 시간 안에 그룹을 받지 못했거나, 받은 값이 header와 tab이 아닐 때다.
  */
 export type SearchEntryAssignment =
   | { readonly status: 'pending' }
   | { readonly status: 'assigned'; readonly group: SearchEntryGroup }
-  | { readonly status: 'timedOut'; readonly group: 'header' };
+  | { readonly status: 'excluded'; readonly group: 'header' };
 
 type SettledAssignment = Exclude<SearchEntryAssignment, { status: 'pending' }>;
 
@@ -33,11 +34,11 @@ const isSearchEntryGroup = (value: unknown): value is SearchEntryGroup => {
   return value === 'header' || value === 'tab';
 };
 
-// header, tab이 아닌 값(플래그 꺼짐, 없음, 모르는 값)은 정하지 않고 제한 시간에 맡긴다.
-const fromFlagValue = (value: unknown): SearchEntryAssignment => {
+// 플래그가 꺼졌거나 실험 대상이 아니면 header, tab이 아닌 값이 온다. 기다리지 않고 바로 A안으로 그리고 집계에서 뺀다.
+const fromFlagValue = (value: unknown): SettledAssignment => {
   return isSearchEntryGroup(value)
     ? { status: 'assigned', group: value }
-    : { status: 'pending' };
+    : { status: 'excluded', group: 'header' };
 };
 
 let assignment: SearchEntryAssignment = { status: 'pending' };
@@ -58,6 +59,7 @@ const settle = (next: SettledAssignment): void => {
 const readTestGroup = (): SearchEntryAssignment => {
   const value: unknown = Reflect.get(window, TEST_GROUP_KEY);
   if (value === undefined) return { status: 'assigned', group: 'header' };
+  if (value === 'pending') return { status: 'pending' };
   return fromFlagValue(value);
 };
 
@@ -66,7 +68,7 @@ const start = (): void => {
   hasStarted = true;
 
   timeoutId = setTimeout((): void => {
-    settle({ status: 'timedOut', group: 'header' });
+    settle({ status: 'excluded', group: 'header' });
   }, SEARCH_ENTRY_TIMEOUT_MS);
 
   if (!isPostHogEnabled) {
@@ -79,8 +81,7 @@ const start = (): void => {
     posthog.onFeatureFlags((_flags, variants, context): void => {
       // 불러오기에 실패한 응답은 저장된 이전 값일 수 있어 받지 않고 제한 시간에 맡긴다.
       if (context?.errorsLoading === true) return;
-      const next = fromFlagValue(variants[SEARCH_ENTRY_FLAG_KEY]);
-      if (next.status !== 'pending') settle(next);
+      settle(fromFlagValue(variants[SEARCH_ENTRY_FLAG_KEY]));
     });
   } catch {
     // 플래그를 구독하지 못해도 화면은 제한 시간 뒤 A안으로 그린다.
