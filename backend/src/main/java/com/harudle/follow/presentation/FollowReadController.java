@@ -45,8 +45,7 @@ class FollowReadController {
 
     @Operation(summary = "회원 공개 프로필과 팔로우 수 조회",
             description = "로그인한 회원에게 표시할 수 있는 팔로워와 팔로잉만 집계합니다.")
-    @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED, ErrorType.FOLLOW_TARGET_NOT_FOUND,
-            ErrorType.PROFILE_IMAGE_STORAGE_ERROR})
+    @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED, ErrorType.FOLLOW_TARGET_NOT_FOUND})
     @GetMapping("/profile")
     ResponseEntity<UserProfileResult> profile(Authentication authentication,
             @Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String userId) {
@@ -56,7 +55,7 @@ class FollowReadController {
 
     @Operation(summary = "팔로워 목록 조회", description = "조회할 수 있는 팔로워를 최근 팔로우한 순으로 반환합니다.")
     @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED, ErrorType.FOLLOW_TARGET_NOT_FOUND,
-            ErrorType.INVALID_CURSOR, ErrorType.PROFILE_IMAGE_STORAGE_ERROR})
+            ErrorType.INVALID_CURSOR})
     @GetMapping("/followers")
     ResponseEntity<FollowPageResult> followers(Authentication authentication,
             @Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String userId,
@@ -67,7 +66,7 @@ class FollowReadController {
 
     @Operation(summary = "팔로잉 목록 조회", description = "조회할 수 있는 팔로잉을 최근 팔로우한 순으로 반환합니다.")
     @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED, ErrorType.FOLLOW_TARGET_NOT_FOUND,
-            ErrorType.INVALID_CURSOR, ErrorType.PROFILE_IMAGE_STORAGE_ERROR})
+            ErrorType.INVALID_CURSOR})
     @GetMapping("/following")
     ResponseEntity<FollowPageResult> following(Authentication authentication,
             @Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String userId,

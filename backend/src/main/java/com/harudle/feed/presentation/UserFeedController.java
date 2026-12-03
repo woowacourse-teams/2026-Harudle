@@ -41,7 +41,7 @@ class UserFeedController {
 
     @Operation(summary = "회원 공개 피드 조회", description = "선택한 회원의 공개 피드만 게시 최신순으로 조회합니다.")
     @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED, ErrorType.FOLLOW_TARGET_NOT_FOUND,
-            ErrorType.INVALID_CURSOR, ErrorType.CATEGORY_NOT_FOUND, ErrorType.PROFILE_IMAGE_STORAGE_ERROR})
+            ErrorType.INVALID_CURSOR, ErrorType.CATEGORY_NOT_FOUND})
     @GetMapping("/api/v1/users/{userId}/feeds")
     ResponseEntity<FeedPageResponse> getFeeds(Authentication authentication,
             @Parameter(schema = @Schema(type = "string", format = "uuid")) @PathVariable String userId,

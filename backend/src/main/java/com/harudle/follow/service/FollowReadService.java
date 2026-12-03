@@ -59,7 +59,8 @@ public class FollowReadService {
         List<FollowListRow> found = reads.findAfter(viewerId, ownerId, direction, boundary, size + 1);
         boolean hasNext = found.size() > size;
         List<FollowListRow> page = hasNext ? found.subList(0, size) : found;
-        var pageProfiles = profiles.readAll(page.stream().map(FollowListRow::id).collect(Collectors.toSet()));
+        Set<UUID> pageIds = page.stream().map(FollowListRow::id).collect(Collectors.toSet());
+        var pageProfiles = profiles.readAllWithDefaultImageFallback(pageIds);
         List<FollowMemberResult> items = page.stream()
                 .map(row -> toMember(pageProfiles.get(row.id()), row.isFollowing())).toList();
         String nextCursor = hasNext ? cursors.encode(ownerId, direction, page.getLast().cursor()) : null;
@@ -78,7 +79,7 @@ public class FollowReadService {
     }
 
     private Profile readProfile(UUID ownerId) {
-        Profile profile = profiles.readAll(Set.of(ownerId)).get(ownerId);
+        Profile profile = profiles.readAllWithDefaultImageFallback(Set.of(ownerId)).get(ownerId);
         if (profile == null) {
             throw new FollowTargetNotFoundException();
         }

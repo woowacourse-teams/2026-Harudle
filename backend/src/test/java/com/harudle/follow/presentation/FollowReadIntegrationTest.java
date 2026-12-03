@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.harudle.auth.application.AccessTokenService;
+import com.harudle.auth.application.ProfileImageStorageException;
+import com.harudle.auth.infrastructure.S3ProfileImageStorage;
 import com.harudle.common.testdata.DevTestDataVisibility;
 import com.harudle.follow.query.FollowDirection;
 import com.harudle.follow.repository.FollowReadRepository;
@@ -35,6 +37,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Transactional
 class FollowReadIntegrationTest {
     private static final String USERS = "/api/v1/users/";
+    private static final String DEFAULT_PROFILE_IMAGE = "https://www.harudle.com/profile-images/v1/1.png";
     private static final Instant CREATED = Instant.parse("2026-12-03T00:00:00.123456Z");
     private static final Instant NEWER = CREATED.plusSeconds(1);
 
@@ -43,10 +46,43 @@ class FollowReadIntegrationTest {
     @Autowired private NamedParameterJdbcTemplate namedJdbc;
     @Autowired private AccessTokenService accessTokens;
     @MockitoBean private ImageUrlProvider images;
+    @MockitoBean private S3ProfileImageStorage profileImages;
 
     @BeforeEach
     void useMvc() {
         RestAssuredMockMvc.mockMvc(mvc);
+    }
+
+    @Test
+    @DisplayName("사진 서명 실패 시 프로필과 팔로우 목록은 기본 이미지를 반환하고 집계와 페이지를 유지한다")
+    void fallsBackWithoutDroppingProfileOrFollowerPage() {
+        UUID viewer = member();
+        UUID owner = member();
+        UUID newest = member();
+        follow(viewer, owner, CREATED);
+        follow(newest, owner, NEWER);
+        failProfileImageSigning(owner);
+        failProfileImageSigning(newest);
+
+        var summary = get(viewer, owner, "profile");
+        assertThat(summary.statusCode()).isEqualTo(200);
+        assertThat(summary.jsonPath().getMap("")).containsEntry("profileImageUrl", DEFAULT_PROFILE_IMAGE)
+                .containsEntry("profileImageUrlExpiresAt", null);
+        assertThat(summary.jsonPath().getLong("followerCount")).isEqualTo(2);
+
+        var first = get(viewer, owner, "followers?size=1");
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(first.jsonPath().getMap("items[0]")).containsEntry("id", newest.toString())
+                .containsEntry("profileImageUrl", DEFAULT_PROFILE_IMAGE)
+                .containsEntry("profileImageUrlExpiresAt", null);
+        assertThat(first.jsonPath().getBoolean("hasNext")).isTrue();
+        String cursor = first.jsonPath().getString("nextCursor");
+        assertThat(cursor).isNotBlank();
+
+        var last = get(viewer, owner, "followers?size=1&cursor=" + cursor);
+        assertThat(last.statusCode()).isEqualTo(200);
+        assertThat(last.jsonPath().<String>getList("items.id")).containsExactly(viewer.toString());
+        assertThat(last.jsonPath().getBoolean("hasNext")).isFalse();
     }
 
     @AfterEach
@@ -167,6 +203,7 @@ class FollowReadIntegrationTest {
         UUID viewer = member();
         UUID owner = member();
         UUID other = member();
+        failProfileImageSigning(owner);
         when(images.forFeedRead()).thenReturn(images);
         when(images.createAccessUrl(anyString())).thenReturn(new ImageAccessUrl(
                 URI.create("https://example.com/diary.png"), NEWER.plusSeconds(60)));
@@ -188,7 +225,9 @@ class FollowReadIntegrationTest {
 
         var page = get(viewer, owner, "feeds?size=1");
         assertThat(page.statusCode()).isEqualTo(200);
-        assertThat(page.jsonPath().getString("items[0].author.id")).isEqualTo(owner.toString());
+        assertThat(page.jsonPath().getMap("items[0].author")).containsEntry("id", owner.toString())
+                .containsEntry("profileImageUrl", DEFAULT_PROFILE_IMAGE)
+                .containsEntry("profileImageUrlExpiresAt", null);
         assertThat(page.jsonPath().getBoolean("hasNext")).isTrue();
         String cursor = page.jsonPath().getString("nextCursor");
         var last = get(viewer, owner, "feeds?size=1&cursor=" + cursor);
@@ -233,6 +272,13 @@ class FollowReadIntegrationTest {
     private void follow(UUID follower, UUID following, Instant time) {
         jdbc.update("INSERT INTO user_follows (follower_id, following_id, created_at) VALUES (?, ?, ?)",
                 follower, following, Timestamp.from(time));
+    }
+
+    private void failProfileImageSigning(UUID id) {
+        String key = "harudle/profile-images/dev/" + id + "/" + UUID.randomUUID() + ".webp";
+        jdbc.update("UPDATE users SET profile_image_object_key = ? WHERE id = ?", key, id);
+        when(profileImages.createAccessUrl(key))
+                .thenThrow(new ProfileImageStorageException("서명 실패", key, null));
     }
 
     private void block(UUID blocker, UUID blocked) {
