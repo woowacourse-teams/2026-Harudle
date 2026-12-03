@@ -11,6 +11,7 @@ import com.harudle.block.service.dto.BlockedUserResult;
 import com.harudle.block.service.exception.BlockTargetNotFoundException;
 import com.harudle.block.service.exception.BlockUnavailableException;
 import com.harudle.common.persistence.PostgresTransactionLockTimeout;
+import com.harudle.follow.service.port.FollowRelationshipRemover;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
 import com.harudle.push.service.port.FeedPushOutbox;
@@ -36,6 +37,7 @@ public class BlockService {
     private final PostgresTransactionLockTimeout lockTimeout;
     private final FeedPushPublicationGuard publicationGuard;
     private final FeedPushOutbox pushOutbox;
+    private final FollowRelationshipRemover followRelationships;
     private final ObjectProvider<PublicProfileReader> profileReaders;
     private final BlockCursorCodec cursors;
     private final Clock clock;
@@ -43,6 +45,7 @@ public class BlockService {
     public BlockService(BlockRepository repository, BlockInteractionPolicy policy,
             PostgresTransactionLockTimeout lockTimeout,
             FeedPushPublicationGuard publicationGuard, FeedPushOutbox pushOutbox,
+            FollowRelationshipRemover followRelationships,
             ObjectProvider<PublicProfileReader> profileReaders,
             BlockCursorCodec cursors, @Qualifier("serviceClock") Clock clock) {
         this.repository = repository;
@@ -50,6 +53,7 @@ public class BlockService {
         this.lockTimeout = lockTimeout;
         this.publicationGuard = publicationGuard;
         this.pushOutbox = pushOutbox;
+        this.followRelationships = followRelationships;
         this.profileReaders = profileReaders;
         this.cursors = cursors;
         this.clock = clock;
@@ -65,6 +69,7 @@ public class BlockService {
         }
         publicationGuard.lockForBlock(actorId, targetId);
         repository.insert(new UserBlock(actorId, targetId, clock.instant()));
+        followRelationships.removeBetween(actorId, targetId);
         pushOutbox.cancelUnsentBetweenUsers(actorId, targetId);
     }
 

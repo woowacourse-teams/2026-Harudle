@@ -203,6 +203,16 @@ public enum ErrorType {
             "Block unavailable",
             "차단한 회원 정보를 조회할 수 없습니다."
     ),
+    INVALID_FOLLOW(
+            HttpStatus.BAD_REQUEST,
+            "Invalid follow",
+            "팔로우 대상이 올바르지 않습니다."
+    ),
+    FOLLOW_TARGET_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "Follow target not found",
+            "회원을 찾을 수 없습니다."
+    ),
     COMMENT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "Comment not found",

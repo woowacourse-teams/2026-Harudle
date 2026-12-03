@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.harudle.auth.domain.exception.PublicProfileNotAssignedException;
 import com.harudle.auth.presentation.AuthenticationRequiredException;
 import com.harudle.block.domain.InvalidBlockException;
 import com.harudle.block.repository.BlockRepository;
@@ -15,6 +16,10 @@ import com.harudle.block.service.BlockService;
 import com.harudle.block.service.exception.BlockTargetNotFoundException;
 import com.harudle.common.persistence.PostgresTransactionLockTimeout;
 import com.harudle.common.testdata.DevTestDataVisibility;
+import com.harudle.follow.repository.FollowWriteRepository;
+import com.harudle.follow.service.FollowWriteService;
+import com.harudle.follow.service.exception.FollowTargetNotFoundException;
+import com.harudle.follow.service.exception.InvalidFollowException;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
 import com.harudle.push.infrastructure.JpaFeedPushOutbox;
@@ -41,6 +46,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -61,12 +68,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({JpaBlockRepository.class, BlockService.class, BlockInteractionPolicy.class, BlockCursorCodec.class,
         PostgresTransactionLockTimeout.class, PostgresFeedPushPublicationGuard.class, JpaFeedPushOutbox.class,
-        DevTestDataVisibility.class, BlockPersistenceTest.ClockConfiguration.class})
+        DevTestDataVisibility.class, FollowWriteRepository.class, FollowWriteService.class,
+        BlockPersistenceTest.ClockConfiguration.class})
 class BlockPersistenceTest extends BlockDatabaseTestSupport {
     private static final Instant NOW = Instant.parse("2026-10-22T00:00:00Z");
     @Autowired private BlockService service;
+    @Autowired private FollowWriteService follows;
+    @Autowired private FollowWriteRepository followWrites;
     @Autowired private BlockInteractionPolicy policy;
     @Autowired private BlockRepository repository;
+    @Autowired private PostgresTransactionLockTimeout lockTimeout;
     @Autowired private FeedPushOutbox pushOutbox;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManager entityManager;
@@ -203,11 +214,15 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
     @DisplayName("후속 실패는 차단과 기존 작업 취소를 같은 트랜잭션에서 함께 롤백한다")
     void rollsBackBlockAndCancellationTogether() {
         UUID pending = job(actor, target, "PENDING");
+        follows.follow(actor, target);
+        follows.follow(target, actor);
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
             service.block(actor, target);
             throw new IllegalStateException("의도한 테스트 실패");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(service.list(actor, null, 20).items()).isEmpty();
+        assertThat(followCount(actor, target)).isOne();
+        assertThat(followCount(target, actor)).isOne();
         assertThat(jobStatus(pending)).isEqualTo("PENDING");
     }
 
@@ -258,6 +273,192 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
         jdbc.update("DELETE FROM users WHERE id = ?", target);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM user_blocks WHERE blocker_id = ? OR blocked_id = ?",
                 Long.class, actor, actor)).isZero();
+    }
+
+    @Test
+    @DisplayName("같은 방향 팔로우는 최초 시간만 보존하고 해제는 상대 방향에 영향을 주지 않는다")
+    void preservesFollowTimestampAndOppositeDirection() {
+        follows.follow(actor, target);
+        Instant firstFollowedAt = NOW.minusSeconds(30);
+        jdbc.update("UPDATE user_follows SET created_at = ? WHERE follower_id = ? AND following_id = ?",
+                Timestamp.from(firstFollowedAt), actor, target);
+
+        follows.follow(actor, target);
+        follows.follow(target, actor);
+
+        Timestamp followedAt = jdbc.queryForObject(
+                "SELECT created_at FROM user_follows WHERE follower_id = ? AND following_id = ?",
+                Timestamp.class, actor, target);
+        assertThat(followedAt).isEqualTo(Timestamp.from(firstFollowedAt));
+        follows.unfollow(actor, target);
+        follows.unfollow(actor, target);
+        assertThat(followCount(actor, target)).isZero();
+        assertThat(followCount(target, actor)).isOne();
+    }
+
+    @Test
+    @DisplayName("자기 팔로우를 거절하고 탈퇴하면 두 방향 팔로우를 지운다")
+    void rejectsSelfFollowAndCascadesOnWithdrawal() {
+        assertThatThrownBy(() -> follows.follow(actor, actor)).isInstanceOf(InvalidFollowException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO user_follows (follower_id, following_id, created_at) VALUES (?, ?, ?)",
+                actor, actor, Timestamp.from(NOW))).isInstanceOf(DataIntegrityViolationException.class);
+        follows.follow(actor, target);
+        follows.follow(target, actor);
+
+        jdbc.update("DELETE FROM users WHERE id = ?", target);
+
+        assertThat(followCount(actor, target)).isZero();
+        assertThat(followCount(target, actor)).isZero();
+        assertThatThrownBy(() -> follows.follow(actor, target)).isInstanceOf(FollowTargetNotFoundException.class);
+        follows.unfollow(actor, target);
+    }
+
+    @Test
+    @DisplayName("차단 후 양방향 팔로우가 없어지고 해제해도 이전 관계는 복원되지 않는다")
+    void blockRemovesOnlyFollowsBetweenPair() {
+        UUID other = member(null);
+        follows.follow(actor, target);
+        follows.follow(target, actor);
+        follows.follow(other, actor);
+
+        service.block(actor, target);
+
+        assertThat(followCount(actor, target)).isZero();
+        assertThat(followCount(target, actor)).isZero();
+        assertThat(followCount(other, actor)).isOne();
+        assertThatThrownBy(() -> follows.follow(actor, target)).isInstanceOf(FollowTargetNotFoundException.class);
+        assertThatThrownBy(() -> follows.follow(target, actor)).isInstanceOf(FollowTargetNotFoundException.class);
+
+        service.unblock(actor, target);
+
+        assertThat(followCount(actor, target)).isZero();
+        assertThat(followCount(target, actor)).isZero();
+        follows.follow(actor, target);
+        assertThat(followCount(actor, target)).isOne();
+    }
+
+    @Test
+    @DisplayName("비회원이거나 공개 프로필을 배정하지 않은 회원은 팔로우할 수 없다")
+    void rejectsInactiveActorAndUnavailableTarget() {
+        UUID guest = user(null);
+        jdbc.update("UPDATE users SET nickname = NULL, profile_image_code = NULL WHERE id = ?", target);
+        assertThatThrownBy(() -> follows.follow(guest, actor)).isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> follows.follow(actor, guest)).isInstanceOf(FollowTargetNotFoundException.class);
+        assertThatThrownBy(() -> follows.follow(actor, target)).isInstanceOf(FollowTargetNotFoundException.class);
+        assertThat(followCount(actor, target)).isZero();
+    }
+
+    @Test
+    @DisplayName("공개 프로필이 없는 회원은 기존 관계를 해제할 수 있고 새 관계는 만들 수 없다")
+    void requiresAssignedActorProfileOnlyForCreatingFollow() {
+        follows.follow(actor, target);
+        jdbc.update("UPDATE users SET nickname = NULL, profile_image_code = NULL WHERE id = ?", actor);
+
+        follows.unfollow(actor, target);
+        assertThatThrownBy(() -> follows.follow(actor, target))
+                .isInstanceOf(PublicProfileNotAssignedException.class);
+        assertThat(followCount(actor, target)).isZero();
+    }
+
+    @Test
+    @DisplayName("개발 환경의 일반 회원과 부하 테스트 회원은 서로 팔로우할 수 없다")
+    void keepsDevTestAccountsInSeparateFollowPartition() {
+        UUID testUser = member(actor + "@local.loadtest.invalid");
+        UUID otherTestUser = member(target + "@local.loadtest.invalid");
+        var devFollows = new FollowWriteService(followWrites, policy, lockTimeout,
+                new DevTestDataVisibility("dev"), Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> devFollows.follow(actor, testUser)))
+                .isInstanceOf(FollowTargetNotFoundException.class);
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> devFollows.follow(testUser, actor)))
+                .isInstanceOf(FollowTargetNotFoundException.class);
+        transactions.executeWithoutResult(status -> devFollows.follow(testUser, otherTestUser));
+
+        assertThat(followCount(actor, testUser)).isZero();
+        assertThat(followCount(testUser, actor)).isZero();
+        assertThat(followCount(testUser, otherTestUser)).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("팔로우와 차단이 동시에 들어오면 동일 사용자 쌍의 선행 트랜잭션을 기다린다")
+    void serializesFollowAndBlock(boolean followsFirst) throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger writerPid = new AtomicInteger();
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                if (followsFirst) {
+                    follows.follow(actor, target);
+                } else {
+                    service.block(target, actor);
+                }
+                locked.countDown();
+                await(release);
+            }));
+            assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+            var second = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                if (followsFirst) {
+                    service.block(target, actor);
+                } else {
+                    follows.follow(actor, target);
+                }
+            }));
+            awaitAdvisoryWait(writerPid);
+            assertThat(second.isDone()).isFalse();
+            release.countDown();
+            first.get(10, TimeUnit.SECONDS);
+            if (followsFirst) {
+                second.get(10, TimeUnit.SECONDS);
+            } else {
+                assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(FollowTargetNotFoundException.class);
+            }
+            assertThat(followCount(actor, target)).isZero();
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("선행 탈퇴가 커밋되면 대기하던 팔로우는 사라진 회원을 대상으로 저장하지 않는다")
+    void readsWithdrawalAfterWaitingOnMemberRow() throws Exception {
+        CountDownLatch deleted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger followerPid = new AtomicInteger();
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var withdrawal = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM users WHERE id = ?", target);
+                deleted.countDown();
+                await(release);
+            }));
+            assertThat(deleted.await(5, TimeUnit.SECONDS)).isTrue();
+            var follow = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                followerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                follows.follow(actor, target);
+            }));
+            awaitLockWait(followerPid, "transactionid");
+            release.countDown();
+            withdrawal.get(10, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> follow.get(10, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(FollowTargetNotFoundException.class);
+            assertThat(followCount(actor, target)).isZero();
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    private Long followCount(UUID followerId, UUID followingId) {
+        return jdbc.queryForObject("SELECT count(*) FROM user_follows WHERE follower_id = ? AND following_id = ?",
+                Long.class, followerId, followingId);
     }
 
     private Profile profile(UUID userId) {
@@ -311,16 +512,20 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
     }
 
     private void awaitAdvisoryWait(AtomicInteger pid) throws Exception {
+        awaitLockWait(pid, "advisory");
+    }
+
+    private void awaitLockWait(AtomicInteger pid, String event) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < deadline) {
             Long count = jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity "
-                    + "WHERE pid = ? AND wait_event_type = 'Lock' AND wait_event = 'advisory'", Long.class, pid.get());
+                    + "WHERE pid = ? AND wait_event_type = 'Lock' AND wait_event = ?", Long.class, pid.get(), event);
             if (Long.valueOf(1).equals(count)) {
                 return;
             }
             Thread.sleep(20);
         }
-        throw new AssertionError("회원 쌍 잠금 대기를 확인하지 못했습니다.");
+        throw new AssertionError("DB 잠금 대기를 확인하지 못했습니다: " + event);
     }
 
     private static void await(CountDownLatch latch) {

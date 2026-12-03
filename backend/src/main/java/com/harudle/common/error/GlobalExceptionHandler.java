@@ -45,6 +45,9 @@ import com.harudle.feed.service.exception.FeedAccessDeniedException;
 import com.harudle.feed.service.exception.FeedIntegrationUnavailableException;
 import com.harudle.feed.service.exception.FeedNotFoundException;
 import com.harudle.feed.service.exception.InvalidFeedCursorException;
+import com.harudle.follow.service.exception.FollowTargetNotFoundException;
+import com.harudle.follow.service.exception.InvalidFollowCursorException;
+import com.harudle.follow.service.exception.InvalidFollowException;
 import com.harudle.generation.diary.service.exception.AiGenerationException;
 import com.harudle.generation.diary.service.exception.DiaryGenerationFailedException;
 import com.harudle.generation.diary.service.exception.DiaryGenerationNotFoundException;
@@ -402,6 +405,21 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(InvalidBlockCursorException.class)
     ResponseEntity<ProblemDetail> handleInvalidBlockCursor(HttpServletRequest request) {
+        return createResponse(ErrorType.INVALID_CURSOR, request);
+    }
+
+    @ExceptionHandler(InvalidFollowException.class)
+    ResponseEntity<ProblemDetail> handleInvalidFollow(HttpServletRequest request) {
+        return createResponse(ErrorType.INVALID_FOLLOW, request);
+    }
+
+    @ExceptionHandler(FollowTargetNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleFollowTargetNotFound(HttpServletRequest request) {
+        return createResponse(ErrorType.FOLLOW_TARGET_NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(InvalidFollowCursorException.class)
+    ResponseEntity<ProblemDetail> handleInvalidFollowCursor(HttpServletRequest request) {
         return createResponse(ErrorType.INVALID_CURSOR, request);
     }
 
