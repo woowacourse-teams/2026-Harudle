@@ -162,6 +162,20 @@ class FeedListServiceTest {
         verifyNoInteractions(profiles, categories, likes);
     }
 
+    @Test
+    void returnsOnlyVisibleFeedIdsWhoseAuthorStillHasProfile() {
+        var kept = snapshot(AUTHOR, 1);
+        var withdrawn = snapshot(UUID.randomUUID(), 1);
+        UUID hidden = UUID.randomUUID();
+        List<UUID> ids = List.of(kept.id(), withdrawn.id(), hidden);
+        when(feeds.findVisibleByIds(ids, null)).thenReturn(List.of(kept, withdrawn));
+        when(collaborators.profiles()).thenReturn(profiles);
+        when(profiles.readAll(anySet())).thenReturn(Map.of(AUTHOR,
+                new PublicProfileReader.Profile(AUTHOR, "캐모", URI.create("https://example.com/profile.png"), null)));
+
+        assertThat(service.visibleIds(null, ids)).containsExactly(kept.id());
+    }
+
     private void metadata() {
         when(collaborators.profiles()).thenReturn(profiles);
         when(profiles.readAll(anySet())).thenReturn(Map.of(AUTHOR,

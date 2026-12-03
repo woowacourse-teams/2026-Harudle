@@ -10,8 +10,10 @@ import com.harudle.search.service.exception.SearchUnavailableException;
 import com.harudle.search.service.port.TextEmbedder;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +56,9 @@ public class FeedSearchService {
                         List.of(lexical, index.searchByVector(vector, CANDIDATES)), rrfK, CANDIDATES))
                 .orElse(lexical);
         // 공감 질의인지는 질의 벡터로 가른다. 벡터가 없거나 기능이 꺼져 있으면 RRF 순서 그대로다.
-        Outcome outcome = queryVector.flatMap(vector -> empathy.map(e -> e.apply(query, vector, fused)))
+        // 재정렬은 글을 밖(LLM)으로 보내므로, 보내기 전에 지금 공개인 후보만 남긴다. 응답 직전 검사(getByIds)는 그대로 둔다.
+        Outcome outcome = queryVector
+                .flatMap(vector -> empathy.map(e -> e.apply(query, vector, fused, ids -> sendable(viewerId, ids))))
                 .orElseGet(() -> new Outcome(fused, false, false, 0));
         List<SearchHit> ranked = outcome.hits();
         List<UUID> feedIds = ranked.stream().map(hit -> UUID.fromString(hit.feedId())).toList();
@@ -63,6 +67,11 @@ public class FeedSearchService {
                 ranked.size(), result.items().size(), queryVector.isPresent(), outcome.routed(), outcome.reranked(),
                 outcome.rerankMs(), (System.nanoTime() - started) / 1_000_000);
         return result;
+    }
+
+    private Set<String> sendable(@Nullable UUID viewerId, List<String> feedIds) {
+        List<UUID> ids = feedIds.stream().map(UUID::fromString).toList();
+        return feeds.visibleIds(viewerId, ids).stream().map(UUID::toString).collect(Collectors.toSet());
     }
 
     // 질의 임베딩이 늦거나 실패해도 검색은 BM25 결과로 계속한다.

@@ -9,6 +9,7 @@ import com.harudle.feed.service.dto.FeedPageResult;
 import com.harudle.feed.service.dto.FeedResult;
 import com.harudle.profile.service.port.PublicProfileReader;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -88,6 +89,16 @@ public class FeedListService {
         )).toList();
         String nextCursor = hasNext ? cursors.encode(FeedCursor.after(sort, categoryId, page.getLast())) : null;
         return new FeedPageResult(items, nextCursor, hasNext);
+    }
+
+    /** 피드 ID들 중 이 사람에게 보여도 되는 것. 기준은 getByIds와 같다. 검색이 글을 밖으로 보내기 전에 거를 때 쓴다. */
+    public Set<UUID> visibleIds(@Nullable UUID viewerId, Collection<UUID> feedIds) {
+        List<FeedSnapshot> visible = feeds.findVisibleByIds(feedIds, viewerId);
+        Set<UUID> authors = visible.stream().map(FeedSnapshot::authorId).collect(Collectors.toSet());
+        Map<UUID, PublicProfileReader.Profile> profiles = authors.isEmpty() ? Map.of()
+                : collaborators.profiles().readAll(authors);
+        return visible.stream().filter(feed -> profiles.containsKey(feed.authorId()))
+                .map(FeedSnapshot::id).collect(Collectors.toSet());
     }
 
     /** 검색이 정한 순서대로, 이 사람에게 보여도 되는 피드만 최대 size개 돌려준다. 다음 페이지는 없다. */
