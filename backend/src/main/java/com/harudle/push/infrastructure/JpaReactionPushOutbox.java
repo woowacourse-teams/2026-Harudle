@@ -34,7 +34,7 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
                    :occurredAt, :occurredAt
             FROM push_registrations r
             """ + ValidPushRegistrationSql.JOINS + """
-            WHERE r.user_id IN (:recipients) AND r.user_id <> :actorId AND
+            WHERE r.user_id = ANY(CAST(:recipients AS uuid[])) AND r.user_id <> :actorId AND
             """ + ValidPushRegistrationSql.CONDITION + """
               AND NOT EXISTS (
                   SELECT 1 FROM user_blocks b
@@ -106,7 +106,8 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
                 .setParameter("commentId", event.commentId())
                 .setParameter("feedId", event.feedId())
                 .setParameter("actorId", event.actorUserId())
-                .setParameter("recipients", List.copyOf(event.recipientUserIds()))
+                // 참여자 수에 상한이 없으므로 배열 하나로 보내 바인드 값 수 제한을 피한다.
+                .setParameter("recipients", event.recipientUserIds().toArray(UUID[]::new))
                 .setParameter("occurredAt", event.occurredAt())
                 .executeUpdate();
         if (created > 0) {

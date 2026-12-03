@@ -52,6 +52,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -518,6 +519,32 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
                 commentRepository.findPushParticipants(feed, d, a));
 
         assertThat(participants).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
+    @DisplayName("수신자가 드라이버의 바인드 값 한도(65,535)를 넘어도 인앱 알림과 댓글 푸시 작업이 저장된다")
+    void storesCommentNotificationsBeyondBindParameterLimit() {
+        UUID a = member("에이");
+        device(a);
+        UUID b = member("비");
+        UUID feed = feed(a, base);
+        UUID commentId = UUID.randomUUID();
+        comment(feed, b, commentId, base);
+        Set<UUID> recipients = new LinkedHashSet<>();
+        recipients.add(a);
+        while (recipients.size() < 70_001) {
+            recipients.add(UUID.randomUUID());
+        }
+
+        transactions.executeWithoutResult(status -> {
+            recorder.recordAll(new InAppNotificationRecorder.Broadcast(commentId,
+                    InAppNotificationRecorder.Type.COMMENT, feed, b, recipients, base));
+            enabledOutbox.enqueueComment(new ReactionPushOutbox.CommentCreated(commentId, feed, b, recipients, base));
+        });
+
+        assertThat(count("SELECT count(*) FROM notifications WHERE source_action_id = ?", commentId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM notification_outbox WHERE event_id = ? AND recipient_user_id = ?",
+                commentId, a)).isEqualTo(1);
     }
 
     @Test

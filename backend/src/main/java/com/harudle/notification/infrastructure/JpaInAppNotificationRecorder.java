@@ -2,7 +2,6 @@ package com.harudle.notification.infrastructure;
 
 import com.harudle.notification.service.port.InAppNotificationRecorder;
 import jakarta.persistence.EntityManager;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
@@ -26,7 +25,7 @@ class JpaInAppNotificationRecorder implements InAppNotificationRecorder {
             )
             SELECT gen_random_uuid(), u.id, :actorUserId, :feedId, :type, :sourceActionId, :occurredAt
             FROM users u
-            WHERE u.id IN (:recipientUserIds) AND u.id <> :actorUserId
+            WHERE u.id = ANY(CAST(:recipientUserIds AS uuid[])) AND u.id <> :actorUserId
             ON CONFLICT (recipient_user_id, type, source_action_id) DO NOTHING
             """;
 
@@ -63,7 +62,8 @@ class JpaInAppNotificationRecorder implements InAppNotificationRecorder {
             return 0;
         }
         return entityManager.createNativeQuery(RECORD_ALL_QUERY)
-                .setParameter("recipientUserIds", List.copyOf(event.recipientUserIds()))
+                // 수신자 수와 관계없이 바인드 값 하나로 보내 드라이버의 파라미터 수 제한(65,535)에 닿지 않게 한다.
+                .setParameter("recipientUserIds", event.recipientUserIds().toArray(UUID[]::new))
                 .setParameter("actorUserId", event.actorUserId())
                 .setParameter("feedId", event.feedId())
                 .setParameter("type", event.type().name())
