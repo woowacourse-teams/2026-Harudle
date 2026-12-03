@@ -111,7 +111,8 @@ class FeedPushDeliveryWorkerTest {
     void sendsConfiguredNumberOfJobsInParallel() throws Exception {
         int workers = 6;
         PushWorkerProperties properties = new PushWorkerProperties(workers);
-        ThreadPoolTaskScheduler parallelScheduler = new FirebaseMessagingConfiguration().pushTaskScheduler(properties);
+        ThreadPoolTaskScheduler parallelScheduler = new FirebaseMessagingConfiguration(
+                new PushSenderProperties(null, null, null)).pushTaskScheduler(properties);
         parallelScheduler.initialize();
         assertThat(parallelScheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(workers);
         FeedPushDeliveryWorker parallelWorker = new FeedPushDeliveryWorker(queue, sender, fixation,

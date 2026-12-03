@@ -14,7 +14,7 @@ import java.net.URI;
  * 새 피드, 댓글, 좋아요 묶음 푸시를 같은 구조로 보낸다. 클라이언트는 notification 블록을 그대로 표시하므로
  * 모든 메시지에 제목과 본문을 넣는다(data 전용 메시지 금지).
  */
-class FcmFeedPushSender {
+class FcmFeedPushSender implements PushSender {
 
     private static final String WEB_TTL_SECONDS = "604800";
 
@@ -26,7 +26,8 @@ class FcmFeedPushSender {
         this.feedUrls = feedUrls;
     }
 
-    String send(String fid, PushMessage message) throws FirebaseMessagingException {
+    @Override
+    public String send(String fid, PushMessage message) throws FirebaseMessagingException {
         return messaging.send(build(fid, message));
     }
 

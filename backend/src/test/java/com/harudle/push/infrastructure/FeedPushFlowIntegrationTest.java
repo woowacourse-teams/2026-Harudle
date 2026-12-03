@@ -16,6 +16,7 @@ import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.support.ServiceIntegrationTestSupport;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Map;
@@ -98,6 +99,20 @@ class FeedPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
                 new PushWorkerProperties(null)).runBatch();
 
         verify(sender).send("FID-1", PushMessageComposer.feedPublished(eventId, feed.id()));
+        assertThat(status(feed.id())).isEqualTo("SENT");
+        assertThat(jdbc.queryForObject("SELECT sent_at IS NOT NULL FROM notification_outbox WHERE feed_id = ?",
+                Boolean.class, feed.id())).isTrue();
+    }
+
+    @Test
+    @DisplayName("가짜 발송기로 실행하면 FCM 없이 같은 작업을 SENT로 저장한다")
+    void sendsWithFakeSender() {
+        FeedResult feed = publication.publish(author, diary, categoryId);
+
+        new FeedPushDeliveryWorker(queue, new FakePushSender(Duration.ZERO, Duration.ofMillis(5)), fixation,
+                nicknameReader, clock, mock(ThreadPoolTaskScheduler.class),
+                new PushWorkerProperties(null)).runBatch();
+
         assertThat(status(feed.id())).isEqualTo("SENT");
         assertThat(jdbc.queryForObject("SELECT sent_at IS NOT NULL FROM notification_outbox WHERE feed_id = ?",
                 Boolean.class, feed.id())).isTrue();

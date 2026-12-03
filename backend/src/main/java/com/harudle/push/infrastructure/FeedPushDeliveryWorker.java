@@ -32,7 +32,7 @@ class FeedPushDeliveryWorker {
     private static final int BATCH_SIZE = 100;
 
     private final JdbcPushDeliveryQueue queue;
-    private final FcmFeedPushSender sender;
+    private final PushSender sender;
     private final LikeDigestFixation fixation;
     private final PublicNicknameReader nicknames;
     private final Clock clock;
@@ -41,7 +41,7 @@ class FeedPushDeliveryWorker {
     private final AtomicInteger activeWorkers = new AtomicInteger();
     private final int workerCount;
 
-    FeedPushDeliveryWorker(JdbcPushDeliveryQueue queue, FcmFeedPushSender sender, LikeDigestFixation fixation,
+    FeedPushDeliveryWorker(JdbcPushDeliveryQueue queue, PushSender sender, LikeDigestFixation fixation,
                            PublicNicknameReader nicknames,
                            @Qualifier("serviceClock") Clock clock,
                            @Qualifier("pushTaskScheduler") ThreadPoolTaskScheduler scheduler,

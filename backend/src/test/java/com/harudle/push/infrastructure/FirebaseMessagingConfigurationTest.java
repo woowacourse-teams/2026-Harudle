@@ -43,6 +43,7 @@ class FirebaseMessagingConfigurationTest {
             assertThat(context).hasSingleBean(FirebaseApp.class);
             assertThat(context).hasSingleBean(FirebaseMessaging.class);
             assertThat(context).hasSingleBean(FcmFeedPushSender.class);
+            assertThat(context).doesNotHaveBean(FakePushSender.class);
             var options = context.getBean(FirebaseApp.class).getOptions();
             assertThat(options.getProjectId()).isEqualTo("harudle-test");
             assertThat(options.getConnectTimeout()).isEqualTo(10_000);
@@ -56,5 +57,50 @@ class FirebaseMessagingConfigurationTest {
     void rejectsMissingProjectId() {
         contextRunner.withPropertyValues("harudle.push.fcm.enabled=true")
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    @DisplayName("dev에서 가짜 발송을 고르면 Firebase를 초기화하지 않고 가짜 발송기만 등록한다")
+    void usesFakeSenderOnDev() {
+        contextRunner.withPropertyValues(
+                "harudle.push.fcm.enabled=true",
+                "harudle.push.sender.mode=fake",
+                "harudle.push.sender.fake-latency-min=10ms",
+                "harudle.push.sender.fake-latency-max=20ms",
+                "DEPLOY_ENV=dev"
+        ).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(PushSender.class);
+            assertThat(context).hasSingleBean(FakePushSender.class);
+            assertThat(context).doesNotHaveBean(FirebaseApp.class);
+            assertThat(context).doesNotHaveBean(FirebaseMessaging.class);
+            assertThat(context).doesNotHaveBean(FcmFeedPushSender.class);
+        });
+    }
+
+    @Test
+    @DisplayName("dev가 아니면 가짜 발송을 골랐을 때 서버 시작을 거절한다")
+    void rejectsFakeSenderOutsideDev() {
+        contextRunner.withPropertyValues("harudle.push.fcm.enabled=true", "harudle.push.sender.mode=fake",
+                        "DEPLOY_ENV=prod")
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .hasMessageContaining("DEPLOY_ENV=dev"));
+        contextRunner.withPropertyValues("harudle.push.fcm.enabled=true", "harudle.push.sender.mode=fake")
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .hasMessageContaining("DEPLOY_ENV=dev"));
+    }
+
+    @Test
+    @DisplayName("발송 방식이나 가짜 지연값이 잘못되면 서버 시작을 거절한다")
+    void rejectsInvalidSenderSettings() {
+        contextRunner.withPropertyValues("harudle.push.fcm.enabled=true",
+                        "harudle.push.fcm.project-id=harudle-test", "harudle.push.sender.mode=fcmm")
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .hasMessageContaining("fcmm"));
+        contextRunner.withPropertyValues("harudle.push.fcm.enabled=true", "harudle.push.sender.mode=fake",
+                        "harudle.push.sender.fake-latency-min=600ms", "harudle.push.sender.fake-latency-max=400ms",
+                        "DEPLOY_ENV=dev")
+                .run(context -> assertThat(context.getStartupFailure()).rootCause()
+                        .hasMessageContaining("최소 지연보다 작을 수 없습니다"));
     }
 }
