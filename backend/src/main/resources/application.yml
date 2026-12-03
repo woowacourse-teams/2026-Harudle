@@ -118,7 +118,7 @@ app:
 
 harudle:
   database:
-    interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:1s}
+    interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:2s}
     deadlock-retry:
       attempts: ${DEADLOCK_RETRY_ATTEMPTS:3}
       backoff-min: ${DEADLOCK_RETRY_BACKOFF_MIN:10ms}

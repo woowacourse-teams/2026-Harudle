@@ -880,6 +880,7 @@ V47부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 �
 | `HARUDLE_PUSH_CLEANUP_CRON` | `0 0 5 * * *` | 끝난 푸시 작업 정리 시각입니다. `-`이면 예약 실행을 끕니다. |
 | `HARUDLE_PUSH_CLEANUP_ZONE` | `Asia/Seoul` | 정리 시각의 시간대입니다. |
 | `HARUDLE_PUSH_CLEANUP_RETENTION` | `7d` | 끝난 뒤 보관하는 기간입니다. 0보다 커야 합니다. |
+| `INTERACTION_LOCK_TIMEOUT` | `2s` | 좋아요, 댓글, 차단, 게시 요청의 잠금 하나를 기다리는 한도입니다. DB의 `deadlock_timeout`(기본 `1s`)보다 길어야 교착 상태가 재시도됩니다. |
 | `DEADLOCK_RETRY_ATTEMPTS` | `3` | 교착 상태(`40P01`)로 중단된 트랜잭션의 총 시도 횟수입니다. |
 | `DEADLOCK_RETRY_BACKOFF_MIN`, `DEADLOCK_RETRY_BACKOFF_MAX` | `10ms`, `50ms` | 다시 시도하기 전 무작위 대기 범위입니다. |
 

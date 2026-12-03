@@ -27,6 +27,7 @@ class DeadlockRetryingTransactionsIntegrationTest extends ServiceIntegrationTest
     @Autowired private DeadlockRetryingTransactions retrying;
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PostgresTransactionLockTimeout lockTimeout;
 
     private final UUID first = UUID.randomUUID();
     private final UUID second = UUID.randomUUID();
@@ -60,6 +61,41 @@ class DeadlockRetryingTransactionsIntegrationTest extends ServiceIntegrationTest
 
             retrying.run(Isolation.READ_COMMITTED, () -> {
                 jdbc.execute("SET LOCAL deadlock_timeout = '50ms'");
+                jdbc.update("UPDATE users SET name = '재시도' WHERE id = ?", first);
+                if (attempts.incrementAndGet() == 1) {
+                    retryingLocked.countDown();
+                    await(otherLocked);
+                }
+                jdbc.queryForList(LOCK, UUID.class, second);
+            });
+            other.get(10, TimeUnit.SECONDS);
+        }
+
+        assertThat(attempts).hasValue(2);
+        assertThat(jdbc.queryForObject("SELECT name FROM users WHERE id = ?", String.class, first)).isEqualTo("재시도");
+        assertThat(jdbc.queryForObject("SELECT name FROM users WHERE id = ?", String.class, second)).isEqualTo("상대");
+    }
+
+    @Test
+    @DisplayName("기본 잠금 대기 제한을 적용해도 DB 기본 교착 감지가 먼저 일어나 재시도된다")
+    void retriesDeadlockUnderDefaultLockTimeout() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT current_setting('deadlock_timeout')", String.class)).isEqualTo("1s");
+        CountDownLatch retryingLocked = new CountDownLatch(1);
+        CountDownLatch otherLocked = new CountDownLatch(1);
+        AtomicInteger attempts = new AtomicInteger();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var other = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.execute("SET LOCAL deadlock_timeout = '10s'");
+                jdbc.queryForList(LOCK, UUID.class, second);
+                otherLocked.countDown();
+                await(retryingLocked);
+                jdbc.queryForList(LOCK, UUID.class, first);
+                jdbc.update("UPDATE users SET name = '상대' WHERE id = ?", second);
+            }));
+
+            // 운영 요청처럼 잠금 대기 제한만 적용하고 deadlock_timeout은 DB 기본값(1초)을 쓴다.
+            retrying.run(Isolation.READ_COMMITTED, () -> {
+                lockTimeout.apply();
                 jdbc.update("UPDATE users SET name = '재시도' WHERE id = ?", first);
                 if (attempts.incrementAndGet() == 1) {
                     retryingLocked.countDown();
