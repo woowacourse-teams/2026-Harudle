@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import json
 
-from prepare import database_guard, quote, reset_guard
+from prepare import database_guard, quote, reset_check
 
 PUSH_MEMBERS = 1200
 DEVICES_PER_MEMBER = 2
@@ -27,7 +27,8 @@ def device_token(fixture, member_index):
 
 def push_tokens_sql(fixture):
     require_push_fixture(fixture)
-    statements = [database_guard(), reset_guard_without_cleanup(fixture)]
+    # reset_guard의 세션과 토큰 삭제는 k6 시작 전 준비를 지우므로 회원 검사만 쓴다.
+    statements = [database_guard(), reset_check(fixture)]
     for index, member in enumerate(fixture['members']):
         token = hashlib.sha256(device_token(fixture, index).encode()).hexdigest()
         # 응답을 잃은 재실행에서도 같은 토큰을 다시 넣지 않는다.
@@ -36,12 +37,6 @@ def push_tokens_sql(fixture):
             f"SELECT {quote(member['id'])}, '{token}', CURRENT_TIMESTAMP + INTERVAL '1 day' "
             f"WHERE NOT EXISTS (SELECT 1 FROM refresh_tokens WHERE token_hash = '{token}');")
     return '\n'.join(statements) + '\nCOMMIT;'
-
-
-def reset_guard_without_cleanup(fixture):
-    # reset_guard의 회원 검사만 쓴다. 뒤따르는 세션과 토큰 삭제는 k6 시작 전 준비를 지우므로 제외한다.
-    guard = reset_guard(fixture)
-    return guard[:guard.index('END $$;') + len('END $$;')]
 
 
 def burst_diary_ids(fixture):

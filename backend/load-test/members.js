@@ -200,6 +200,16 @@ function login(jar, refreshToken) {
   return { accessToken: token.accessToken, csrfToken: csrf.token, expiresAt: Date.now() + token.expiresIn * 1000 };
 }
 
+// 기기를 하나라도 등록하기 전에 서버가 FCM 대신 가짜 발송기를 쓰는지 확인한다.
+// 새 피드 알림은 dev 실제 사용자 기기에도 가므로 fcm이면 팀원에게 알림이 간다.
+function requireFakePushSender(session) {
+  const stub = setupRequest('GET', '/api/v1/load-test/ai-stub', null, {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+  });
+  requireValue(stub.environment === 'dev' && stub.pushEnabled === true && stub.pushSender === 'fake',
+    'dev backend uses the fake push sender with push enabled');
+}
+
 // 기기마다 refresh로 새 세션을 만들고 그 세션에 기기를 등록한다.
 // 배경 요청과 게시에 쓸 앞 회원 200명의 세션은 토큰 만료를 늦추려고 마지막에 만든다.
 function pushSetup() {
@@ -210,6 +220,7 @@ function pushSetup() {
     const memberIndex = device % memberCount;
     const slot = Math.floor(device / memberCount);
     const session = login(jar, pushRefreshToken(memberIndex, slot));
+    if (device === pushDevices - 1) requireFakePushSender(session);
     const registration = setupRequest('PUT', `/api/v1/me/push-registrations/${pushDeviceId(device)}`,
       JSON.stringify({ fid: `load-test-${fixture.runId}-${device}`, stateVersion: 0 }), {
         headers: {

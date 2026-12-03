@@ -143,7 +143,21 @@ class LoadTestDiaryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.delayMs").value(30000))
                 .andExpect(jsonPath("$.output").value("test-image"))
-                .andExpect(jsonPath("$.execution").value("db-queue"));
+                .andExpect(jsonPath("$.execution").value("db-queue"))
+                .andExpect(jsonPath("$.pushSender").value("fcm"))
+                .andExpect(jsonPath("$.pushEnabled").value(false));
+    }
+
+    @Test
+    void reportsFakePushSenderForPushLoadTests() {
+        var controller = new LoadTestDiaryController(mock(LoadTestDiaryCreationService.class),
+                mock(AuthenticatedUserIdResolver.class), mock(DiaryResponseAssembler.class),
+                mock(UserRepository.class), " FAKE ", true);
+
+        var status = controller.status().getBody();
+
+        assertThat(status.pushSender()).isEqualTo("fake");
+        assertThat(status.pushEnabled()).isTrue();
     }
 
     @ParameterizedTest

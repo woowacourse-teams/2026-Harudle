@@ -56,7 +56,7 @@ k6 준비 단계가 기기마다 refresh로 새 로그인 세션을 만들고 �
 
 **시작 전에 dev 백엔드가 가짜 발송기를 쓰는지 꼭 확인합니다.** 새 피드 알림은 dev의 실제 사용자 기기에도
 작업을 만듭니다. `HARUDLE_PUSH_SENDER=fake`이면 FCM을 호출하지 않고 400~600ms 뒤 성공으로 기록합니다.
-`fcm`이면 실제 dev 사용자에게 알림이 가고 테스트 기기는 모두 실패합니다. dev `/opt/harudle/.env`에
+`fcm`이면 실제 dev 사용자에게 알림이 가고 테스트 기기는 모두 실패합니다. k6 준비 단계는 첫 기기를 등록하기 전에 `/api/v1/load-test/ai-stub`의 `pushSender`가 `fake`이고 `pushEnabled`가 `true`인지 확인하고, 아니면 등록 없이 멈춥니다. dev `/opt/harudle/.env`에
 `HARUDLE_PUSH_FCM_ENABLED=true`, `HARUDLE_PUSH_SENDER=fake`, 시험할 `HARUDLE_PUSH_WORKER_COUNT`를 넣고
 백엔드 컨테이너를 재생성합니다. 시험이 끝나면 원래 값으로 되돌리고 다시 재생성합니다. 설정 방법은
 `deploy/README.md`의 푸시 발송 워커 설정을 따릅니다.

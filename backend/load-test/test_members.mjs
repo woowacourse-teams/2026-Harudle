@@ -312,6 +312,7 @@ function pushHttp(r, devices) {
     const body = url.endsWith('/auth/csrf') ? { token: 'csrf' }
       : url.endsWith('/auth/refresh') ? { tokenType: 'Bearer', accessToken: `access-${requests.length}`, expiresIn: 1800 }
         : url.includes('/push-registrations/') ? { id: 'registration', version: 0, stateVersion: 1 }
+          : url.endsWith('/load-test/ai-stub') ? { environment: 'dev', pushEnabled: true, pushSender: r.pushSender ?? 'fake' }
           : url.endsWith('/me') ? { id: '0', role: 'USER' }
             : url.endsWith('/categories') ? [{ id: 3, name: 'load-category' }]
               : { id: 'feed-1' };
@@ -351,6 +352,16 @@ test('push setup registers every device in its own session and keeps the first 2
   assert.equal(Object.keys(data.sessions).length, 200);
   assert.equal(data.categoryId, 3);
   assert.equal(r.metrics.push_registered.length, 1208);
+});
+
+test('push setup stops before registering any device unless the backend uses the fake sender', () => {
+  for (const pushSender of ['fcm', undefined]) {
+    const r = runner('push', { PUSH_DEVICES: '600' });
+    r.pushSender = pushSender ?? 'unknown';
+    const { requests } = pushHttp(r, 600);
+    assert.throws(() => vm.runInContext('setup()', r.context), /fake push sender/);
+    assert.equal(requests.filter((request) => request.url.includes('/push-registrations/')).length, 0);
+  }
 });
 
 test('push bursts publish each author diary once and background reads are tagged by phase', () => {
