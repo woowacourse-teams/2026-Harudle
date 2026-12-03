@@ -160,6 +160,8 @@ harudle:
     fcm:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
+    worker:
+      count: ${HARUDLE_PUSH_WORKER_COUNT:4}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}

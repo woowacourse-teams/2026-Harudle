@@ -46,7 +46,8 @@ class FeedPushDeliveryWorkerTest {
         queue = mock(JdbcPushDeliveryQueue.class);
         sender = mock(FcmFeedPushSender.class);
         scheduler = mock(ThreadPoolTaskScheduler.class);
-        worker = new FeedPushDeliveryWorker(queue, sender, Clock.fixed(NOW, ZoneOffset.UTC), scheduler);
+        worker = new FeedPushDeliveryWorker(queue, sender, Clock.fixed(NOW, ZoneOffset.UTC), scheduler,
+                new PushWorkerProperties(null));
         claim = new JdbcPushDeliveryQueue.Claim(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), NOW.plusSeconds(300), 1, NOW.minusSeconds(3600));
         target = new JdbcPushDeliveryQueue.Target("F1", 0);
@@ -86,23 +87,38 @@ class FeedPushDeliveryWorkerTest {
     }
 
     @Test
-    @DisplayName("같은 피드의 기기별 작업 4건을 동시에 보내고 중복 신호에도 워커는 4개만 실행한다")
-    void sendsFourJobsInParallel() throws Exception {
-        ThreadPoolTaskScheduler parallelScheduler = new FirebaseMessagingConfiguration().pushTaskScheduler();
+    @DisplayName("워커 수를 설정하면 그 수만큼만 실행을 예약한다")
+    void wakesConfiguredNumberOfWorkers() {
+        FeedPushDeliveryWorker configured = new FeedPushDeliveryWorker(queue, sender,
+                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, new PushWorkerProperties(6));
+
+        configured.onJobsQueued(new JpaFeedPushOutbox.JobsQueued());
+        configured.onJobsQueued(new JpaFeedPushOutbox.JobsQueued());
+
+        verify(scheduler, times(6)).execute(any(Runnable.class));
+    }
+
+    @Test
+    @DisplayName("설정한 워커 수만큼 같은 피드의 기기별 작업을 동시에 보내고 중복 신호에도 더 늘리지 않는다")
+    void sendsConfiguredNumberOfJobsInParallel() throws Exception {
+        int workers = 6;
+        PushWorkerProperties properties = new PushWorkerProperties(workers);
+        ThreadPoolTaskScheduler parallelScheduler = new FirebaseMessagingConfiguration().pushTaskScheduler(properties);
         parallelScheduler.initialize();
+        assertThat(parallelScheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(workers);
         FeedPushDeliveryWorker parallelWorker = new FeedPushDeliveryWorker(queue, sender,
-                Clock.fixed(NOW, ZoneOffset.UTC), parallelScheduler);
+                Clock.fixed(NOW, ZoneOffset.UTC), parallelScheduler, properties);
         AtomicInteger claims = new AtomicInteger();
         when(queue.claim(NOW)).thenAnswer(invocation -> {
-            if (claims.incrementAndGet() > 4) return Optional.empty();
+            if (claims.incrementAndGet() > workers) return Optional.empty();
             return Optional.of(new JdbcPushDeliveryQueue.Claim(UUID.randomUUID(), claim.eventId(),
                     claim.feedId(), claim.registrationId(), UUID.randomUUID(),
                     claim.lockedUntil(), 1, claim.publishedAt()));
         });
         when(queue.target(any(), eq(NOW))).thenReturn(Optional.of(target));
-        CountDownLatch sending = new CountDownLatch(4);
+        CountDownLatch sending = new CountDownLatch(workers);
         CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch completed = new CountDownLatch(4);
+        CountDownLatch completed = new CountDownLatch(workers);
         when(sender.send("F1", claim.eventId(), claim.feedId())).thenAnswer(invocation -> {
             sending.countDown();
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
@@ -125,8 +141,8 @@ class FeedPushDeliveryWorkerTest {
             release.countDown();
             parallelScheduler.shutdown();
         }
-        verify(sender, times(4)).send("F1", claim.eventId(), claim.feedId());
-        verify(queue, times(4)).sent(any(), eq(NOW));
+        verify(sender, times(workers)).send("F1", claim.eventId(), claim.feedId());
+        verify(queue, times(workers)).sent(any(), eq(NOW));
     }
 
     @Test

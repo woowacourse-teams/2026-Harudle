@@ -89,7 +89,8 @@ class FeedPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
                 Integer.class, feed.id())).isEqualTo(1);
 
         when(sender.send("FID-1", eventId, feed.id())).thenReturn("accepted-message-id");
-        new FeedPushDeliveryWorker(queue, sender, clock, mock(ThreadPoolTaskScheduler.class)).runBatch();
+        new FeedPushDeliveryWorker(queue, sender, clock, mock(ThreadPoolTaskScheduler.class),
+                new PushWorkerProperties(null)).runBatch();
 
         verify(sender).send("FID-1", eventId, feed.id());
         assertThat(status(feed.id())).isEqualTo("SENT");
@@ -108,7 +109,8 @@ class FeedPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         when(sender.send("FID-1", eventId, feed.id())).thenThrow(exception);
 
         Instant beforeRun = clock.instant();
-        new FeedPushDeliveryWorker(queue, sender, clock, mock(ThreadPoolTaskScheduler.class)).runBatch();
+        new FeedPushDeliveryWorker(queue, sender, clock, mock(ThreadPoolTaskScheduler.class),
+                new PushWorkerProperties(null)).runBatch();
 
         verify(sender).send("FID-1", eventId, feed.id());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM feeds WHERE id = ?", Integer.class, feed.id()))

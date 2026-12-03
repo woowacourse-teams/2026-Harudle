@@ -24,7 +24,6 @@ class FeedPushDeliveryWorker {
     private static final Logger log = LoggerFactory.getLogger(FeedPushDeliveryWorker.class);
     private static final Duration DEADLINE = Duration.ofHours(24);
     private static final int BATCH_SIZE = 100;
-    static final int WORKER_COUNT = 4;
 
     private final JdbcPushDeliveryQueue queue;
     private final FcmFeedPushSender sender;
@@ -32,14 +31,17 @@ class FeedPushDeliveryWorker {
     private final ThreadPoolTaskScheduler scheduler;
     private final FcmRetryPolicy retryPolicy = new FcmRetryPolicy();
     private final AtomicInteger activeWorkers = new AtomicInteger();
+    private final int workerCount;
 
     FeedPushDeliveryWorker(JdbcPushDeliveryQueue queue, FcmFeedPushSender sender,
                            @Qualifier("serviceClock") Clock clock,
-                           @Qualifier("pushTaskScheduler") ThreadPoolTaskScheduler scheduler) {
+                           @Qualifier("pushTaskScheduler") ThreadPoolTaskScheduler scheduler,
+                           PushWorkerProperties properties) {
         this.queue = queue;
         this.sender = sender;
         this.clock = clock;
         this.scheduler = scheduler;
+        this.workerCount = properties.count();
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -54,7 +56,7 @@ class FeedPushDeliveryWorker {
     }
 
     private void startDrains() {
-        for (int i = 0; i < WORKER_COUNT; i++) {
+        for (int i = 0; i < workerCount; i++) {
             if (!startWorker()) {
                 return;
             }
@@ -62,7 +64,7 @@ class FeedPushDeliveryWorker {
     }
 
     private boolean startWorker() {
-        if (activeWorkers.getAndUpdate(count -> Math.min(WORKER_COUNT, count + 1)) == WORKER_COUNT) {
+        if (activeWorkers.getAndUpdate(count -> Math.min(workerCount, count + 1)) == workerCount) {
             return false;
         }
         try {
