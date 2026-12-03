@@ -321,7 +321,7 @@ GOOGLE_APPLICATION_CREDENTIALS=/var/run/harudle/gcp-wif.json
   서비스와 같은 `serviceClock`에서 정합니다.
 - 여러 트랜잭션은 피드 → 회원 쌍 가드 → 세션과 기기 등록 → 좋아요 묶음 → 작업 순서로만 잠급니다. 탈퇴의 FK 연쇄 삭제처럼
   순서를 통제할 수 없는 교착 상태(`40P01`)는 `DeadlockRetryingTransactions`가 좋아요, 댓글, 차단, 기기 등록 해제,
-  로그아웃, 묶음 고정, 기한 만료 트랜잭션을 처음부터 최대 3번 실행해 처리합니다. 이미 트랜잭션 안에서 부르면 다시 실행하지 않습니다.
+  로그아웃, 묶음 고정, 기한 만료, 탈퇴 DB 삭제 트랜잭션을 처음부터 최대 3번 실행해 처리합니다. 이미 트랜잭션 안에서 부르면 다시 실행하지 않습니다.
 - 잠금 대기 제한 `INTERACTION_LOCK_TIMEOUT`(기본 `2s`)은 PostgreSQL `deadlock_timeout`(기본 `1s`)보다 길게 둡니다.
   같거나 짧으면 교착 상태가 `40P01` 대신 잠금 시간 초과(`55P03`, `503 DATABASE_LOCK_TIMEOUT`)로 끝나 재시도되지 않습니다.
 
