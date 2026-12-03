@@ -166,6 +166,26 @@ class FeedPushDeliveryWorkerTest {
     }
 
     @Test
+    @DisplayName("발송 중 스레드가 인터럽트되면 선점한 작업만 재시도로 돌리고 다음 작업은 선점하지 않는다")
+    void stopsClaimingAfterInterrupt() throws Exception {
+        when(queue.claim(NOW)).thenReturn(Optional.of(claim), Optional.of(claim));
+        when(sender.send("F1", feedMessage)).thenAnswer(invocation -> {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("가짜 푸시 발송 대기가 중단됐습니다.");
+        });
+
+        try {
+            assertThat(worker.runBatch()).isFalse();
+        } finally {
+            Thread.interrupted();
+        }
+
+        verify(queue, times(1)).claim(NOW);
+        verify(sender, times(1)).send("F1", feedMessage);
+        verify(queue, never()).sent(any(), any());
+    }
+
+    @Test
     @DisplayName("발송 작업이 100건을 넘으면 다음 주기를 기다리지 않고 남은 작업을 처리한다")
     void drainsMoreThanOneBatch() throws Exception {
         AtomicInteger calls = new AtomicInteger();
