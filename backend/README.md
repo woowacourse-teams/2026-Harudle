@@ -286,7 +286,11 @@ Firebase 프로젝트를 만들기 전에는 기본값으로 SDK 초기화를 �
 HARUDLE_PUSH_FCM_ENABLED=true
 FIREBASE_PROJECT_ID=your-firebase-project-id
 GOOGLE_APPLICATION_CREDENTIALS=/var/run/harudle/gcp-wif.json
+HARUDLE_PUSH_WORKER_COUNT=4
 ```
+
+`HARUDLE_PUSH_WORKER_COUNT`는 동시에 FCM 발송 작업을 처리하는 워커 수입니다. 기본값은 `4`이며 1 이상이어야 합니다.
+푸시 스케줄러 스레드 수도 같은 값을 씁니다. 값을 바꾸면 백엔드를 다시 시작합니다.
 
 `GOOGLE_APPLICATION_CREDENTIALS`는 Google 기본 인증 정보(ADC)를 읽을 수 있도록 백엔드 프로세스에
 설정합니다. EC2에서는 위에서 마운트한 WIF 파일을 사용하고, 연결된 서비스 계정에 FCM 전송 권한이
