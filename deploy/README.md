@@ -130,11 +130,17 @@ FCM 오류와 전송량 제한은 흉내 내지 않습니다.
 HARUDLE_PUSH_FCM_ENABLED=true
 HARUDLE_PUSH_SENDER=fake
 HARUDLE_PUSH_WORKER_COUNT=4
+HARUDLE_PUSH_LIKE_DIGEST_WINDOW=1m
 ```
+
+`HARUDLE_PUSH_WORKER_COUNT`는 시험할 워커 수로 바꿉니다. 기본 좋아요 묶음 시간 10분은 시험이 끝난 뒤에 닫히므로
+시험하는 동안 `1m`으로 줄입니다. 부하 시험 도구는 이 값이 60초를 넘으면 기기를 등록하지 않고 멈춥니다.
 
 가짜 발송 중에는 dev의 실제 회원 기기 작업도 FCM 없이 `SENT`로 처리되어 팀원의 dev 알림이 실제로 가지 않습니다.
 테스트 시간을 팀에 미리 알립니다. 테스트가 끝나면 바꾼 값을 테스트 전 값으로 되돌리고 백엔드 컨테이너를 재생성합니다.
-2026-12-03 확인 기준 dev는 `HARUDLE_PUSH_FCM_ENABLED=true`이므로 `HARUDLE_PUSH_SENDER=fake` 줄만 넣고 빼면 됩니다.
+2026-12-03 확인 기준 dev는 `HARUDLE_PUSH_FCM_ENABLED=true`이고 `HARUDLE_PUSH_SENDER`와 `HARUDLE_PUSH_WORKER_COUNT`는
+설정하지 않았습니다. `HARUDLE_PUSH_LIKE_DIGEST_WINDOW`는 바꾸기 전 값을 확인해 둡니다. 시험이 끝나면 넣은 줄은 빼고,
+원래 있던 줄은 확인해 둔 값으로 되돌립니다.
 
 ## 이미지 생성 작업 처리기 설정
 
