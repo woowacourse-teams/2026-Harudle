@@ -262,8 +262,11 @@ S3 prefix 변경은 기존 DB의 이미지·참조 이미지 Object Key를 자�
   Node.js는 24, pnpm은 11.20.0이다. 실제 앱은 배포 이미지 안의 런타임을 사용한다.
   현재 프론트엔드는 React 정적 파일을 제공하는 Nginx이며 Node.js SSR 전환은 적용하지 않았다.
 - `/opt/harudle/.env`는 기존 Dev 값을 복사한 뒤 DB 주소를 사설 IP로 변경했다.
-  소유자는 `root:root`, 권한은 `600`이다. `HARUDLE_PUSH_FCM_ENABLED=false`와
-  `FIREBASE_PROJECT_ID=harudle-2ef80`도 설정했다. 환경 변수 변경은 컨테이너 재생성 후 적용된다.
+  소유자는 `root:root`, 권한은 `600`이다. 구축 당시 `HARUDLE_PUSH_FCM_ENABLED=false`와
+  `FIREBASE_PROJECT_ID=harudle-2ef80`을 설정했다. 2026-12-03 확인 기준 dev와 prod 모두
+  `HARUDLE_PUSH_FCM_ENABLED=true`이며 실행 중인 백엔드 컨테이너에도 같은 값이 적용돼 있다.
+  두 환경은 같은 Firebase 프로젝트를 쓴다. `HARUDLE_PUSH_SENDER`와 `HARUDLE_PUSH_WORKER_COUNT`는 두 서버 모두
+  설정하지 않아 기본값(`fcm`, `4`)을 쓴다. 환경 변수 변경은 컨테이너 재생성 후 적용된다.
 - WIF 파일은 기존 Dev에서 `/etc/harudle/gcp/gcp-wif.json`으로 복사했다.
   소유자는 `root:10001`, 권한은 `640`이다. 백엔드 사용자 `10001:10001`이 읽을 수 있고,
   컨테이너의 `/var/run/harudle/gcp-wif.json`에 읽기 전용으로 마운트된다.
