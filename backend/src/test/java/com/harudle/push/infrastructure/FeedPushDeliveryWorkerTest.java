@@ -111,7 +111,8 @@ class FeedPushDeliveryWorkerTest {
     void sendsConfiguredNumberOfJobsInParallel() throws Exception {
         int workers = 6;
         PushWorkerProperties properties = new PushWorkerProperties(workers);
-        ThreadPoolTaskScheduler parallelScheduler = new FirebaseMessagingConfiguration().pushTaskScheduler(properties);
+        ThreadPoolTaskScheduler parallelScheduler = new FirebaseMessagingConfiguration(
+                new PushSenderProperties(null, null, null)).pushTaskScheduler(properties);
         parallelScheduler.initialize();
         assertThat(parallelScheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(workers);
         FeedPushDeliveryWorker parallelWorker = new FeedPushDeliveryWorker(queue, sender, fixation,
@@ -162,6 +163,26 @@ class FeedPushDeliveryWorkerTest {
         worker.onJobsQueued(new JpaFeedPushOutbox.JobsQueued());
 
         verify(scheduler).execute(any(Runnable.class));
+    }
+
+    @Test
+    @DisplayName("발송 중 스레드가 인터럽트되면 선점한 작업만 재시도로 돌리고 다음 작업은 선점하지 않는다")
+    void stopsClaimingAfterInterrupt() throws Exception {
+        when(queue.claim(NOW)).thenReturn(Optional.of(claim), Optional.of(claim));
+        when(sender.send("F1", feedMessage)).thenAnswer(invocation -> {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("가짜 푸시 발송 대기가 중단됐습니다.");
+        });
+
+        try {
+            assertThat(worker.runBatch()).isFalse();
+        } finally {
+            Thread.interrupted();
+        }
+
+        verify(queue, times(1)).claim(NOW);
+        verify(sender, times(1)).send("F1", feedMessage);
+        verify(queue, never()).sent(any(), any());
     }
 
     @Test

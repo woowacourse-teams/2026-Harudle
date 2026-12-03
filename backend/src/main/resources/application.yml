@@ -166,6 +166,10 @@ harudle:
       project-id: ${FIREBASE_PROJECT_ID:}
     worker:
       count: ${HARUDLE_PUSH_WORKER_COUNT:4}
+    sender:
+      mode: ${HARUDLE_PUSH_SENDER:fcm}
+      fake-latency-min: ${HARUDLE_PUSH_FAKE_LATENCY_MIN:400ms}
+      fake-latency-max: ${HARUDLE_PUSH_FAKE_LATENCY_MAX:600ms}
     like-digest:
       window: ${HARUDLE_PUSH_LIKE_DIGEST_WINDOW:10m}
     cleanup:

@@ -32,7 +32,7 @@ class FeedPushDeliveryWorker {
     private static final int BATCH_SIZE = 100;
 
     private final JdbcPushDeliveryQueue queue;
-    private final FcmFeedPushSender sender;
+    private final PushSender sender;
     private final LikeDigestFixation fixation;
     private final PublicNicknameReader nicknames;
     private final Clock clock;
@@ -41,7 +41,7 @@ class FeedPushDeliveryWorker {
     private final AtomicInteger activeWorkers = new AtomicInteger();
     private final int workerCount;
 
-    FeedPushDeliveryWorker(JdbcPushDeliveryQueue queue, FcmFeedPushSender sender, LikeDigestFixation fixation,
+    FeedPushDeliveryWorker(JdbcPushDeliveryQueue queue, PushSender sender, LikeDigestFixation fixation,
                            PublicNicknameReader nicknames,
                            @Qualifier("serviceClock") Clock clock,
                            @Qualifier("pushTaskScheduler") ThreadPoolTaskScheduler scheduler,
@@ -108,6 +108,10 @@ class FeedPushDeliveryWorker {
     boolean runBatch() {
         queue.expire(clock.instant());
         for (int processed = 0; processed < BATCH_SIZE; processed++) {
+            // 종료 중 인터럽트된 스레드는 대기 없이 발송이 실패하므로 남은 작업을 더 선점하지 않는다.
+            if (Thread.currentThread().isInterrupted()) {
+                return false;
+            }
             Optional<JdbcPushDeliveryQueue.Claim> claim = queue.claim(clock.instant());
             if (claim.isEmpty()) {
                 return false;

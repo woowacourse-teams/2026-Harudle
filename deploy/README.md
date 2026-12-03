@@ -110,6 +110,38 @@ FCM이 켜져 있으면(`HARUDLE_PUSH_FCM_ENABLED=true`) 백엔드 앱 안의 �
 값을 바꾸면 백엔드 컨테이너를 재생성합니다. 수치의 근거와 변경 전 확인 절차는
 [워커 수 재산정 기록](<../backend/docs/adr/푸시 알림/2026-12-03-푸시 워커 수를 발송 기록으로 다시 정함-이산.md>)을 따릅니다.
 
+### dev 부하 테스트용 가짜 발송
+
+dev에서 워커 수에 따른 서버 자원과 DB 연결 사용을 잴 때는 FCM 대신 가짜 발송기를 씁니다.
+가짜 발송기는 Firebase를 초기화하지 않고, 정한 범위에서 무작위로 기다린 뒤 작업을 `SENT`로 처리합니다.
+FCM 오류와 전송량 제한은 흉내 내지 않습니다.
+
+| 환경 변수 | 기본값 | 역할 |
+| --- | --- | --- |
+| `HARUDLE_PUSH_SENDER` | `fcm` | 발송 방식입니다. `fcm` 또는 `fake`입니다. `HARUDLE_PUSH_FCM_ENABLED=true`일 때만 검사하며, 다른 값이면 앱 시작에 실패합니다. `HARUDLE_PUSH_SENDER=`처럼 빈 값이면 발송기가 만들어지지 않아 원인이 드러나지 않는 객체 없음 오류로 시작에 실패하므로, 쓰지 않을 때는 줄을 지우거나 `fcm`으로 둡니다. |
+| `HARUDLE_PUSH_FAKE_LATENCY_MIN` | `400ms` | 가짜 발송 한 건의 최소 대기 시간입니다. 0 이상이어야 합니다. |
+| `HARUDLE_PUSH_FAKE_LATENCY_MAX` | `600ms` | 가짜 발송 한 건의 최대 대기 시간입니다. 최소값보다 작으면 앱 시작에 실패합니다. |
+
+기본 대기 범위는 prod 발송 기록에서 잰 한 건 처리 시간(평균 약 0.4초, p95 약 0.58초)입니다.
+`fake`는 `DEPLOY_ENV=dev`에서만 허용하며, 그 밖의 환경에서는 앱 시작에 실패합니다.
+워커와 댓글, 좋아요 작업은 `HARUDLE_PUSH_FCM_ENABLED=true`일 때만 동작하므로 두 값을 함께 바꿉니다.
+
+```dotenv
+HARUDLE_PUSH_FCM_ENABLED=true
+HARUDLE_PUSH_SENDER=fake
+HARUDLE_PUSH_WORKER_COUNT=4
+HARUDLE_PUSH_LIKE_DIGEST_WINDOW=1m
+```
+
+`HARUDLE_PUSH_WORKER_COUNT`는 시험할 워커 수로 바꿉니다. 기본 좋아요 묶음 시간 10분은 시험이 끝난 뒤에 닫히므로
+시험하는 동안 `1m`으로 줄입니다. 부하 시험 도구는 이 값이 60초를 넘으면 기기를 등록하지 않고 멈춥니다.
+
+가짜 발송 중에는 dev의 실제 회원 기기 작업도 FCM 없이 `SENT`로 처리되어 팀원의 dev 알림이 실제로 가지 않습니다.
+테스트 시간을 팀에 미리 알립니다. 테스트가 끝나면 바꾼 값을 테스트 전 값으로 되돌리고 백엔드 컨테이너를 재생성합니다.
+2026-12-03 확인 기준 dev는 `HARUDLE_PUSH_FCM_ENABLED=true`이고 `HARUDLE_PUSH_SENDER`와 `HARUDLE_PUSH_WORKER_COUNT`는
+설정하지 않았습니다. `HARUDLE_PUSH_LIKE_DIGEST_WINDOW`는 바꾸기 전 값을 확인해 둡니다. 시험이 끝나면 넣은 줄은 빼고,
+원래 있던 줄은 확인해 둔 값으로 되돌립니다.
+
 ## 이미지 생성 작업 처리기 설정
 
 작업 처리기는 기존 백엔드 앱 안에서 DB의 `PENDING` 작업을 찾아 실행합니다.

@@ -118,6 +118,8 @@ DB 구조 정보로 확인한다. 사용자 테이블의 전체 COUNT나 JOIN은
 FCM 푸시 워커 수는 `HARUDLE_PUSH_WORKER_COUNT`(기본 `4`)로 정하며 푸시 스케줄러 스레드 수도 같은 값을 쓴다.
 1 미만이면 앱 시작에 실패한다. 바꾸면 백엔드 컨테이너를 재생성한다. 2026-12-03 prod 발송 기록 측정으로
 600건을 60초 안에 보내는 기준의 적정값을 6으로 계산했지만, dev 부하 테스트 전이라 서버 `.env`에는 적용하지 않았다.
+dev 부하 테스트는 `HARUDLE_PUSH_SENDER=fake`로 FCM 대신 400~600ms를 기다리는 가짜 발송기를 쓴다.
+Firebase를 초기화하지 않으며 `DEPLOY_ENV=dev`가 아니면 앱 시작에 실패한다. 서버 `.env`에는 적용하지 않았다.
 근거와 절차는 [deploy/README.md](deploy/README.md#푸시-발송-워커-설정)를 따른다.
 
 이미지 비동기 작업 처리기는 같은 백엔드 앱 안에서 앱 시작 시 항상 등록된다.
@@ -260,8 +262,11 @@ S3 prefix 변경은 기존 DB의 이미지·참조 이미지 Object Key를 자�
   Node.js는 24, pnpm은 11.20.0이다. 실제 앱은 배포 이미지 안의 런타임을 사용한다.
   현재 프론트엔드는 React 정적 파일을 제공하는 Nginx이며 Node.js SSR 전환은 적용하지 않았다.
 - `/opt/harudle/.env`는 기존 Dev 값을 복사한 뒤 DB 주소를 사설 IP로 변경했다.
-  소유자는 `root:root`, 권한은 `600`이다. `HARUDLE_PUSH_FCM_ENABLED=false`와
-  `FIREBASE_PROJECT_ID=harudle-2ef80`도 설정했다. 환경 변수 변경은 컨테이너 재생성 후 적용된다.
+  소유자는 `root:root`, 권한은 `600`이다. 구축 당시 `HARUDLE_PUSH_FCM_ENABLED=false`와
+  `FIREBASE_PROJECT_ID=harudle-2ef80`을 설정했다. 2026-12-03 확인 기준 dev와 prod 모두
+  `HARUDLE_PUSH_FCM_ENABLED=true`이며 실행 중인 백엔드 컨테이너에도 같은 값이 적용돼 있다.
+  두 환경은 같은 Firebase 프로젝트를 쓴다. `HARUDLE_PUSH_SENDER`와 `HARUDLE_PUSH_WORKER_COUNT`는 두 서버 모두
+  설정하지 않아 기본값(`fcm`, `4`)을 쓴다. 환경 변수 변경은 컨테이너 재생성 후 적용된다.
 - WIF 파일은 기존 Dev에서 `/etc/harudle/gcp/gcp-wif.json`으로 복사했다.
   소유자는 `root:10001`, 권한은 `640`이다. 백엔드 사용자 `10001:10001`이 읽을 수 있고,
   컨테이너의 `/var/run/harudle/gcp-wif.json`에 읽기 전용으로 마운트된다.

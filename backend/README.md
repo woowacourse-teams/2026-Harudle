@@ -292,6 +292,10 @@ HARUDLE_PUSH_WORKER_COUNT=4
 `HARUDLE_PUSH_WORKER_COUNT`는 동시에 FCM 발송 작업을 처리하는 워커 수입니다. 기본값은 `4`이며 1 이상이어야 합니다.
 푸시 스케줄러 스레드 수도 같은 값을 씁니다. 값을 바꾸면 백엔드를 다시 시작합니다.
 
+`HARUDLE_PUSH_SENDER=fake`로 두면 Firebase를 초기화하지 않고, `HARUDLE_PUSH_FAKE_LATENCY_MIN`부터
+`HARUDLE_PUSH_FAKE_LATENCY_MAX`(기본 `400ms`~`600ms`) 사이를 기다린 뒤 성공으로 처리하는 가짜 발송기를 씁니다.
+dev 부하 테스트 전용이며 `DEPLOY_ENV=dev`가 아니면 앱 시작에 실패합니다. 기본값은 `fcm`입니다.
+
 `GOOGLE_APPLICATION_CREDENTIALS`는 Google 기본 인증 정보(ADC)를 읽을 수 있도록 백엔드 프로세스에
 설정합니다. EC2에서는 위에서 마운트한 WIF 파일을 사용하고, 연결된 서비스 계정에 FCM 전송 권한이
 있어야 합니다. 로컬에서는 `gcloud auth application-default login`으로 만든 ADC도 사용할 수 있습니다.
