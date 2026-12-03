@@ -118,7 +118,11 @@ app:
 
 harudle:
   database:
-    interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:1s}
+    interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:2s}
+    deadlock-retry:
+      attempts: ${DEADLOCK_RETRY_ATTEMPTS:3}
+      backoff-min: ${DEADLOCK_RETRY_BACKOFF_MIN:10ms}
+      backoff-max: ${DEADLOCK_RETRY_BACKOFF_MAX:50ms}
   character:
     generation:
       enabled: ${CHARACTER_PROFILE_GENERATION_ENABLED:false}
@@ -162,6 +166,12 @@ harudle:
       project-id: ${FIREBASE_PROJECT_ID:}
     worker:
       count: ${HARUDLE_PUSH_WORKER_COUNT:4}
+    like-digest:
+      window: ${HARUDLE_PUSH_LIKE_DIGEST_WINDOW:10m}
+    cleanup:
+      cron: "${HARUDLE_PUSH_CLEANUP_CRON:0 0 5 * * *}"
+      zone: "${HARUDLE_PUSH_CLEANUP_ZONE:Asia/Seoul}"
+      retention: ${HARUDLE_PUSH_CLEANUP_RETENTION:7d}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}

@@ -102,6 +102,21 @@ class NotificationServiceTest {
     }
 
     @Test
+    void commentNotificationForParticipantUsesParticipantMessage() {
+        listReady();
+        UUID second = UUID.randomUUID();
+        when(repository.findAfter(RECIPIENT, Optional.empty(), 21)).thenReturn(List.of(
+                new NotificationSnapshot(FIRST, RECIPIENT, null, FEED, Type.COMMENT, NOW, null, false),
+                new NotificationSnapshot(second, RECIPIENT, null, FEED, Type.COMMENT, NOW, null, true)));
+
+        var items = service.list(RECIPIENT, null, 20).items();
+
+        assertThat(items.getFirst().message()).isEqualTo("탈퇴한 회원이 참여한 피드에 댓글을 남겼습니다.");
+        assertThat(items.getFirst().type()).isEqualTo(Type.COMMENT);
+        assertThat(items.getLast().message()).isEqualTo("탈퇴한 회원이 댓글을 남겼습니다.");
+    }
+
+    @Test
     void withdrawnActorsAreNullableAndDoNotRequireProfileIntegration() {
         listReady();
         UUID second = UUID.randomUUID();
@@ -285,6 +300,6 @@ class NotificationServiceTest {
     }
 
     private NotificationSnapshot snapshot(UUID id, UUID actor, Type type, Instant readAt) {
-        return new NotificationSnapshot(id, RECIPIENT, actor, FEED, type, NOW, readAt);
+        return new NotificationSnapshot(id, RECIPIENT, actor, FEED, type, NOW, readAt, true);
     }
 }

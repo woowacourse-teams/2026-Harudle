@@ -298,6 +298,42 @@ HARUDLE_PUSH_WORKER_COUNT=4
 인증 파일과 비밀 키는 저장소에 커밋하지 않습니다. 웹 클라이언트의 Firebase 설정, VAPID 키와
 알림 권한 요청은 별도로 준비해야 합니다. 현재 SDK 설정만으로는 실제 푸시가 발송되지 않습니다.
 
+### 좋아요와 댓글 푸시
+
+새 피드 푸시와 같은 `notification_outbox`와 워커 4개로 좋아요와 댓글 푸시를 보냅니다. 인앱 알림은 그대로 기록하며,
+푸시 발송 결과와 인앱 알림의 읽음 상태는 서로 영향을 주지 않습니다.
+
+- **좋아요**: 인앱 LIKE가 새로 기록되면 `(피드 작성자, 피드)`의 `like_push_digests` 묶음에 넣습니다. 열린 묶음이 없으면
+  첫 좋아요 시각부터 `harudle.push.like-digest.window`(기본 `10m`) 뒤로 기기별 `LIKE_DIGEST` 작업을 예약합니다.
+  워커가 처음 점유할 때 개수와 가장 최근 작성자를 고정하고 묶음을 `SENT` 또는 `SKIPPED`로 닫습니다.
+  취소된 좋아요, 탈퇴 회원, 수신자와 차단 관계인 회원, 수신자 본인의 좋아요는 세지 않습니다.
+  `harudle.push.fcm.enabled=false`면 묶음과 작업을 만들지 않습니다.
+- **댓글**: 피드 작성자와 유효한 댓글을 단 참여자 모두에게 인원 제한 없이
+  인앱 COMMENT와 기기별 `COMMENT_CREATED` 작업을 댓글마다 예약합니다. 댓글 작성자 본인, 탈퇴 회원,
+  댓글 작성자나 피드 작성자와 차단 관계인 회원은 뺍니다. 참여자에게 보이는 인앱 문구는 `참여한 피드에 댓글을 남겼습니다.`입니다.
+  수신자 목록은 UUID 배열 하나(`= ANY(...)`)로 보내므로 JDBC 바인드 값 한도(65,535)와 무관합니다.
+  `harudle.push.fcm.enabled=false`면 인앱 알림만 저장하고 푸시 작업은 만들지 않습니다.
+- 푸시에는 제목과 본문, `data`의 `type`, `eventId`, `feedId`(좋아요는 `likeCount`)만 넣습니다. 댓글 내용과 일기 원문은 넣지 않으며,
+  닉네임은 발송할 때 `PublicNicknameReader`로 닉네임만 다시 읽습니다. 좋아요에서 닉네임을 쓸 수 없으면 여러 명은
+  `3명이 좋아요를 눌렀어요.`처럼 인원만 적고, 한 명이면 보내지 않습니다. 댓글 닉네임이 비어 있으면 보내지 않고
+  `NICKNAME_UNAVAILABLE`로 다시 시도합니다. 닉네임 조회 중 오류가 나면 알림 종류와 관계없이 `NICKNAME_LOOKUP_FAILED`로
+  다시 시도합니다. 프로필 이미지 서명 주소는 만들지 않습니다.
+- 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
+  좋아요는 묶음 발송 예정 시각입니다. 점유한 작업이 발송 전에 기한을 넘겨도 주기 만료와 같은 경로로 끝내며,
+  `LIKE_DIGEST`면 열린 묶음도 닫습니다.
+- 끝난 작업과 닫힌 좋아요 묶음은 `FinishedPushCleanupScheduler`가 매일 05:00(KST)에 지웁니다. 끝난 지
+  `harudle.push.cleanup.retention`(기본 `7d`)이 지난 행만 1,000행씩 나눠 지우고, 보내지 않은 작업이 남은 묶음은 남깁니다.
+  `harudle.push.cleanup.cron`을 `-`로 두면 끕니다.
+- 피드와 회원 쌍 가드 잠금은 서비스가 얻고, 푸시 저장소는 좋아요 묶음과 작업만 잠급니다. 취소 시각과 묶음 종료 시각은
+  서비스와 같은 `serviceClock`에서 정합니다.
+- 여러 트랜잭션은 피드 → 회원 쌍 가드 → 세션과 기기 등록 → 좋아요 묶음 → 작업 순서로만 잠급니다. 탈퇴의 FK 연쇄 삭제처럼
+  순서를 통제할 수 없는 교착 상태(`40P01`)는 `DeadlockRetryingTransactions`가 좋아요, 댓글, 차단, 기기 등록 해제,
+  로그아웃, 묶음 고정, 기한 만료, 탈퇴 DB 삭제 트랜잭션을 처음부터 최대 3번 실행해 처리합니다. 이미 트랜잭션 안에서 부르면 다시 실행하지 않습니다.
+- 잠금 대기 제한 `INTERACTION_LOCK_TIMEOUT`(기본 `2s`)은 PostgreSQL `deadlock_timeout`(기본 `1s`)보다 길게 둡니다.
+  같거나 짧으면 교착 상태가 `40P01` 대신 잠금 시간 초과(`55P03`, `503 DATABASE_LOCK_TIMEOUT`)로 끝나 재시도되지 않습니다.
+
+배포 전 확인과 이전 배포본으로 되돌리는 절차는 [배포 안내](../deploy/README.md#좋아요와-댓글-푸시)를 따릅니다.
+
 ## Qwen 스토리보드 어댑터
 
 `QwenStoryboardGenerator`는 기존 `StoryboardGenerator`를 구현합니다. Gemini와 Qwen 모두

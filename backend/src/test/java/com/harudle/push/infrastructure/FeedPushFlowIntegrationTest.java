@@ -11,6 +11,7 @@ import com.google.firebase.messaging.MessagingErrorCode;
 import com.harudle.category.service.port.CategoryReader;
 import com.harudle.feed.service.FeedPublicationService;
 import com.harudle.feed.service.dto.FeedResult;
+import com.harudle.profile.service.port.PublicNicknameReader;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.support.ServiceIntegrationTestSupport;
 import java.net.URI;
@@ -37,6 +38,8 @@ class FeedPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private FeedPublicationService publication;
     @Autowired private JdbcPushDeliveryQueue queue;
+    @Autowired private LikeDigestFixation fixation;
+    @Autowired private PublicNicknameReader nicknameReader;
     @Autowired @Qualifier("serviceClock") private Clock clock;
     @MockitoBean private CategoryReader categories;
     @MockitoBean private PublicProfileReader profiles;
@@ -88,11 +91,13 @@ class FeedPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_outbox WHERE feed_id = ?",
                 Integer.class, feed.id())).isEqualTo(1);
 
-        when(sender.send("FID-1", eventId, feed.id())).thenReturn("accepted-message-id");
-        new FeedPushDeliveryWorker(queue, sender, clock, mock(ThreadPoolTaskScheduler.class),
+        when(sender.send("FID-1", PushMessageComposer.feedPublished(eventId, feed.id())))
+                .thenReturn("accepted-message-id");
+        new FeedPushDeliveryWorker(queue, sender, fixation, nicknameReader, clock,
+                mock(ThreadPoolTaskScheduler.class),
                 new PushWorkerProperties(null)).runBatch();
 
-        verify(sender).send("FID-1", eventId, feed.id());
+        verify(sender).send("FID-1", PushMessageComposer.feedPublished(eventId, feed.id()));
         assertThat(status(feed.id())).isEqualTo("SENT");
         assertThat(jdbc.queryForObject("SELECT sent_at IS NOT NULL FROM notification_outbox WHERE feed_id = ?",
                 Boolean.class, feed.id())).isTrue();
@@ -106,13 +111,14 @@ class FeedPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         FirebaseMessagingException exception = mock(FirebaseMessagingException.class);
         when(exception.getMessagingErrorCode()).thenReturn(MessagingErrorCode.UNAVAILABLE);
         when(exception.getErrorCode()).thenReturn(ErrorCode.UNAVAILABLE);
-        when(sender.send("FID-1", eventId, feed.id())).thenThrow(exception);
+        when(sender.send("FID-1", PushMessageComposer.feedPublished(eventId, feed.id()))).thenThrow(exception);
 
         Instant beforeRun = clock.instant();
-        new FeedPushDeliveryWorker(queue, sender, clock, mock(ThreadPoolTaskScheduler.class),
+        new FeedPushDeliveryWorker(queue, sender, fixation, nicknameReader, clock,
+                mock(ThreadPoolTaskScheduler.class),
                 new PushWorkerProperties(null)).runBatch();
 
-        verify(sender).send("FID-1", eventId, feed.id());
+        verify(sender).send("FID-1", PushMessageComposer.feedPublished(eventId, feed.id()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM feeds WHERE id = ?", Integer.class, feed.id()))
                 .isEqualTo(1);
         assertThat(status(feed.id())).isEqualTo("PENDING");
