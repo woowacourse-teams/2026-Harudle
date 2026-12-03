@@ -58,7 +58,9 @@ k6 준비 단계가 기기마다 refresh로 새 로그인 세션을 만들고 �
 작업을 만듭니다. `HARUDLE_PUSH_SENDER=fake`이면 FCM을 호출하지 않고 400~600ms 뒤 성공으로 기록합니다.
 `fcm`이면 실제 dev 사용자에게 알림이 가고 테스트 기기는 모두 실패합니다. k6 준비 단계는 첫 기기를 등록하기 전에 `/api/v1/load-test/ai-stub`의 `pushSender`가 `fake`이고 `pushEnabled`가 `true`인지 확인하고, 아니면 등록 없이 멈춥니다. dev `/opt/harudle/.env`에
 `HARUDLE_PUSH_FCM_ENABLED=true`, `HARUDLE_PUSH_SENDER=fake`, 시험할 `HARUDLE_PUSH_WORKER_COUNT`를 넣고
-백엔드 컨테이너를 재생성합니다. 시험이 끝나면 원래 값으로 되돌리고 다시 재생성합니다. 설정 방법은
+백엔드 컨테이너를 재생성합니다. 시험이 끝나면 원래 값으로 되돌리고 다시 재생성합니다.
+가짜 발송기를 켠 동안에는 팀원의 dev 좋아요, 댓글, 새 피드 알림도 실제로 가지 않고 `SENT`로 기록되므로
+시험 시간을 팀에 미리 알립니다. 설정 방법은
 `deploy/README.md`의 푸시 발송 워커 설정을 따릅니다.
 
 기기 수나 워커 수를 바꿀 때마다 실행 이름을 새로 정해 아래 순서를 반복합니다.
@@ -68,6 +70,8 @@ k6 준비 단계가 기기마다 refresh로 새 로그인 세션을 만들고 �
 2. EC2에서 `sudo python3 /opt/harudle/load-test/ec2.py push-tokens push600`으로 두 번째 기기 토큰을 넣습니다.
    1,200대 이하에서도 실행해 두며, 쓰지 않은 토큰은 정리할 때 지워집니다.
 3. 로컬에서 `bash load-test/run.sh push push600 members1200 600`을 실행합니다. 마지막 값이 기기 수이며 200부터 2,400까지 받습니다.
+   준비 단계가 중간에 실패하면 이미 갱신한 refresh token은 다시 쓸 수 없고, `push-tokens`도 같은 실행에는 토큰을 다시 넣지 않습니다.
+   k6를 멈춘 뒤 정리하고 새 실행 이름으로 1번부터 다시 합니다.
 4. k6가 끝나면 EC2에서 `sudo python3 /opt/harudle/load-test/ec2.py push-report push600`을 실행합니다.
    게시한 피드마다 작업 수, 성공, 미완료, 실패, 재시도 수, 게시부터 발송까지의 p50과 p95, 마지막 발송 시간,
    60초 안에 끝났는지를 보여 주고 `runs/push600/push-report.json`에 저장합니다. 이 명령은 읽기 전용 트랜잭션으로 조회합니다.
