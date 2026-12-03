@@ -100,6 +100,20 @@ class JpaCommentRepository implements CommentRepository {
                    OR (c.created_at = :afterCreatedAt AND c.id > :afterId))
             """;
     private static final String ORDER_QUERY = " ORDER BY c.created_at ASC, c.id ASC";
+    // 차단 조건은 참여자와 이번 댓글 작성자(:actorId), 참여자와 피드 작성자(:feedAuthorId) 사이의 양방향이다.
+    private static final String PUSH_PARTICIPANTS_QUERY = """
+            SELECT DISTINCT c.author_id
+            FROM comments c
+            JOIN users participant ON participant.id = c.author_id AND participant.deleted_at IS NULL
+            WHERE c.feed_id = :feedId AND c.deleted_at IS NULL AND c.author_id IS NOT NULL
+              AND c.author_id <> :actorId AND c.author_id <> :feedAuthorId
+              AND NOT EXISTS (SELECT 1 FROM moderation_states moderation
+                  WHERE moderation.target_type = 'COMMENT' AND moderation.target_id = c.id
+                    AND moderation.restricted)
+              AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                  WHERE (b.blocker_id = c.author_id AND b.blocked_id IN (:actorId, :feedAuthorId))
+                     OR (b.blocked_id = c.author_id AND b.blocker_id IN (:actorId, :feedAuthorId)))
+            """;
 
     private final EntityManager entityManager;
     private final DevTestDataVisibility visibility;
@@ -190,6 +204,19 @@ class JpaCommentRepository implements CommentRepository {
                 .setParameter("afterId", value.id()));
         List<Object[]> rows = query.getResultList();
         return rows.stream().map(JpaCommentRepository::snapshot).toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    @SuppressWarnings("unchecked")
+    public List<UUID> findPushParticipants(UUID feedId, UUID actorId, UUID feedAuthorId) {
+        Objects.requireNonNull(feedId, "feedId는 필수입니다.");
+        Objects.requireNonNull(actorId, "actorId는 필수입니다.");
+        Objects.requireNonNull(feedAuthorId, "feedAuthorId는 필수입니다.");
+        return entityManager.createNativeQuery(PUSH_PARTICIPANTS_QUERY, UUID.class)
+                .setParameter("feedId", feedId).setParameter("actorId", actorId)
+                .setParameter("feedAuthorId", feedAuthorId)
+                .getResultList();
     }
 
     @Override

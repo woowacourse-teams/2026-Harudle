@@ -389,7 +389,8 @@ class CommentPersistenceTest extends FeedInteractionPersistenceTestSupport {
                 .andExpect(jsonPath("$.nextCursor").value((Object) null));
         assertThat(profiles.callCount()).isEqualTo(2);
         assertThat(profiles.lastRequestedIds()).containsExactly(activeCommenter);
-        assertState(4, 4);
+        // 피드 작성자 4건과, 앞서 댓글을 단 참여자에게 간 스레드 알림 3건이다.
+        assertState(4, 7);
         assertThat(jdbc.queryForList("SELECT id FROM comments WHERE feed_id = ? AND deleted_at IS NULL "
                 + "ORDER BY created_at, id", UUID.class, feedId)).containsExactlyElementsOf(commentIds);
         assertThat(jdbc.queryForList("SELECT id FROM notifications WHERE feed_id = ? ORDER BY id", UUID.class, feedId))
@@ -460,7 +461,7 @@ class CommentPersistenceTest extends FeedInteractionPersistenceTestSupport {
         assertThat(profiles.lastRequestedIds()).containsExactlyInAnyOrder(commenterId, activeCommenter);
         assertThat(intValue("SELECT count(*) FROM users WHERE id = ? AND deleted_at IS NOT NULL", commenterId))
                 .isEqualTo(1);
-        assertState(2, 2);
+        assertState(2, 3);
 
         mockMvc.perform(bearer(get(commentsPath())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(2)))
@@ -473,7 +474,7 @@ class CommentPersistenceTest extends FeedInteractionPersistenceTestSupport {
                 .andExpect(jsonPath("$.items[1].author.id").value(activeCommenter.toString()));
         assertThat(profiles.callCount()).isEqualTo(2);
         assertThat(profiles.lastRequestedIds()).containsExactly(activeCommenter);
-        assertState(2, 2);
+        assertState(2, 3);
     }
 
     @Test
@@ -577,17 +578,20 @@ class CommentPersistenceTest extends FeedInteractionPersistenceTestSupport {
         var external = service.create(commenterId, feedId, "타인의 댓글");
         var own = service.create(feedAuthorId, feedId, "자기 댓글");
 
-        assertState(2, 1);
-        assertThat(uuidValue("SELECT source_action_id FROM notifications WHERE feed_id = ?", feedId))
-                .isEqualTo(external.id());
-        assertThat(uuidValue("SELECT recipient_user_id FROM notifications WHERE feed_id = ?", feedId))
+        // 피드 작성자는 자기 댓글 알림을 받지 않고, 앞서 댓글을 단 참여자가 스레드 알림을 받는다.
+        assertState(2, 2);
+        assertThat(uuidValue("SELECT recipient_user_id FROM notifications WHERE source_action_id = ?", external.id()))
                 .isEqualTo(feedAuthorId);
-        assertThat(uuidValue("SELECT actor_user_id FROM notifications WHERE feed_id = ?", feedId))
+        assertThat(uuidValue("SELECT actor_user_id FROM notifications WHERE source_action_id = ?", external.id()))
                 .isEqualTo(commenterId);
-        assertThat(jdbc.queryForObject("SELECT type FROM notifications WHERE feed_id = ?", String.class, feedId))
-                .isEqualTo("COMMENT");
+        assertThat(uuidValue("SELECT recipient_user_id FROM notifications WHERE source_action_id = ?", own.id()))
+                .isEqualTo(commenterId);
+        assertThat(intValue("SELECT count(*) FROM notifications WHERE feed_id = ? AND recipient_user_id = ? "
+                + "AND actor_user_id = ?", feedId, feedAuthorId, feedAuthorId)).isZero();
+        assertThat(jdbc.queryForList("SELECT DISTINCT type FROM notifications WHERE feed_id = ?", String.class, feedId))
+                .containsExactly("COMMENT");
         service.delete(commenterId, external.id());
-        assertState(1, 1);
+        assertState(1, 2);
         assertThat(service.list(feedId, null, null, 20).items().getFirst().id()).isEqualTo(own.id());
     }
 

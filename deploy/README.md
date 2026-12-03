@@ -872,6 +872,87 @@ HTTP 연결 확인 후 Certbot으로 인증서를 설정합니다.
 sudo certbot --nginx -d harudle.com -d www.harudle.com
 ```
 
+## 좋아요와 댓글 푸시
+
+V49부터 좋아요와 댓글 알림도 기존 `notification_outbox`와 푸시 워커로 보냅니다. 인앱 알림 기록은 그대로입니다.
+
+| 환경 변수 | 기본값 | 역할 |
+| --- | --- | --- |
+| `HARUDLE_PUSH_LIKE_DIGEST_WINDOW` | `10m` | 피드마다 첫 좋아요부터 모으는 시간입니다. 0보다 커야 합니다. |
+| `HARUDLE_PUSH_CLEANUP_CRON` | `0 0 5 * * *` | 끝난 푸시 작업 정리 시각입니다. `-`이면 예약 실행을 끕니다. |
+| `HARUDLE_PUSH_CLEANUP_ZONE` | `Asia/Seoul` | 정리 시각의 시간대입니다. |
+| `HARUDLE_PUSH_CLEANUP_RETENTION` | `7d` | 끝난 뒤 보관하는 기간입니다. 0보다 커야 합니다. |
+| `INTERACTION_LOCK_TIMEOUT` | `2s` | 좋아요, 댓글, 차단, 게시 요청의 잠금 하나를 기다리는 한도입니다. DB의 `deadlock_timeout`(기본 `1s`)보다 길어야 교착 상태가 재시도됩니다. |
+| `DEADLOCK_RETRY_ATTEMPTS` | `3` | 교착 상태(`40P01`)로 중단된 트랜잭션의 총 시도 횟수입니다. |
+| `DEADLOCK_RETRY_BACKOFF_MIN`, `DEADLOCK_RETRY_BACKOFF_MAX` | `10ms`, `50ms` | 다시 시도하기 전 무작위 대기 범위입니다. |
+
+- `HARUDLE_PUSH_FCM_ENABLED=false`인 환경에서는 좋아요 묶음(`like_push_digests`)과 `LIKE_DIGEST` 작업을 만들지 않습니다.
+  댓글 작업은 새 피드 작업처럼 저장되지만 워커가 없어 보내지 않습니다.
+- 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
+  좋아요는 묶음 발송 예정 시각입니다.
+- 끝난 작업(`SENT`, `CANCELLED`, `FAILED`)과 닫힌 좋아요 묶음(`SENT`, `SKIPPED`)은 보관 기간이 지나면 매일 지웁니다.
+  묶음은 보내지 않은 작업이 남아 있으면 지우지 않습니다. 1,000행씩 나눠 지우고, 결과는 `event=push_cleanup_run` 로그에
+  `deletedJobs`, `deletedDigests`로 남습니다. 실패하면 `event=push_cleanup_failed`를 남기고 다음 날 다시 실행합니다.
+  DB 백업 타이머(04:00)와 겹치지 않도록 기본 시각을 05:00으로 둡니다. FCM이 꺼진 환경에서도 실행합니다.
+- 환경 변수를 바꾸면 백엔드 컨테이너를 재생성합니다.
+
+### V50 배포 전 확인
+
+V50은 정리에 쓰는 부분 인덱스 두 개를 `notification_outbox`와 `like_push_digests`에 만듭니다. Flyway는 한 트랜잭션으로
+실행하므로 인덱스를 만드는 동안 두 표의 쓰기(워커 상태 변경, 새 알림 예약)가 기다립니다. V49와 같은 기준으로
+`notification_outbox` 전체 행이 **10만 행 이하**이면 그대로 배포합니다. 넘으면 V50을 트랜잭션 밖
+`CREATE INDEX CONCURRENTLY`로 바꿔 격리 복원 DB에서 실행 시간을 먼저 잽니다. 첫 정리 실행은 그동안 쌓인 끝난 행을 한 번에
+지우므로, 행이 많다면 첫 실행 뒤 `event=push_cleanup_run` 로그의 소요 시간을 확인합니다.
+
+### V49 배포 전 확인
+
+V49는 `notification_outbox`에 기본값이 있는 `deadline_base_at`을 추가하고, `PENDING`과 `PROCESSING` 작업만 피드 게시
+시각으로 채웁니다. 이미 끝난 작업은 다시 쓰지 않습니다. Flyway는 스크립트 전체를 한 트랜잭션으로 실행하므로,
+**마이그레이션 전체가 `notification_outbox`의 `ACCESS EXCLUSIVE` 잠금 아래에서 실행됩니다**. 첫 `ALTER TABLE`이 얻은
+잠금을 이벤트 종류 CHECK 교체(전체 행 검사), 미발송 행 `UPDATE`, 미발송 기한 인덱스 생성(전체 행 읽기)을 지나 커밋까지
+유지합니다. 그동안 워커 점유와 새 피드 예약은 기다립니다.
+
+배포 전에 대상 DB에서 전체 행 수와 미발송 작업 수를 확인합니다.
+
+- 전체 행 수가 **10만 행 이하**이고 미발송 작업이 **1만 행 이하**이면 그대로 배포합니다. 이 규모에서 CHECK 검사와
+  인덱스 생성은 개별 SQL 60초 제한보다 훨씬 짧습니다.
+- 어느 쪽이든 넘으면 V49를 그대로 배포하지 않습니다. CHECK 교체와 인덱스를 별도 마이그레이션으로 나누고, 인덱스는
+  트랜잭션 밖에서 `CREATE INDEX CONCURRENTLY`로 만듭니다. 격리 복원 DB에서 실행 시간을 먼저 잽니다.
+- Flyway 잠금 대기 5초 안에 `ALTER TABLE` 잠금을 얻어야 하므로 워커의 짧은 점유 트랜잭션 외에 긴 트랜잭션이 없는지도
+  확인합니다.
+
+```sql
+SELECT count(*) AS total FROM notification_outbox;
+SELECT status, count(*) FROM notification_outbox GROUP BY status;
+SELECT pid, now() - xact_start AS running, state, left(query, 80)
+FROM pg_stat_activity WHERE datname = current_database() AND xact_start IS NOT NULL ORDER BY running DESC;
+```
+
+### 이전 배포본으로 되돌릴 때
+
+V49 이전 배포본은 `event_type`을 보지 않고 작업을 점유하므로, 남은 댓글과 좋아요 작업을 **새 피드 알림 문구로 잘못
+보냅니다**. 이전 배포본의 새 피드 예약은 `deadline_base_at` 기본값 덕분에 그대로 동작합니다. DB 스키마는 되돌리지 않습니다.
+
+1. 이전 배포본을 배포하기 **직전**에 아래 SQL로 미발송 댓글과 좋아요 작업을 취소하고 열린 묶음을 닫습니다.
+   `UPDATE` 결과의 행 수를 운영 기록에 남깁니다.
+2. 이전 배포본은 댓글과 좋아요 작업을 새로 만들지 않습니다. 다만 SQL 실행과 컨테이너 교체 사이에 현재 배포본이 만든
+   작업이 남을 수 있으므로, 이전 배포본의 컨테이너가 시작된 직후 같은 SQL을 한 번 더 실행합니다. 워커의 첫 주기 확인은
+   시작 후 `harudle.push.worker.interval`(기본 30초) 뒤이므로 그 전에 실행합니다. 새 피드 게시가 워커를 바로 깨울 수 있어
+   이 간격은 보장이 아닙니다. 위험을 없애려면 되돌리는 동안 `HARUDLE_PUSH_FCM_ENABLED=false`로 워커를 끈 뒤
+   SQL을 실행하고 다시 켭니다.
+
+```sql
+BEGIN;
+UPDATE notification_outbox
+SET status = 'CANCELLED', lock_token = NULL, locked_until = NULL, sent_at = NULL, updated_at = CURRENT_TIMESTAMP
+WHERE event_type IN ('COMMENT_CREATED', 'LIKE_DIGEST') AND status IN ('PENDING', 'PROCESSING');
+UPDATE like_push_digests SET status = 'SKIPPED', closed_at = CURRENT_TIMESTAMP WHERE status = 'OPEN';
+COMMIT;
+```
+
+취소한 작업은 다시 보내지 않습니다. 인앱 알림 목록은 영향을 받지 않습니다. 다시 V49 이후 배포본으로 올리면 다음 좋아요와
+댓글부터 정상으로 예약합니다.
+
 ## 운영 명령
 
 배포 묶음 루트에서 대상 그룹을 명시하고 설치된 Compose 파일로 조회합니다. 개발 서버에서는 `harudle-dev`를 사용합니다.

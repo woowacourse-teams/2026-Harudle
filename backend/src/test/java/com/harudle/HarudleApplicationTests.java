@@ -99,6 +99,7 @@ class HarudleApplicationTests extends ServiceIntegrationTestSupport {
                 "feeds",
                 "generation_prompts",
                 "guest_sessions",
+                "like_push_digests",
                 "moderation_events",
                 "moderation_states",
                 "nickname_candidates",

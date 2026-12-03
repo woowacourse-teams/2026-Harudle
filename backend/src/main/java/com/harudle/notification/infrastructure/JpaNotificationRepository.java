@@ -63,7 +63,8 @@ class JpaNotificationRepository implements NotificationRepository {
               ))
             """;
     private static final String LIST_QUERY = """
-            SELECT n.id, n.recipient_user_id, a.id, n.feed_id, n.type, n.created_at, n.read_at
+            SELECT n.id, n.recipient_user_id, a.id, n.feed_id, n.type, n.created_at, n.read_at,
+                   (d.user_id = n.recipient_user_id) AS recipient_is_feed_author
             FROM notifications n
             """ + VISIBLE_PARENT_JOIN + """
             LEFT JOIN users a ON a.id = n.actor_user_id AND a.deleted_at IS NULL
@@ -188,7 +189,8 @@ class JpaNotificationRepository implements NotificationRepository {
 
     private static NotificationSnapshot snapshot(Object[] row) {
         return new NotificationSnapshot((UUID) row[0], (UUID) row[1], (UUID) row[2], (UUID) row[3],
-                Type.valueOf((String) row[4]), instant(row[5]), row[6] == null ? null : instant(row[6]));
+                Type.valueOf((String) row[4]), instant(row[5]), row[6] == null ? null : instant(row[6]),
+                Boolean.TRUE.equals(row[7]));
     }
 
     private static Instant instant(@Nullable Object value) {
