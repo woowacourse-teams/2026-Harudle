@@ -102,7 +102,7 @@ class FeedLikeServiceTest {
     }
 
     @Test
-    void selfDuplicateRepeatedAndUnlikeDoNotScheduleDigest() {
+    void duplicateRepeatedAndUnlikeDoNotScheduleDigest() {
         activeTarget(AUTHOR_ID, 0);
         when(feedLikeRepository.add(any(), eq(FEED_ID), eq(USER_ID), eq(NOW))).thenReturn(true, false);
         when(feedInteractionPort.adjustCounter(eq(FEED_ID), eq(CounterKind.LIKE), any()))
@@ -149,6 +149,7 @@ class FeedLikeServiceTest {
         when(notificationRecorder.record(any())).thenReturn(Result.SELF_SKIPPED);
 
         assertThat(service.like(USER_ID, FEED_ID)).isEqualTo(new FeedLikeResult(true, 1));
+        verifyNoInteractions(pushOutbox);
     }
 
     @Test
