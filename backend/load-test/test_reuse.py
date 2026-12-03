@@ -19,6 +19,7 @@ import cleanup
 import cleanup_stopped
 import ec2
 import prepare
+import push
 import transfer
 from fixture_test_support import encrypted_test_rows
 
@@ -315,6 +316,93 @@ class ReusableMembersPostgresTest(unittest.TestCase):
         with patch.object(ec2, 'upload'):
             ec2.reset_run(root / 'peak1', group, settings, self.sql, True, encrypted_test_rows)
         return assets.load_fixture(root / 'peak1')
+
+    def push_run(self, root):
+        group = root / 'members1200'
+        settings = {'PGHOST': 'isolated', 'PGPORT': '5432', 'PGDATABASE': 'harudle_dev'}
+        ec2.prepare_run(group, settings, self.sql, 1200)
+        with patch.object(ec2, 'upload'):
+            ec2.reset_run(root / 'push1', group, settings, self.sql, True, encrypted_test_rows)
+        return settings, assets.load_fixture(root / 'push1')
+
+    def register_device(self, user_id, fid):
+        session, registration = uuid.uuid4(), uuid.uuid4()
+        self.sql(f"INSERT INTO auth_sessions (id, user_id) VALUES ('{session}', '{user_id}'); "
+                 "INSERT INTO refresh_tokens (user_id, token_hash, expires_at, session_id) VALUES "
+                 f"('{user_id}', '{uuid.uuid4().hex * 2}', CURRENT_TIMESTAMP + INTERVAL '1 day', '{session}'); "
+                 "INSERT INTO push_registrations (id, user_id, device_id, recipient_value, session_id) VALUES "
+                 f"('{registration}', '{user_id}', '{uuid.uuid4()}', '{fid}', '{session}');")
+        return registration
+
+    def push_job(self, feed, recipient, registration, status):
+        sent = "'SENT', CURRENT_TIMESTAMP + INTERVAL '2 seconds', NULL, NULL" if status == 'SENT' else \
+            "'PROCESSING', NULL, gen_random_uuid(), CURRENT_TIMESTAMP + INTERVAL '1 minute'" \
+            if status == 'PROCESSING' else "'PENDING', NULL, NULL, NULL"
+        self.sql("INSERT INTO notification_outbox (id, event_id, feed_id, recipient_user_id, push_registration_id, "
+                 f"status, sent_at, lock_token, locked_until) SELECT gen_random_uuid(), '{feed}', '{feed}', "
+                 f"'{recipient}', '{registration}', {sent};")
+
+    def test_push_run_reports_delivery_and_cleanup_removes_devices_and_burst_feeds(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(cleanup, 'delete_images'):
+            settings, fixture = self.push_run(Path(temporary))
+            directory = Path(temporary) / 'push1'
+            ids = ', '.join(f"'{member['id']}'" for member in fixture['members'])
+            for _ in range(2):
+                ec2.prepare_push_tokens(directory, settings, self.sql)
+            self.assertEqual(self.sql(f'SELECT COUNT(*) FROM refresh_tokens WHERE user_id IN ({ids});'), '2400')
+            second = hashlib.sha256(push.device_token(fixture, 7).encode()).hexdigest()
+            self.assertEqual(self.sql(f"SELECT user_id FROM refresh_tokens WHERE token_hash = '{second}';"),
+                             fixture['members'][7]['id'])
+
+            outsider = str(uuid.uuid4())
+            self.sql(f"INSERT INTO users (id, name) VALUES ('{outsider}', 'dev 사용자');")
+            outsider_device = self.register_device(outsider, 'real-dev-device')
+            devices = [self.register_device(fixture['members'][index]['id'], f'load-test-{index}')
+                       for index in (5, 6)]
+            feeds_before = self.sql('SELECT COUNT(*) FROM feeds;')
+            feed = uuid.uuid4()
+            self.sql(f"INSERT INTO feeds (id, diary_id, category_id, published_at) SELECT '{feed}', "
+                     f"'{fixture['members'][0]['diaryId']}', id, CURRENT_TIMESTAMP FROM categories "
+                     f"WHERE name = '{fixture['categoryName']}';")
+            self.push_job(feed, fixture['members'][5]['id'], devices[0], 'SENT')
+            self.push_job(feed, fixture['members'][6]['id'], devices[1], 'PROCESSING')
+            self.push_job(feed, outsider, outsider_device, 'PENDING')
+
+            ec2.report_push(directory, settings, self.sql)
+            report = json.loads((directory / 'push-report.json').read_text())
+            self.assertEqual(len(report), 1)
+            self.assertEqual({key: report[0][key] for key in ['feedId', 'jobs', 'sent', 'pending', 'processing']},
+                             {'feedId': str(feed), 'jobs': 3, 'sent': 1, 'pending': 1, 'processing': 1})
+            self.assertEqual(report[0]['sentWithinTarget'], 1)
+            self.assertIn('within60s=no', push.summarize(report))
+
+            with self.assertRaises(subprocess.CalledProcessError) as refused:
+                ec2.cleanup_run(directory, settings, self.sql, True)
+            self.assertIn('Push delivery is still processing', refused.exception.stderr)
+            self.assertEqual(self.sql(f"SELECT COUNT(*) FROM feeds WHERE id = '{feed}';"), '1')
+
+            self.sql("UPDATE notification_outbox SET status = 'PENDING', lock_token = NULL, locked_until = NULL "
+                     "WHERE status = 'PROCESSING';")
+            ec2.cleanup_run(directory, settings, self.sql, True)
+            self.assertEqual(self.sql(f"SELECT COUNT(*) FROM feeds WHERE id = '{feed}';"), '0')
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM feeds;'), str(int(feeds_before)))
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM notification_outbox;'), '0')
+            for table in ['auth_sessions', 'refresh_tokens', 'push_registrations']:
+                self.assertEqual(self.sql(f'SELECT COUNT(*) FROM {table} WHERE user_id IN ({ids});'), '0', table)
+                self.assertEqual(self.sql(f"SELECT COUNT(*) FROM {table} WHERE user_id = '{outsider}';"), '1', table)
+
+    def test_push_tokens_require_the_active_push_run(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temporary)
+            settings, _ = self.push_run(root)
+            with patch.object(ec2, 'upload'):
+                ec2.reset_run(root / 'push2', root / 'members1200', settings, self.sql, True, encrypted_test_rows)
+            with self.assertRaises(ValueError):
+                ec2.prepare_push_tokens(root / 'push1', settings, self.sql)
+            run = self.stopped_run(root)
+            with self.assertRaises(ValueError):
+                ec2.prepare_push_tokens(root / run['runName'], settings, self.sql)
 
     def unfinished_generation(self, fixture, key, status='PENDING', usage_date='CURRENT_DATE'):
         record = self.add_generation(fixture, key)

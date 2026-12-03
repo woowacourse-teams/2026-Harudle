@@ -34,6 +34,55 @@ sudo python3 /opt/harudle/load-test/ec2.py prepare members1200 --member-count 12
 
 `generation_attempts`, `generation_accepted`, `generation_capacity_rejected`, `generation_completed`, `generation_failed`를 함께 확인합니다. k6의 기본 `http_req_failed`는 생성 요청의 모든 503을 예상 상태로 취급하므로, 다른 원인의 503은 `business_failures`와 `generation_failed`에서 확인합니다. 거절 허용 비율은 자동 통과 기준으로 정하지 않았습니다. 조회 오류율과 시작하지 못한 요청의 기준을 통과해도 생성 결과와 서버 P95를 별도로 확인해야 합니다.
 
+## 푸시 발송 부하 시험
+
+새 피드 하나를 게시하면 작성자를 뺀 등록 기기마다 발송 작업이 하나씩 생깁니다. `push`는 기기 수를 바꿔 가며
+`HARUDLE_PUSH_WORKER_COUNT`별로 발송 작업을 60초 안에 끝내는지와 그동안 일반 API가 느려지는지 확인합니다.
+`members1200` 회원을 쓰고, 회원마다 기기를 2대까지 만들어 최대 2,400대를 등록합니다.
+
+| 기기 수 | 등록 방식 |
+| ---: | --- |
+| 600 | 회원 600명이 한 대씩 |
+| 1,200 | 회원 1,200명이 한 대씩 |
+| 2,400 | 회원 1,200명이 두 대씩 |
+
+k6 준비 단계가 기기마다 refresh로 새 로그인 세션을 만들고 그 세션에 기기를 등록합니다. 기기 한 대에 요청 3건을
+보내므로 2,400대는 준비에 몇 분 걸립니다. 첫 번째 기기는 기존 회원 토큰을 쓰고, 두 번째 기기는
+`ec2.py push-tokens`가 넣은 토큰을 씁니다. 두 값은 실행 이름과 회원 파일에서 같은 방식으로 계산합니다.
+
+준비가 끝나면 8분 동안 초당 5회 피드 목록과 상세를 읽고, 1분, 3분, 5분에 회원 0, 1, 2번이 지난달 일기를
+한 번씩 게시합니다. 게시 후 60초 동안의 응답 시간은 `push_api_duration{phase:push}`, 나머지는
+`{phase:quiet}`으로 나눠 비교합니다.
+
+**시작 전에 dev 백엔드가 가짜 발송기를 쓰는지 꼭 확인합니다.** 새 피드 알림은 dev의 실제 사용자 기기에도
+작업을 만듭니다. `HARUDLE_PUSH_SENDER=fake`이면 FCM을 호출하지 않고 400~600ms 뒤 성공으로 기록합니다.
+`fcm`이면 실제 dev 사용자에게 알림이 가고 테스트 기기는 모두 실패합니다. dev `/opt/harudle/.env`에
+`HARUDLE_PUSH_FCM_ENABLED=true`, `HARUDLE_PUSH_SENDER=fake`, 시험할 `HARUDLE_PUSH_WORKER_COUNT`를 넣고
+백엔드 컨테이너를 재생성합니다. 시험이 끝나면 원래 값으로 되돌리고 다시 재생성합니다. 설정 방법은
+`deploy/README.md`의 푸시 발송 워커 설정을 따릅니다.
+
+기기 수나 워커 수를 바꿀 때마다 실행 이름을 새로 정해 아래 순서를 반복합니다.
+
+1. EC2에서 `sudo python3 /opt/harudle/load-test/ec2.py reset push600 --members members1200 --client-stopped`를 실행합니다.
+   이전 실행의 기기 세션과 등록도 이때 지워집니다.
+2. EC2에서 `sudo python3 /opt/harudle/load-test/ec2.py push-tokens push600`으로 두 번째 기기 토큰을 넣습니다.
+   1,200대 이하에서도 실행해 두며, 쓰지 않은 토큰은 정리할 때 지워집니다.
+3. 로컬에서 `bash load-test/run.sh push push600 members1200 600`을 실행합니다. 마지막 값이 기기 수이며 200부터 2,400까지 받습니다.
+4. k6가 끝나면 EC2에서 `sudo python3 /opt/harudle/load-test/ec2.py push-report push600`을 실행합니다.
+   게시한 피드마다 작업 수, 성공, 미완료, 실패, 재시도 수, 게시부터 발송까지의 p50과 p95, 마지막 발송 시간,
+   60초 안에 끝났는지를 보여 주고 `runs/push600/push-report.json`에 저장합니다. 이 명령은 읽기 전용 트랜잭션으로 조회합니다.
+   미완료 작업이 남았으면 잠시 뒤 다시 실행합니다.
+5. EC2에서 `sudo python3 /opt/harudle/load-test/ec2.py cleanup push600 --client-stopped`로 정리합니다.
+
+작업 수에는 테스트 기기 외에 dev 실제 사용자 기기도 포함됩니다. 통과 기준은 세 번의 게시 모두
+60초 안에 모든 작업이 `SENT`인지, `push_api_failures`가 1% 미만인지, `phase:push`의 p95가 `phase:quiet`보다
+크게 늘지 않았는지입니다. 메모리, Swap, HikariCP 대기와 시간 초과는 같은 시간대의 CloudWatch 지표로 함께 확인합니다.
+
+정리는 테스트 회원의 로그인 세션을 지웁니다. 세션에 연결된 refresh token, 기기 등록, 그 기기의 발송 작업은
+외래 키로 함께 지워집니다. 기준 일기로 게시한 피드도 지우며, 그 피드의 발송 작업과 알림도 함께 지워집니다.
+`PROCESSING` 발송 작업이 남아 있으면 정리를 멈추므로 발송이 끝난 뒤 다시 실행합니다. 정리를 잊어도
+refresh token이 하루 뒤 만료되면 테스트 기기는 발송 대상에서 빠집니다. 행은 남으므로 정리는 꼭 실행합니다.
+
 **dev 서버가 회원 200명의 방문을 처리할 수 있는지 확인합니다.**
 5분 동안 분당 40명이 방문합니다. 한 회원이 여러 행동을 할 수 있습니다.
 요청을 보낼 주소는 `https://dev.harudle.com`입니다.
@@ -62,6 +111,7 @@ sudo python3 /opt/harudle/load-test/ec2.py prepare members1200 --member-count 12
 | `DiarySourceTextLoadTestFixtureMain` | 실행 중인 앱의 검증된 키로 고정 합성 원문과 요청 지문 보호 | `ec2.py reset`이 컨테이너 안에서 실행 |
 | `assets.py` | 테스트 이미지 업로드와 삭제 | 준비와 정리 중 자동 실행 |
 | `cleanup.py` | 기본 데이터는 남기고 테스트 증가분 삭제와 변경 값 복구 | 초기화와 정리 중 실행 |
+| `push.py` | 두 번째 기기 토큰과 푸시 발송 결과 조회 SQL 만들기 | `ec2.py push-tokens`와 `push-report`가 실행 |
 | `cleanup_stopped.py` | 백엔드가 꺼진 상태에서 미완료 테스트 작업 삭제와 사용 횟수 복구 | dev 백엔드를 다시 켜기 전에 직접 실행 |
 | `runs/members/members.json` | 계속 사용할 회원 200명의 ID와 로그인 정보 | 처음 한 번 받아 계속 보관 |
 | `runs/members/baseline/` | 기본 데이터의 ID와 원복 기준, 준비 SQL | EC2에서 자동 생성하며 계속 보관 |
@@ -433,7 +483,7 @@ sudo python3 /opt/harudle/load-test/ec2.py cleanup "$RUN" --client-stopped
 
 **DB 원복이 성공한 뒤 이번 테스트에서 새로 생성한 S3 이미지만 삭제합니다.**
 기본 회원, 일기, 피드, 댓글, 좋아요와 이미지는 남깁니다. 테스트에서 추가된 데이터와 알림을 지우고, 변경된 댓글 내용과 삭제 상태, 피드 집계 값은 준비할 때의 값으로 복구합니다.
-원본 `members.json`은 남기고 DB의 로그인 토큰과 생성 횟수 기록은 지웁니다.
+원본 `members.json`은 남기고 DB의 로그인 세션과 토큰, 기기 등록, 생성 횟수 기록은 지웁니다.
 다음 `reset`이 같은 회원 파일로 로그인할 수 있게 다시 준비합니다. 이미 발급한 Bearer 토큰이 즉시 무효가 되는 것은 아니므로 이전 k6를 먼저 종료해야 합니다.
 DB 주소가 준비할 때와 다르거나 테스트 회원의 `PENDING` 또는 `PROCESSING` 작업이 있으면 정리를 멈춥니다. R2 백업은 실행하지 않습니다.
 이미지 삭제만 실패하면 같은 정리 명령을 다시 실행합니다. 정리가 끝나야 다음 `reset`도 진행됩니다.

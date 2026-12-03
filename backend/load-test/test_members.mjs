@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -7,15 +8,18 @@ const source = fs.readFileSync(new URL('./members.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '')
   .replace(/^export /gm, '');
 
-function runner(mode = 'peak') {
+function runner(mode = 'peak', env = {}) {
   const metrics = {};
   class Metric {
     constructor(name) { this.values = metrics[name] = []; }
     add(value) { this.values.push(value); }
   }
   const fixture = {
-    version: 3, runName: 'test', baseUrl: 'http://127.0.0.1',
-    members: Array.from({ length: mode === 'mixed' ? 1200 : 200 }, (_, i) => ({ id: String(i) })),
+    version: 3, runName: 'test', baseUrl: 'http://127.0.0.1', runId: 'run-1', cleanupKey: 'ab'.repeat(32),
+    categoryName: 'load-category', date: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10),
+    members: Array.from({ length: mode === 'mixed' || mode === 'push' ? 1200 : 200 }, (_, i) => ({
+      id: String(i), refreshToken: `refresh-${i}`, diaryId: `diary-${i}`,
+    })),
   };
   const selected = [];
   const warnings = [];
@@ -26,7 +30,8 @@ function runner(mode = 'peak') {
     },
   });
   const context = vm.createContext({
-    __ENV: { MODE: mode }, open: () => JSON.stringify(fixture),
+    __ENV: { MODE: mode, ...env }, open: () => JSON.stringify(fixture),
+    crypto: { hmac: (algorithm, key, message, encoding) => createHmac(algorithm, key).update(message).digest(encoding) },
     execution: { scenario: { iterationInTest: 0 } },
     Counter: Metric, Rate: Metric, Trend: Metric,
     check: (value, checks) => Object.values(checks).every((fn) => fn(value)),
@@ -294,4 +299,76 @@ test('polling rejects HTTP errors and mismatched job IDs', () => {
     assert.throws(() => vm.runInContext("waitForGeneration({}, { id: 'diary', generation: { id: 'job' } }, 0)", r.context));
     assert.equal(r.metrics.generation_duration.length, 0);
   }
+});
+
+function pushHttp(r, devices) {
+  const requests = [];
+  const refreshTokens = [];
+  r.context.http.cookieJar = () => ({
+    clear() {}, set: (_url, name, value) => { if (name === 'refresh_token') refreshTokens.push(value); },
+  });
+  r.context.http.request = (method, url, payload) => {
+    requests.push({ method, url, payload });
+    const body = url.endsWith('/auth/csrf') ? { token: 'csrf' }
+      : url.endsWith('/auth/refresh') ? { tokenType: 'Bearer', accessToken: `access-${requests.length}`, expiresIn: 1800 }
+        : url.includes('/push-registrations/') ? { id: 'registration', version: 0, stateVersion: 1 }
+          : url.endsWith('/me') ? { id: '0', role: 'USER' }
+            : url.endsWith('/categories') ? [{ id: 3, name: 'load-category' }]
+              : { id: 'feed-1' };
+    return { status: method === 'POST' && url.endsWith('/feeds') ? 201 : 200, timings: { duration: 5 }, headers: {},
+      json: () => body };
+  };
+  return { requests, refreshTokens };
+}
+
+test('push mode validates the device count and schedules three bursts', () => {
+  for (const devices of ['199', '2401', 'abc', '']) {
+    assert.throws(() => runner('push', { PUSH_DEVICES: devices }), /PUSH_DEVICES/);
+  }
+  const r = runner('push', { PUSH_DEVICES: '600' });
+  const scenarios = vm.runInContext('options.scenarios', r.context);
+  assert.deepEqual(['push_burst_1', 'push_burst_2', 'push_burst_3'].map((name) => scenarios[name].startTime),
+    ['60s', '180s', '300s']);
+  assert.equal(scenarios.push_background.rate, 5);
+  assert.equal(vm.runInContext('options.thresholds.push_registered[0]', r.context), 'count==600');
+  assert.equal(vm.runInContext('options.thresholds.push_published[0]', r.context), 'count==3');
+});
+
+test('push setup registers every device in its own session and keeps the first 200 members', () => {
+  const r = runner('push', { PUSH_DEVICES: '1208' });
+  const { requests, refreshTokens } = pushHttp(r, 1208);
+  const data = vm.runInContext('setup()', r.context);
+  const registrations = requests.filter((request) => request.url.includes('/push-registrations/'));
+  assert.equal(registrations.length, 1208);
+  assert.equal(new Set(registrations.map((request) => request.url)).size, 1208);
+  assert.ok(registrations.every((request) => /\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/
+    .test(request.url)));
+  assert.equal(new Set(registrations.map((request) => JSON.parse(request.payload).fid)).size, 1208);
+  assert.equal(refreshTokens.length, 1208);
+  // Device 1207 is member 7's second device. Python push.device_token computes the same value.
+  assert.equal(refreshTokens[0], '9e3ef2cf026d5eab6e31acea7c399c11fb505aec3ef6c7095629a468f195a0a5');
+  assert.equal(refreshTokens.at(-1), 'refresh-0');
+  assert.equal(Object.keys(data.sessions).length, 200);
+  assert.equal(data.categoryId, 3);
+  assert.equal(r.metrics.push_registered.length, 1208);
+});
+
+test('push bursts publish each author diary once and background reads are tagged by phase', () => {
+  const r = runner('push', { PUSH_DEVICES: '600' });
+  const { requests } = pushHttp(r, 600);
+  const session = { accessToken: 'access', csrfToken: 'csrf' };
+  r.context.data = { sessions: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i, session])),
+    categoryId: 3, startedAt: Date.now() - 61000 };
+  r.context.execution.scenario = { name: 'push_burst_2', iterationInTest: 0 };
+  vm.runInContext('pushPublish(data)', r.context);
+  assert.deepEqual(JSON.parse(requests.at(-1).payload), { diaryId: 'diary-1', categoryId: 3 });
+  assert.equal(r.metrics.push_published.length, 1);
+  r.context.http.request = (method, url) => {
+    requests.push({ method, url });
+    return { status: 200, timings: { duration: 7 }, headers: {}, json: () => ({ items: [{ id: 'feed-9' }] }) };
+  };
+  r.context.execution.scenario = { name: 'push_background', iterationInTest: 4 };
+  vm.runInContext('pushBackground(data)', r.context);
+  assert.ok(requests.at(-1).url.endsWith('/api/v1/feeds/feed-9'));
+  assert.deepEqual(r.metrics.push_api_failures, [false, false, false]);
 });

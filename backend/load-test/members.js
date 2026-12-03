@@ -1,5 +1,6 @@
 import http from 'k6/http';
 import execution from 'k6/execution';
+import crypto from 'k6/crypto';
 import { check, fail, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 
@@ -7,6 +8,12 @@ const fixture = JSON.parse(open(__ENV.MEMBERS_FILE || './runs/peak/members.json'
 const baseUrl = fixture.baseUrl;
 const smoke = __ENV.MODE === 'smoke';
 const mixed = __ENV.MODE === 'mixed';
+const push = __ENV.MODE === 'push';
+// 회원마다 기기 2대까지 만든다. 앞의 1200대는 회원마다 1대, 그 뒤는 같은 회원의 두 번째 기기다.
+const pushDevices = push ? Number(__ENV.PUSH_DEVICES) : 0;
+const pushBurstSeconds = [60, 180, 300];
+const pushBurstAuthors = [0, 1, 2];
+const pushSessionCount = 200;
 const smokeMembers = [0, 40, 160, 190];
 const expectedRequests = smoke ? 28 : 1420;
 const expectedVisits = smoke ? 4 : mixed ? 1200 : 200;
@@ -40,16 +47,54 @@ const apiNames = [
 if (!/^https:\/\/dev\.harudle\.com$|^http:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal)(:\d+)?$/.test(baseUrl)) {
   throw new Error('Only the dev or local origin is allowed');
 }
-const memberCount = mixed ? 1200 : 200;
+const memberCount = mixed || push ? 1200 : 200;
 if (![2, 3].includes(fixture.version) || (fixture.version === 3 && !fixture.runName)
   || fixture.members.length !== memberCount || new Set(fixture.members.map((member) => member.id)).size !== memberCount) {
   throw new Error(`A prepared test run with ${memberCount} distinct members is required`);
 }
-if (__ENV.MODE && !['smoke', 'peak', 'mixed'].includes(__ENV.MODE)) {
-  throw new Error('MODE must be smoke, peak or mixed');
+if (__ENV.MODE && !['smoke', 'peak', 'mixed', 'push'].includes(__ENV.MODE)) {
+  throw new Error('MODE must be smoke, peak, mixed or push');
 }
+if (push && (!Number.isInteger(pushDevices) || pushDevices < pushSessionCount || pushDevices > memberCount * 2)) {
+  throw new Error(`PUSH_DEVICES must be an integer from ${pushSessionCount} to ${memberCount * 2}`);
+}
+const pushRegistered = new Counter('push_registered');
+const pushPublished = new Counter('push_published');
+const pushApiRequests = new Counter('push_api_requests');
+const pushApiFailures = new Rate('push_api_failures');
+const pushApiDuration = new Trend('push_api_duration', true);
+const pushApiNames = ['GET feeds latest', 'GET feeds/:id', 'POST feeds'];
 
-export const options = {
+const pushOptions = {
+  scenarios: {
+    push_background: {
+      executor: 'constant-arrival-rate', rate: 5, timeUnit: '1s', duration: '8m',
+      preAllocatedVUs: 20, maxVUs: 100, gracefulStop: '30s', exec: 'pushBackground',
+    },
+    ...Object.fromEntries(pushBurstSeconds.map((seconds, burst) => [`push_burst_${burst + 1}`, {
+      executor: 'per-vu-iterations', vus: 1, iterations: 1, startTime: `${seconds}s`,
+      maxDuration: '1m', exec: 'pushPublish',
+    }])),
+  },
+  setupTimeout: '40m',
+  thresholds: {
+    push_registered: [`count==${pushDevices}`],
+    push_published: [`count==${pushBurstSeconds.length}`],
+    push_api_failures: [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '30s' }],
+    dropped_iterations: ['count==0'],
+    'push_api_duration{phase:quiet}': [],
+    'push_api_duration{phase:push}': [],
+    ...Object.fromEntries(pushApiNames.flatMap((name) => [
+      [`push_api_duration{name:${name}}`, []],
+      [`push_api_failures{name:${name}}`, []],
+    ])),
+  },
+};
+
+export const options = push ? {
+  summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)', 'count'],
+  ...pushOptions,
+} : {
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)', 'count'],
   scenarios: smoke ? {
     members: { executor: 'shared-iterations', vus: 4, iterations: 4, maxDuration: '2m', exec: 'memberVisit' },
@@ -117,30 +162,88 @@ function json(response, label) {
   try { return response.json(); } catch (_) { fail(`${label}: invalid JSON (HTTP ${response.status})`); }
 }
 
-function setupRequest(method, path, payload, options = {}) {
+function setupRequest(method, path, payload, options = {}, name = `${method} ${path}`) {
   const response = http.request(method, `${baseUrl}${path}`, payload, {
-    ...options, redirects: 0, timeout: '15s', tags: { kind: 'setup', name: `${method} ${path}` },
+    ...options, redirects: 0, timeout: '15s', tags: { kind: 'setup', name },
   });
   requireValue(response.status === 200, `${method} ${path}: HTTP 200`);
   return json(response, path);
 }
 
-export function setup() {
+function requireToday() {
   const koreaToday = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
   requireValue(fixture.date === koreaToday, 'fixture uses today in Asia/Seoul; prepare a fresh run');
+}
+
+function hmacHex(message) {
+  return crypto.hmac('sha256', fixture.cleanupKey, message, 'hex');
+}
+
+// ec2.py push-tokens가 DB에 넣은 두 번째 기기 토큰과 같은 값이다.
+function pushRefreshToken(memberIndex, slot) {
+  return slot === 0 ? fixture.members[memberIndex].refreshToken
+    : hmacHex(`push-device-${fixture.runId}-${memberIndex}`);
+}
+
+function pushDeviceId(device) {
+  const hex = hmacHex(`push-device-id-${fixture.runId}-${device}`);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+function login(jar, refreshToken) {
+  jar.clear(baseUrl);
+  jar.set(baseUrl, 'refresh_token', refreshToken, { path: '/api/v1/auth', secure: baseUrl.startsWith('https:') });
+  const csrf = setupRequest('GET', '/api/v1/auth/csrf');
+  requireValue(typeof csrf.token === 'string' && csrf.token.length > 0, 'CSRF token issued');
+  const token = setupRequest('POST', '/api/v1/auth/refresh', null, { headers: { 'X-XSRF-TOKEN': csrf.token } });
+  requireValue(token.tokenType === 'Bearer' && !!token.accessToken, 'real Bearer token issued');
+  return { accessToken: token.accessToken, csrfToken: csrf.token, expiresAt: Date.now() + token.expiresIn * 1000 };
+}
+
+// 기기마다 refresh로 새 세션을 만들고 그 세션에 기기를 등록한다.
+// 배경 요청과 게시에 쓸 앞 회원 200명의 세션은 토큰 만료를 늦추려고 마지막에 만든다.
+function pushSetup() {
+  requireToday();
+  const jar = http.cookieJar();
+  const sessions = {};
+  for (let device = pushDevices - 1; device >= 0; device -= 1) {
+    const memberIndex = device % memberCount;
+    const slot = Math.floor(device / memberCount);
+    const session = login(jar, pushRefreshToken(memberIndex, slot));
+    const registration = setupRequest('PUT', `/api/v1/me/push-registrations/${pushDeviceId(device)}`,
+      JSON.stringify({ fid: `load-test-${fixture.runId}-${device}`, stateVersion: 0 }), {
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`, 'X-XSRF-TOKEN': session.csrfToken,
+          'Content-Type': 'application/json',
+        },
+      }, 'PUT push-registrations/:deviceId');
+    requireValue(!!registration.id && Number.isInteger(registration.stateVersion), 'test device registered');
+    pushRegistered.add(1);
+    if (device < pushSessionCount) sessions[memberIndex] = session;
+  }
+  jar.clear(baseUrl);
+  const headers = { Authorization: `Bearer ${sessions[0].accessToken}`, 'X-XSRF-TOKEN': sessions[0].csrfToken };
+  const me = setupRequest('GET', '/api/v1/me', null, { headers });
+  requireValue(me.id === fixture.members[0].id && me.role === 'USER', 'authenticated as the expected test member');
+  const category = setupRequest('GET', '/api/v1/categories', null, { headers })
+    .find((item) => item.name === fixture.categoryName);
+  requireValue(!!category, 'run-specific active category exists');
+  requireValue(Object.values(sessions).every((session) => session.expiresAt > Date.now() + 600000),
+    'tokens remain valid through the full run');
+  return { sessions, categoryId: category.id, startedAt: Date.now() };
+}
+
+export function setup() {
+  if (push) return pushSetup();
+  requireToday();
   const indexes = smoke ? smokeMembers : fixture.members.map((_, index) => index);
   const sessions = {};
   const jar = http.cookieJar();
   let categoryId;
   for (const index of indexes) {
     const member = fixture.members[index];
-    jar.clear(baseUrl);
-    jar.set(baseUrl, 'refresh_token', member.refreshToken, { path: '/api/v1/auth', secure: baseUrl.startsWith('https:') });
-    const csrf = setupRequest('GET', '/api/v1/auth/csrf');
-    requireValue(typeof csrf.token === 'string' && csrf.token.length > 0, 'CSRF token issued');
-    const token = setupRequest('POST', '/api/v1/auth/refresh', null, { headers: { 'X-XSRF-TOKEN': csrf.token } });
-    requireValue(token.tokenType === 'Bearer' && !!token.accessToken, 'real Bearer token issued');
-    const headers = { Authorization: `Bearer ${token.accessToken}`, 'X-XSRF-TOKEN': csrf.token };
+    const session = login(jar, member.refreshToken);
+    const headers = { Authorization: `Bearer ${session.accessToken}`, 'X-XSRF-TOKEN': session.csrfToken };
     const me = setupRequest('GET', '/api/v1/me', null, { headers });
     requireValue(me.id === member.id && me.role === 'USER', 'authenticated as the expected test member');
     if (categoryId === undefined) {
@@ -155,7 +258,7 @@ export function setup() {
       const page = setupRequest('GET', `/api/v1/feeds?sort=LATEST&size=20&categoryId=${categoryId}`, null, { headers });
       requireValue(page.items.length === 20 && page.hasNext && !!page.nextCursor, 'seeded feeds support pagination');
     }
-    sessions[index] = { accessToken: token.accessToken, csrfToken: csrf.token, expiresAt: Date.now() + token.expiresIn * 1000 };
+    sessions[index] = session;
   }
   const remainingMs = mixed ? 1080000 : 450000;
   requireValue(Object.values(sessions).every((session) => session.expiresAt > Date.now() + remainingMs), 'tokens remain valid through the full run');
@@ -357,4 +460,52 @@ export function feedRead(data) {
   feedReadDuration.add(response.timings.duration, { stage });
   warnSlowResponse(response, `GET feeds latest extra stage=${stage}`);
   check(valid, { 'extra feed read returns 20 items': (value) => value });
+}
+
+function pushPhase(data) {
+  const elapsed = (Date.now() - data.startedAt) / 1000;
+  return pushBurstSeconds.some((start) => elapsed >= start && elapsed < start + 60) ? 'push' : 'quiet';
+}
+
+function pushRequest(data, session, method, path, payload, name, expectedStatus) {
+  const response = http.request(method, `${baseUrl}${path}`, payload === null ? null : JSON.stringify(payload), {
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`, 'X-XSRF-TOKEN': session.csrfToken,
+      'Content-Type': 'application/json',
+    },
+    cookies: { 'XSRF-TOKEN': { value: session.csrfToken, replace: true } },
+    timeout: '15s', redirects: 0, tags: { kind: 'push_api', name },
+  });
+  const phase = pushPhase(data);
+  const success = response.status === expectedStatus;
+  pushApiRequests.add(1, { name, phase });
+  pushApiFailures.add(!success, { name, phase });
+  pushApiDuration.add(response.timings.duration, { name, phase });
+  const traceId = warnSlowResponse(response, name);
+  if (!success) console.error(`${name}: received HTTP ${response.status}, traceId=${traceId}`);
+  requireValue(success, `${name}: HTTP ${expectedStatus}`);
+  return json(response, name);
+}
+
+// 피드를 읽는 일반 요청이다. 발송 직후 60초와 그 밖의 응답 시간을 phase 태그로 나눠 비교한다.
+export function pushBackground(data) {
+  const iteration = execution.scenario.iterationInTest;
+  const session = data.sessions[iteration % pushSessionCount];
+  const page = pushRequest(data, session, 'GET', `/api/v1/feeds?sort=LATEST&size=20&categoryId=${data.categoryId}`,
+    null, 'GET feeds latest', 200);
+  requireValue(Array.isArray(page.items) && page.items.length > 0, 'latest page is populated');
+  const chosen = page.items[iteration % page.items.length];
+  pushRequest(data, session, 'GET', `/api/v1/feeds/${chosen.id}`, null, 'GET feeds/:id', 200);
+}
+
+// 피드 하나를 게시하면 작성자를 뺀 등록 기기마다 발송 작업이 하나씩 생긴다.
+export function pushPublish(data) {
+  const burst = Number(execution.scenario.name.replace('push_burst_', '')) - 1;
+  const index = pushBurstAuthors[burst];
+  requireValue(index !== undefined, 'push burst uses a configured author');
+  const member = fixture.members[index];
+  const feed = pushRequest(data, data.sessions[index], 'POST', '/api/v1/feeds',
+    { diaryId: member.diaryId, categoryId: data.categoryId }, 'POST feeds', 201);
+  requireValue(!!feed.id, 'burst feed was published');
+  pushPublished.add(1);
 }
