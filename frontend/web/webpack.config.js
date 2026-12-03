@@ -37,7 +37,7 @@ export default function createWebpackConfig(_env, argv) {
           },
         },
         {
-          test: /\.(png|svg|jpg|jpeg|webp)$/i,
+          test: /\.(png|svg|jpg|jpeg|webp|mp4)$/i,
           exclude: /harudle-og\.jpg$/i,
           type: 'asset/resource',
         },
@@ -81,6 +81,10 @@ export default function createWebpackConfig(_env, argv) {
           {
             from: path.resolve(__dirname, 'public/robots.txt'),
             to: 'robots.txt',
+          },
+          {
+            from: path.resolve(__dirname, 'public/sitemap.xml'),
+            to: 'sitemap.xml',
           },
           {
             from: path.resolve(__dirname, 'manifest.json'),

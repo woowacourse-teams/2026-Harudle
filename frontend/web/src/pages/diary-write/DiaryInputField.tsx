@@ -2,6 +2,7 @@ import { DIARY_WRITE_COPY } from './copy';
 import { css } from '@emotion/react';
 import warningIcon from '../../assets/icons/warning.svg';
 import { theme } from '../../styles/theme';
+import CharacterTip from './CharacterTip';
 
 const DiaryInputField = ({
   diaryContent,
@@ -38,10 +39,7 @@ const DiaryInputField = ({
         </span>
       </div>
 
-      <div css={characterTipStyle}>
-        <span css={characterTipIconStyle}>✨</span>
-        <p css={storyGuideStyle}>{DIARY_WRITE_COPY.characterTip}</p>
-      </div>
+      <CharacterTip diaryContent={diaryContent} />
     </div>
   );
 };
@@ -116,28 +114,4 @@ const warningIconStyle = css`
   flex-shrink: 0;
   width: 20px;
   height: 20px;
-`;
-
-const storyGuideStyle = css`
-  margin: 0;
-  color: ${theme.colors.foreground.neutralMuted};
-  font-size: 13px;
-  line-height: 22px;
-  white-space: pre-line;
-  word-break: keep-all;
-`;
-
-const characterTipStyle = css`
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background-color: ${theme.colors.background.brandWeak};
-`;
-
-const characterTipIconStyle = css`
-  flex-shrink: 0;
-  font-size: 16px;
-  line-height: 22px;
 `;

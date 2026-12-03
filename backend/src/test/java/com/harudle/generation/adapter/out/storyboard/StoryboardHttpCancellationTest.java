@@ -320,7 +320,7 @@ class StoryboardHttpCancellationTest {
             sdkClients.add(client);
             var properties = new GeminiGenerationProperties("fixture-model", "fixture-image", "high", "1:1",
                     8192, 3, Duration.ofSeconds(180));
-            return new GeminiStoryboardGenerator(client.models, properties, mapper, new StoryboardResponseMapper(),
+            return new GeminiStoryboardGenerator(client.models, properties, new StoryboardJsonCodec(mapper, new StoryboardResponseMapper(), new SimpleMeterRegistry()), 
                     new GeminiFailureReporter(new GeminiExceptionTranslator(), logger),
                     new GeminiStageMetrics(registry), scope);
         }
@@ -335,7 +335,7 @@ class StoryboardHttpCancellationTest {
             OpenAiChatClient client = new OpenAiChatClient(localCalls, mapper, "sk-proj-fixture-key");
             var settings = OpenAiStoryboardSettings.defaults();
             return new OpenAiStoryboardGenerator(client, settings,
-                    new StoryboardJsonCodec(mapper, new StoryboardResponseMapper()), logger,
+                    new StoryboardJsonCodec(mapper, new StoryboardResponseMapper(), new SimpleMeterRegistry()), logger,
                     new OpenAiStageMetrics(registry, settings.model()));
         }
         OkHttpClient http = QwenChatClient.httpClient(HTTP_TIMEOUT).newBuilder().eventListenerFactory(call -> {
@@ -348,7 +348,7 @@ class StoryboardHttpCancellationTest {
         QwenChatClient client = new QwenChatClient(localCalls, mapper, "sk-sp-fixture-key");
         var settings = QwenStoryboardSettings.defaults();
         return new QwenStoryboardGenerator(client, settings,
-                new StoryboardJsonCodec(mapper, new StoryboardResponseMapper()), logger,
+                new StoryboardJsonCodec(mapper, new StoryboardResponseMapper(), new SimpleMeterRegistry()), logger,
                 new QwenStageMetrics(registry, settings.model()));
     }
 

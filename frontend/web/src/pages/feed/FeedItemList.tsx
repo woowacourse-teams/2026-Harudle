@@ -10,6 +10,8 @@ import FeedItem from './FeedItem';
 import ActionButton from '../../shared/ActionButton';
 import { FEED_COPY } from './copy';
 import useFeedScrollRestore from './useFeedScrollRestore';
+import { theme } from '../../styles/theme';
+import { FEED_HORIZONTAL_PADDING } from './feedLayout';
 
 interface FeedItemListProps
   extends
@@ -108,7 +110,12 @@ export default FeedItemList;
 const feedItemListStyle = css`
   display: flex;
   flex-direction: column;
+  // 스크롤바가 콘텐츠 옆이 아니라 화면 오른쪽 끝에 붙도록 부모의 좌우 여백을 스크롤 영역 안으로 옮긴다.
+  margin: 0 -${FEED_HORIZONTAL_PADDING}px;
+  padding: 0 ${FEED_HORIZONTAL_PADDING}px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: ${theme.colors.background.scrollbarThumb} transparent;
 `;
 
 const loadMoreStyle = css`
