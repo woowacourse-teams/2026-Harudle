@@ -12,9 +12,14 @@ const BottomNavigationItem = ({ path, iconSrc, label }: NavigationItem) => {
   const navigate = useNavigate();
   const loginSheetRef = useRef<BottomSheetHandle>(null);
 
+  const active =
+    nowPath === path ||
+    (path === '/mypage' &&
+      (nowPath === '/setting' || nowPath.startsWith('/setting/')));
+
   const handleClick = (): void => {
     if (
-      (path === '/album' || path === '/setting') &&
+      (path === '/album' || path === '/mypage') &&
       localStorage.getItem('harudle.has-completed-oauth') === null
     ) {
       loginSheetRef.current?.open();
@@ -25,9 +30,14 @@ const BottomNavigationItem = ({ path, iconSrc, label }: NavigationItem) => {
 
   return (
     <>
-      <button type="button" css={buttonStyle} onClick={handleClick}>
-        <span css={iconStyle(iconSrc, nowPath === path)} />
-        <span css={labelStyle(nowPath === path)}>{label}</span>
+      <button
+        type="button"
+        css={buttonStyle}
+        onClick={handleClick}
+        aria-current={active ? 'page' : undefined}
+      >
+        <span css={iconStyle(iconSrc, active)} />
+        <span css={labelStyle(active)}>{label}</span>
       </button>
       <NeedLoginBottomSheet
         ref={loginSheetRef}

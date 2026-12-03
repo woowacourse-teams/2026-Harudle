@@ -5,7 +5,7 @@ import OwnFeedOptionsButton from '../../shared/feed/OwnFeedOptionsButton';
 import OtherFeedOptionsButton from '../../shared/content/OtherFeedOptionsButton';
 import profileFallbackImage from '../../assets/images/profile-fallback.svg';
 import type { Feed } from '../../domain/feeds/feedList';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import backIcon from '../../assets/icons/back.svg';
 import harudleLogo from '../../assets/images/harudle-logo.webp';
 import LoadingSpinner from '../../shared/LoadingSpinner';
@@ -83,7 +83,13 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
               />
             </div>
             <div css={authorInformationStyle}>
-              <span css={authorNameStyle}>{feed.author.nickname}</span>
+              <Link
+                css={authorNameStyle}
+                to={feed.isMine ? '/mypage' : `/users/${feed.author.id}`}
+                state={{ fromApp: true }}
+              >
+                {feed.author.nickname}
+              </Link>
               <span css={categoryStyle}>
                 <img src={categoryChevronIcon} alt="" />
                 {feed.category.name}
@@ -187,6 +193,8 @@ const authorInformationStyle = css`
 `;
 
 const authorNameStyle = css`
+  color: inherit;
+  text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

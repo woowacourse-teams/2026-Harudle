@@ -24,6 +24,7 @@ import LegalDocumentPage from './pages/legal/LegalDocumentPage';
 import AuthCallbackPage from './pages/login/AuthCallbackPage';
 import LoginPage from './pages/login/LoginPage';
 import NotFoundPage from './pages/not-found/NotFoundPage';
+import ProfilePage from './pages/profile/ProfilePage';
 import SettingPage from './pages/setting/SettingPage';
 import type { NativePushControls } from './domain/push/NativePushRegistration';
 import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
@@ -74,6 +75,8 @@ const App = () => {
               path="/diary/:diaryId/feed-post"
               element={<FeedPostPage />}
             />
+            <Route path="/mypage" element={<ProfilePage own />} />
+            <Route path="/users/:userId" element={<ProfilePage />} />
             <Route path="/setting" element={<SettingPage push={push} />} />
             <Route path="/setting/account" element={<AccountPage />} />
             <Route

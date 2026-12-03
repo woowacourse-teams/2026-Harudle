@@ -45,7 +45,7 @@ const isUserRole = (value: unknown): value is UserRole => {
   return value === 'USER' || value === 'ADMIN';
 };
 
-const isProfileResponse = (value: unknown): value is ProfileResponse => {
+export const isProfileResponse = (value: unknown): value is ProfileResponse => {
   return (
     typeof value === 'object' &&
     value !== null &&

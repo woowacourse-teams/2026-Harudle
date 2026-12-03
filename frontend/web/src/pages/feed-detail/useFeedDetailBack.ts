@@ -9,8 +9,8 @@ const useFeedDetailBack = (): (() => void) => {
     if (
       typeof state === 'object' &&
       state !== null &&
-      'fromFeed' in state &&
-      state.fromFeed === true
+      (('fromFeed' in state && state.fromFeed === true) ||
+        ('fromProfile' in state && state.fromProfile === true))
     ) {
       void navigate(-1);
       return;

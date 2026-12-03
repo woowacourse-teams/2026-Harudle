@@ -422,6 +422,41 @@ export const feedHandlers = [
     });
   }),
 
+  http.get('/api/v1/users/:userId/feeds', ({ request, params }): Response => {
+    if (!isAuthenticated(request)) return problem(request, 401, 'UNAUTHORIZED');
+    const userId = String(params.userId);
+    if (isMockAuthorBlocked(request, userId))
+      return problem(request, 404, 'FEED_NOT_FOUND');
+    const url = new URL(request.url);
+    const size = Number(url.searchParams.get('size') ?? '20');
+    const cursorValue = url.searchParams.get('cursor');
+    const cursor =
+      cursorValue === null ? null : readCursor(cursorValue, 'LATEST', null);
+    if (cursorValue !== null && cursor === null)
+      return problem(request, 400, 'INVALID_CURSOR');
+    const sortedFeeds = feeds
+      .filter((feed): boolean => feed.author.id === userId)
+      .sort((a, b): number => compareFeeds(a, b, 'LATEST'))
+      .filter(
+        (feed): boolean =>
+          cursor === null || compareFeeds(feed, cursor, 'LATEST') > 0,
+      );
+    const page = sortedFeeds.slice(0, size);
+    const last = page.at(-1);
+    const hasNext = sortedFeeds.length > size;
+    return HttpResponse.json({
+      items: page.map((feed): MockFeedResponse => ({
+        ...feed,
+        imageUrlExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        likedByMe: likedFeedIds.has(feed.id),
+        isMine: feed.author.id === MOCK_USER_ID,
+        shareUrl: `${url.origin}/feeds/${feed.id}`,
+      })),
+      nextCursor: hasNext && last ? createCursor(last, 'LATEST', null) : null,
+      hasNext,
+    });
+  }),
+
   http.get(
     '/api/v1/feeds/:feedId/comments',
     async ({ request, params }): Promise<Response> => {

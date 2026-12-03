@@ -6,7 +6,7 @@ test.use({
   viewport: { width: 430, height: 840 },
 });
 
-const destinations = ['피드 상세', '네컷 모아보기', '설정'] as const;
+const destinations = ['피드 상세', '네컷 모아보기', '마이페이지'] as const;
 type Destination = (typeof destinations)[number];
 
 const getFeedScrollContainer = (page: Page): Locator =>
@@ -73,8 +73,10 @@ const visitOtherScreen = async (
     await expect(page).toHaveURL('/album');
     await expect(page.getByLabel('조회할 월')).toBeVisible();
   } else {
-    await expect(page).toHaveURL('/setting');
-    await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible();
+    await expect(page).toHaveURL('/mypage');
+    await expect(
+      page.getByRole('heading', { name: '마이페이지' }),
+    ).toBeVisible();
   }
 };
 

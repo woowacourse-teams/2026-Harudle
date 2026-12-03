@@ -21,6 +21,13 @@ const mockSetSearchParams =
   jest.fn<(update: (previous: URLSearchParams) => URLSearchParams) => void>();
 
 jest.mock('react-router', () => ({
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: React.ReactNode;
+  }) => <a href={to}>{children}</a>,
   useNavigate: () => jest.fn(),
   useSearchParams: () => [mockSearchParams, mockSetSearchParams],
 }));

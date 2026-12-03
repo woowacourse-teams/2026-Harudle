@@ -31,6 +31,13 @@ jest.mock('../../posthog/useAnalytics', () => ({
   useAnalytics: () => ({ track: mockTrack }),
 }));
 jest.mock('react-router', () => ({
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: React.ReactNode;
+  }) => <a href={to}>{children}</a>,
   useNavigate: () => mockNavigate,
   useLocation: () => ({ state: mockLocationState }),
   useParams: () => ({ feedId: 'feed-1' }),

@@ -92,7 +92,16 @@ jest.mock(
   () => 'profile-fallback.svg',
 );
 const mockNavigate = jest.fn();
-jest.mock('react-router', () => ({ useNavigate: () => mockNavigate }));
+jest.mock('react-router', () => ({
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: React.ReactNode;
+  }) => <a href={to}>{children}</a>,
+  useNavigate: () => mockNavigate,
+}));
 
 const mockGetFeedList = jest.fn<typeof getFeedList>();
 const mockOnCategoryClick =

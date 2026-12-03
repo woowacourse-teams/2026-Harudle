@@ -1,7 +1,7 @@
 import { css } from '@emotion/react';
 import fourCutAlbumIcon from '../assets/icons/four-cut-album.svg';
 import homeIcon from '../assets/icons/home.svg';
-import settingIcon from '../assets/icons/settings.svg';
+import profileIcon from '../assets/icons/settings-account.svg';
 import { theme } from '../styles/theme';
 import BottomNavigationItem from './BottomNavigationItem';
 
@@ -24,9 +24,9 @@ const BottomNavigation = () => {
       label: '네컷 모아보기',
     },
     {
-      path: '/setting',
-      iconSrc: settingIcon,
-      label: '설정',
+      path: '/mypage',
+      iconSrc: profileIcon,
+      label: '마이페이지',
     },
   ];
 

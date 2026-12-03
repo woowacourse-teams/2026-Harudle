@@ -108,8 +108,9 @@ test.describe('설정', () => {
     ).toBeVisible();
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: '설정' })
+      .getByRole('button', { name: '마이페이지' })
       .click();
+    await page.getByRole('link', { name: '설정', exact: true }).click();
     await expectProfile(page);
     await page.setExtraHTTPHeaders({
       [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.authRefreshFailure,
@@ -138,7 +139,7 @@ test.describe('설정', () => {
     ).toEqual({ hasEverLoggedIn: 'true', hasCompletedOAuth: null });
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: '설정' })
+      .getByRole('button', { name: '마이페이지' })
       .click();
     await expect(page.getByRole('dialog')).toContainText(
       '로그인하고 계속할까요?',

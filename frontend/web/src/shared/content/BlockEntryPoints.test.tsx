@@ -16,7 +16,16 @@ jest.mock('../../domain/blocks/blocks', () => ({ setUserBlocked: jest.fn() }));
 jest.mock('../ToastContext', () => ({
   useToastContext: () => ({ addToast: jest.fn() }),
 }));
-jest.mock('react-router', () => ({ useNavigate: () => jest.fn() }));
+jest.mock('react-router', () => ({
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: React.ReactNode;
+  }) => <a href={to}>{children}</a>,
+  useNavigate: () => jest.fn(),
+}));
 jest.mock('../../assets/icons/feed-more.svg', () => 'more.svg');
 jest.mock('../../assets/icons/report.svg', () => 'report.svg');
 jest.mock('../../assets/icons/block.svg', () => 'block.svg');
