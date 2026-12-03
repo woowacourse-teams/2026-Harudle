@@ -65,6 +65,7 @@
             "harudle_image_provider_duration_seconds_sum": "Seconds",
             "harudle_image_provider_duration_seconds_count": "Count",
             "harudle_image_response_failures_total": "Count",
+            "harudle_storyboard_cast_rejections_total": "Count",
             "harudle_gemini_stage_duration_seconds_sum": "Seconds",
             "harudle_gemini_stage_duration_seconds_count": "Count",
             "harudle_openai_stage_calls_total": "Count",
@@ -218,6 +219,12 @@
               "label_matcher": "^harudle-backend$",
               "dimensions": [["job", "provider", "reason"]],
               "metric_selectors": ["^harudle_image_response_failures_total$"]
+            },
+            {
+              "source_labels": ["job"],
+              "label_matcher": "^harudle-backend$",
+              "dimensions": [["job", "reason"]],
+              "metric_selectors": ["^harudle_storyboard_cast_rejections_total$"]
             },
             {
               "source_labels": ["job"],

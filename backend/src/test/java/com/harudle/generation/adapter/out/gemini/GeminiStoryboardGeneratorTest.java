@@ -27,6 +27,7 @@ import com.harudle.common.logging.ExternalApiFailure;
 import com.harudle.common.logging.ExternalApiLogger;
 import com.harudle.common.logging.ExternalApiResponseDiagnostics;
 import com.harudle.generation.adapter.out.gemini.client.GeminiStoryboardCallScope;
+import com.harudle.generation.adapter.out.storyboard.StoryboardJsonCodec;
 import com.harudle.generation.adapter.out.storyboard.StoryboardResponseMapper;
 import com.harudle.generation.adapter.out.storyboard.StoryboardTestFixtures;
 import com.harudle.generation.config.GeminiGenerationProperties;
@@ -64,8 +65,8 @@ class GeminiStoryboardGeneratorTest {
     private final GeminiStoryboardGenerator generator = new GeminiStoryboardGenerator(
             models,
             properties,
-            JsonMapper.builder().build(),
-            new StoryboardResponseMapper(),
+            new StoryboardJsonCodec(JsonMapper.builder().build(), new StoryboardResponseMapper(), new SimpleMeterRegistry()),
+            
             new GeminiFailureReporter(
                     new GeminiExceptionTranslator(),
                     externalApiLogger

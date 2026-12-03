@@ -121,8 +121,12 @@ public class GenerationAdapterConfiguration {
     }
 
     @Bean
-    public StoryboardJsonCodec storyboardJsonCodec(ObjectMapper objectMapper, StoryboardResponseMapper responseMapper) {
-        return new StoryboardJsonCodec(objectMapper, responseMapper);
+    public StoryboardJsonCodec storyboardJsonCodec(
+            ObjectMapper objectMapper,
+            StoryboardResponseMapper responseMapper,
+            MeterRegistry meterRegistry
+    ) {
+        return new StoryboardJsonCodec(objectMapper, responseMapper, meterRegistry);
     }
 
     @Bean
@@ -130,8 +134,7 @@ public class GenerationAdapterConfiguration {
     public StoryboardGenerator geminiStoryboardGenerator(
             @Qualifier("geminiStoryboardModels") Models geminiModels,
             GeminiGenerationProperties properties,
-            ObjectMapper objectMapper,
-            StoryboardResponseMapper responseMapper,
+            StoryboardJsonCodec codec,
             GeminiFailureReporter failureReporter,
             GeminiStageMetrics stageMetrics,
             GeminiStoryboardCallScope callScope
@@ -139,8 +142,7 @@ public class GenerationAdapterConfiguration {
         return new GeminiStoryboardGenerator(
                 geminiModels,
                 properties,
-                objectMapper,
-                responseMapper,
+                codec,
                 failureReporter,
                 stageMetrics,
                 callScope

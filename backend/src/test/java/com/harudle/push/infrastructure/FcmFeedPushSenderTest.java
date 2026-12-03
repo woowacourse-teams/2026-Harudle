@@ -29,7 +29,8 @@ class FcmFeedPushSenderTest {
         UUID eventId = UUID.randomUUID();
         UUID feedId = UUID.randomUUID();
 
-        assertThat(sender.send("FID-1", eventId, feedId)).isEqualTo("accepted-message-id");
+        assertThat(sender.send("FID-1", PushMessageComposer.feedPublished(eventId, feedId)))
+                .isEqualTo("accepted-message-id");
 
         ArgumentCaptor<Message> captured = ArgumentCaptor.forClass(Message.class);
         verify(messaging).send(captured.capture());
@@ -59,11 +60,39 @@ class FcmFeedPushSenderTest {
         FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
                 new FeedUrlProperties(URI.create("http://localhost:5173/feeds")));
 
-        sender.send("FID-1", UUID.randomUUID(), UUID.randomUUID());
+        sender.send("FID-1", PushMessageComposer.feedPublished(UUID.randomUUID(), UUID.randomUUID()));
 
         ArgumentCaptor<Message> captured = ArgumentCaptor.forClass(Message.class);
         verify(messaging).send(captured.capture());
         Object webpush = ReflectionTestUtils.getField(captured.getValue(), "webpushConfig");
         assertThat(ReflectionTestUtils.getField(webpush, "fcmOptions")).isNull();
+    }
+
+    @Test
+    @DisplayName("댓글과 좋아요 묶음도 notification 블록과 웹 알림에 같은 제목과 본문을 넣고 data를 그대로 보낸다")
+    void sendsReactionNotificationWithTitleBodyAndData() throws Exception {
+        FirebaseMessaging messaging = mock(FirebaseMessaging.class);
+        FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
+                new FeedUrlProperties(URI.create("https://www.harudle.com/feeds")));
+        UUID digestId = UUID.randomUUID();
+        UUID feedId = UUID.randomUUID();
+        PushMessage like = PushMessageComposer.compose(PushEventType.LIKE_DIGEST, digestId, feedId,
+                new JdbcPushDeliveryQueue.LikeDigestContent(3, UUID.randomUUID(), true), "하루");
+
+        sender.send("FID-1", like);
+
+        ArgumentCaptor<Message> captured = ArgumentCaptor.forClass(Message.class);
+        verify(messaging).send(captured.capture());
+        Message message = captured.getValue();
+        assertThat(ReflectionTestUtils.getField(message, "data")).isEqualTo(Map.of("eventId", digestId.toString(),
+                "type", "LIKE_DIGEST", "feedId", feedId.toString(), "likeCount", "3"));
+        Object notification = ReflectionTestUtils.getField(message, "notification");
+        assertThat(ReflectionTestUtils.getField(notification, "title")).isEqualTo("내 만화에 좋아요가 도착했어요");
+        assertThat(ReflectionTestUtils.getField(notification, "body")).isEqualTo("하루님 외 2명이 좋아요를 눌렀어요.");
+        Object webpush = ReflectionTestUtils.getField(message, "webpushConfig");
+        Map<?, ?> webNotification = (Map<?, ?>) ReflectionTestUtils.getField(webpush, "notification");
+        assertThat(webNotification.get("title")).isEqualTo("내 만화에 좋아요가 도착했어요");
+        assertThat(webNotification.get("body")).isEqualTo("하루님 외 2명이 좋아요를 눌렀어요.");
+        assertThat(webNotification.get("tag")).isEqualTo(digestId.toString());
     }
 }

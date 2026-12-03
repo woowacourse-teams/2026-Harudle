@@ -9,7 +9,8 @@ public record StoryPanel(
         String scene,
         String characters,
         String emotion,
-        List<String> props
+        List<String> props,
+        List<String> castIds
 ) {
 
     private static final int MIN_PANEL_NUMBER = 1;
@@ -23,6 +24,36 @@ public record StoryPanel(
         characters = TextValidator.normalizeRequired(characters, "등장인물은 필수입니다.");
         emotion = TextValidator.normalizeRequired(emotion, "감정은 필수입니다.");
         props = normalizeProps(props);
+        castIds = normalizeCastIds(castIds);
+    }
+
+    public StoryPanel(
+            int panelNumber,
+            String caption,
+            String scene,
+            String characters,
+            String emotion,
+            List<String> props
+    ) {
+        this(panelNumber, caption, scene, characters, emotion, props, List.of());
+    }
+
+    /** 등장인물 구조가 없는 과거 스토리보드는 {@code castIds}가 없으므로 빈 목록으로 읽는다. */
+    private static List<String> normalizeCastIds(List<String> castIds) {
+        if (castIds == null) {
+            return List.of();
+        }
+        if (castIds.stream().anyMatch(castId -> castId == null)) {
+            throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_ID_INVALID, "패널 등장인물 ID에 null을 포함할 수 없습니다.");
+        }
+        List<String> normalized = castIds.stream().map(String::strip).toList();
+        if (normalized.stream().anyMatch(castId -> !CastMember.ID_PATTERN.matcher(castId).matches())) {
+            throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_ID_INVALID, "패널 등장인물 ID는 p1부터 p99까지의 형식이어야 합니다.");
+        }
+        if (normalized.stream().distinct().count() != normalized.size()) {
+            throw new StoryboardCastException(StoryboardCastException.Reason.PANEL_CAST_ID_INVALID, "한 패널에 같은 등장인물 ID를 중복 지정할 수 없습니다.");
+        }
+        return normalized;
     }
 
     private static String normalizeCaption(String caption) {

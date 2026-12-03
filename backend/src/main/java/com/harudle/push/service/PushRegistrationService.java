@@ -1,20 +1,24 @@
 package com.harudle.push.service;
 
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.push.repository.PushRegistrationRepository;
 import com.harudle.push.repository.PushRegistrationRepository.RegistrationRow;
 import com.harudle.push.repository.PushRegistrationRepository.State;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PushRegistrationService {
 
     private final PushRegistrationRepository repository;
+    private final DeadlockRetryingTransactions transactions;
 
-    public PushRegistrationService(PushRegistrationRepository repository) {
+    public PushRegistrationService(PushRegistrationRepository repository, DeadlockRetryingTransactions transactions) {
         this.repository = repository;
+        this.transactions = transactions;
     }
 
     @Transactional
@@ -73,8 +77,13 @@ public class PushRegistrationService {
         return updateFid(registration, fid);
     }
 
-    @Transactional
+    /** 교착 상태로 중단되면 READ COMMITTED 트랜잭션 전체를 다시 실행한다. */
     public long revoke(UUID userId, UUID sessionId, UUID deviceId, long expectedStateVersion) {
+        return transactions.execute(Isolation.READ_COMMITTED,
+                () -> revokeInTransaction(userId, sessionId, deviceId, expectedStateVersion));
+    }
+
+    private long revokeInTransaction(UUID userId, UUID sessionId, UUID deviceId, long expectedStateVersion) {
         validateRevoke(userId, sessionId, deviceId, expectedStateVersion);
         requireActiveSession(userId, sessionId);
         State state = repository.state(userId, sessionId, deviceId);

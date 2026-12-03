@@ -20,6 +20,12 @@ import com.harudle.block.service.exception.BlockTargetNotFoundException;
 import com.harudle.block.service.exception.BlockUnavailableException;
 import com.harudle.block.service.exception.InvalidBlockCursorException;
 import com.harudle.category.domain.exception.InvalidCategoryException;
+import com.harudle.character.domain.exception.InvalidCharacterException;
+import com.harudle.character.service.exception.CharacterLimitExceededException;
+import com.harudle.character.service.exception.CharacterNameAlreadyUsedException;
+import com.harudle.character.service.exception.CharacterNotFoundException;
+import com.harudle.character.service.exception.CharacterProtagonistAlreadyExistsException;
+import com.harudle.character.service.exception.CharacterVersionConflictException;
 import com.harudle.category.service.exception.CategoryInactiveException;
 import com.harudle.category.service.exception.CategoryNameAlreadyUsedException;
 import com.harudle.category.service.exception.CategoryNotFoundException;
@@ -319,6 +325,40 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(InvalidCategoryException.class)
     ResponseEntity<ProblemDetail> handleInvalidCategory(InvalidCategoryException exception, HttpServletRequest request) {
+        return createResponse(
+                ErrorType.VALIDATION_ERROR,
+                request,
+                List.of(new FieldValidationError(exception.getField(), exception.getMessage()))
+        );
+    }
+
+    @ExceptionHandler(CharacterNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleCharacterNotFound(HttpServletRequest request) {
+        return createResponse(ErrorType.CHARACTER_NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(CharacterLimitExceededException.class)
+    ResponseEntity<ProblemDetail> handleCharacterLimitExceeded(HttpServletRequest request) {
+        return createResponse(ErrorType.CHARACTER_LIMIT_EXCEEDED, request);
+    }
+
+    @ExceptionHandler(CharacterNameAlreadyUsedException.class)
+    ResponseEntity<ProblemDetail> handleCharacterNameAlreadyUsed(HttpServletRequest request) {
+        return createResponse(ErrorType.CHARACTER_NAME_ALREADY_USED, request);
+    }
+
+    @ExceptionHandler(CharacterProtagonistAlreadyExistsException.class)
+    ResponseEntity<ProblemDetail> handleCharacterProtagonistAlreadyExists(HttpServletRequest request) {
+        return createResponse(ErrorType.CHARACTER_PROTAGONIST_ALREADY_EXISTS, request);
+    }
+
+    @ExceptionHandler(CharacterVersionConflictException.class)
+    ResponseEntity<ProblemDetail> handleCharacterVersionConflict(HttpServletRequest request) {
+        return createResponse(ErrorType.CHARACTER_VERSION_CONFLICT, request);
+    }
+
+    @ExceptionHandler(InvalidCharacterException.class)
+    ResponseEntity<ProblemDetail> handleInvalidCharacter(InvalidCharacterException exception, HttpServletRequest request) {
         return createResponse(
                 ErrorType.VALIDATION_ERROR,
                 request,

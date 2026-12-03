@@ -72,6 +72,14 @@ flowchart TB
 - 피드 `shareUrl`의 `/feeds/{feedId}` 형식은 유지한다. Nginx가 알려진 공유 수집기만 공개 OG HTML로 연결한다.
   고정 JPEG는 매 요청 익명 공개 여부를 검사한다. CDN과 배포 조건은 [피드 공유 미리보기](backend/docs/feed-open-graph.md)를 따른다.
 
+- 좋아요와 댓글 알림은 인앱 기록과 함께 기존 `notification_outbox`와 푸시 워커로 보낸다(V49). 좋아요는 피드마다
+  첫 좋아요부터 `HARUDLE_PUSH_LIKE_DIGEST_WINDOW`(기본 `10m`) 동안 `like_push_digests`에 모아 한 번 보내고,
+  댓글은 피드 작성자와 댓글 참여자 모두에게 인원 제한 없이 댓글마다 보낸다. 끝난 작업과 닫힌 묶음은 매일 05:00(KST)에
+  보관 기간 `HARUDLE_PUSH_CLEANUP_RETENTION`(기본 `7d`)이 지난 것만 지운다(V50 인덱스).
+  재시도 기한 기준은 `deadline_base_at`이다. V49는 한 트랜잭션이라 전체가 `notification_outbox`의 `ACCESS EXCLUSIVE`
+  잠금 아래에서 실행되므로 배포 전 행 수를 확인한다. 잠금 순서, 교착 상태 재시도, 이전 배포본으로 되돌릴 때의 미발송 작업 취소는
+  [백엔드 안내](backend/README.md#좋아요와-댓글-푸시)와 [배포 안내](deploy/README.md#좋아요와-댓글-푸시)를 따른다.
+
 ## 실행 자원과 설정 위치
 
 만료된 Refresh Token은 전용 스케줄러가 매일 한국 시간 새벽 4시에 삭제한다.
@@ -106,6 +114,11 @@ DB 구조 정보로 확인한다. 사용자 테이블의 전체 COUNT나 JOIN은
 
 두 컨테이너의 재시작 정책은 `unless-stopped`다. 이미지 처리·동시 실행 수·
 임시 파일 사용량을 바꿀 때는 위 메모리 제한을 함께 고려한다.
+
+FCM 푸시 워커 수는 `HARUDLE_PUSH_WORKER_COUNT`(기본 `4`)로 정하며 푸시 스케줄러 스레드 수도 같은 값을 쓴다.
+1 미만이면 앱 시작에 실패한다. 바꾸면 백엔드 컨테이너를 재생성한다. 2026-12-03 prod 발송 기록 측정으로
+600건을 60초 안에 보내는 기준의 적정값을 6으로 계산했지만, dev 부하 테스트 전이라 서버 `.env`에는 적용하지 않았다.
+근거와 절차는 [deploy/README.md](deploy/README.md#푸시-발송-워커-설정)를 따른다.
 
 이미지 비동기 작업 처리기는 같은 백엔드 앱 안에서 앱 시작 시 항상 등록된다.
 `GENERATION_WORKER_CONCURRENCY`로 백엔드 한 대의 동시 실행 수를 정한다.
@@ -299,7 +312,11 @@ EC2에서는 Gradle·Node 빌드를 수행하지 않는다. 네이티브 의존�
 바꿀 때는 최종 이미지의 `linux/arm64` 호환성을 확인한다.
 
 현재 작업 트리에는 PR 검증용 `.github/workflows/test.yml`과 배포 확인 후 수동으로
-실행하는 `.github/workflows/frontend-release.yml`이 정의되어 있다.
+실행하는 `.github/workflows/frontend-release.yml`, `.github/workflows/backend-release.yml`이 정의되어 있다.
+`develop-frontend → dev` PR에서는 `.github/workflows/frontend-release-guard.yml`이 운영(main)에 없는
+웹 변경의 버전과 CHANGELOG를 검사한다. 관찰 기간이라 아직 필수 체크가 아니며 기준은 `frontend/web/docs/releases.md`를 따른다.
+백엔드 버전은 `backend/build.gradle`의 `version`, 변경 내역은 `backend/CHANGELOG.md`이며 태그는 `backend-vX.Y.Z`다.
+절차는 `backend/docs/releases.md`를 따른다.
 PR 백엔드 CI는 `gradle/actions/setup-gradle`로 실행 파일, 의존성과 컴파일 결과를 저장한다.
 `--build-cache test --rerun`으로 컴파일 결과를 재사용하고 테스트는 매번 실행한다.
 `-PtestMaxParallelForks=2`로 테스트 클래스를 JVM 2개에 나눠 실행한다.
@@ -309,7 +326,9 @@ PR 백엔드 CI는 `gradle/actions/setup-gradle`로 실행 파일, 의존성과 
 바뀌면 같은 Job에서 `classes testClasses --build-cache`로 후속 PR용 공통 캐시를 만든다.
 이 push 실행은 컴파일과 캐시 저장만 수행하며, PR 검증과 실행 그룹을 나눠 서로 취소하지 않는다.
 AWS 배포 파이프라인과 GitHub 워크플로의 역할을 구분해 확인한다.
-프론트엔드 PR CI는 타입 검사, 린트, 형식 검사, 테스트와 배포용 빌드를 실행한다.
+프론트엔드 PR CI는 타입 검사, 린트, 형식 검사, 테스트, Playwright E2E와 배포용 빌드를 실행한다.
+E2E 전에 Chromium과 시스템 의존성을 설치하고 `USE_MSW=true`로 모의 API를 활성화한다.
+E2E가 실패하면 스크린샷과 트레이스를 HTML 보고서에 남긴다. CI 실행 상세에서 `playwright-report`를 7일간 내려받을 수 있다.
 CodeBuild는 프론트엔드 입력이 같으면 이전 이미지를 재사용하고, 다르면 새 이미지를
 빌드한다. 배포 브랜치에 PR 없이 직접 변경을 넣으면 PR 검사를 거치지 않는다.
 

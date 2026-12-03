@@ -23,6 +23,7 @@ import com.harudle.diary.service.exception.DiaryNotFoundException;
 import com.harudle.diary.service.exception.DiarySourceTextWriteException;
 import com.harudle.generation.config.GenerationLifecycleProperties;
 import com.harudle.generation.config.GenerationWorkerProperties;
+import com.harudle.generation.diary.domain.CastSnapshotEntry;
 import com.harudle.generation.diary.domain.DiaryGeneration;
 import com.harudle.generation.diary.domain.GenerationErrorCode;
 import com.harudle.generation.diary.domain.GenerationStatus;
@@ -35,6 +36,7 @@ import com.harudle.generation.diary.service.dto.GenerateDiaryImageCommand;
 import com.harudle.generation.diary.service.exception.GenerationCapacityExceededException;
 import com.harudle.generation.diary.service.exception.GenerationUnavailableException;
 import com.harudle.generation.diary.service.exception.IdempotencyKeyConflictException;
+import com.harudle.generation.diary.service.port.CastSnapshotSelector;
 import com.harudle.generation.prompt.domain.GenerationPrompt;
 import com.harudle.generation.prompt.repository.GenerationPromptRepository;
 import com.harudle.support.DiarySourceTextTestSupport;
@@ -585,7 +587,72 @@ class DiaryCreationClaimServiceTest {
                 ),
                 admissionLock,
                 new GenerationWorkerProperties(concurrency, Duration.ofSeconds(5)),
-                queueMetrics
+                queueMetrics,
+                CastSnapshotSelector.none()
+        );
+    }
+
+    @Test
+    @DisplayName("등록 캐릭터를 지원하는 프롬프트면 접수 시 고른 후보를 생성 기록에 남기고 요청 지문은 바꾸지 않는다")
+    void attachCastSnapshotWhenPromptSupportsCast() {
+        CastSnapshotEntry entry = new CastSnapshotEntry("c1", UUID.randomUUID(), 0L, "지우", "protagonist",
+                List.of(), "human-form", null, "bob haircut");
+        CastSnapshotSelector selector = (userId, diaryText) ->
+                userId.equals(USER_ID) && diaryText.equals("민지랑 놀았다.") ? List.of(entry) : List.of();
+        claimService = createClaimService(selector);
+        GenerationPrompt prompt = createPrompt();
+        when(prompt.supportsCast()).thenReturn(true);
+        stubNewClaim(prompt);
+
+        claimService.enqueue(createCommand("민지랑 놀았다."), true);
+
+        ArgumentCaptor<DiaryGeneration> generationCaptor = ArgumentCaptor.forClass(DiaryGeneration.class);
+        verify(diaryGenerationRepository).saveAndFlush(generationCaptor.capture());
+        assertThat(generationCaptor.getValue().getCastSnapshot()).containsExactly(entry);
+        verify(requestFingerprintGenerator).generate(any(GenerateDiaryImageCommand.class));
+    }
+
+    @Test
+    @DisplayName("등록 캐릭터를 지원하지 않는 프롬프트면 후보를 고르지 않는다")
+    void skipCastSnapshotWhenPromptDoesNotSupportCast() {
+        CastSnapshotSelector selector = (userId, diaryText) -> {
+            throw new AssertionError("후보를 고르면 안 됩니다.");
+        };
+        claimService = createClaimService(selector);
+        stubNewClaim(createPrompt());
+
+        claimService.enqueue(createCommand("민지랑 놀았다."), true);
+
+        ArgumentCaptor<DiaryGeneration> generationCaptor = ArgumentCaptor.forClass(DiaryGeneration.class);
+        verify(diaryGenerationRepository).saveAndFlush(generationCaptor.capture());
+        assertThat(generationCaptor.getValue().getCastSnapshot()).isEmpty();
+    }
+
+    private void stubNewClaim(GenerationPrompt prompt) {
+        when(diaryGenerationRepository.findByIdempotencyKeyForUpdate(IDEMPOTENCY_KEY)).thenReturn(Optional.empty());
+        when(generationPromptRepository.findFirstByOrderByIdDesc()).thenReturn(Optional.of(prompt));
+        when(diaryRepository.save(any(Diary.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(diaryGenerationRepository.saveAndFlush(any(DiaryGeneration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private DiaryCreationClaimService createClaimService(CastSnapshotSelector selector) {
+        return new DiaryCreationClaimService(
+                diaryRepository,
+                generationPromptRepository,
+                diaryGenerationRepository,
+                completionService,
+                requestFingerprintGenerator,
+                sourceTextCipher,
+                new DiarySourceTextWriteProperties(true),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new GenerationLifecycleProperties(
+                        Duration.ofMinutes(30), Duration.ofMinutes(1), Duration.ofSeconds(120), Duration.ofSeconds(5)
+                ),
+                admissionLock,
+                new GenerationWorkerProperties(1, Duration.ofSeconds(5)),
+                queueMetrics,
+                selector
         );
     }
 

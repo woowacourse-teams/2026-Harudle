@@ -29,6 +29,14 @@ public class GenerationPrompt {
     @Column(name = "image_asset_object_key", nullable = false, length = ImageObjectKeyPolicy.MAX_UTF8_BYTES)
     private String imageAssetObjectKey;
 
+    /** 등록 캐릭터를 쓰는 생성의 스토리보드 프롬프트. 등장인물 구조 응답 형식을 사용한다. */
+    @Column(name = "cast_storyboard_prompt_text", columnDefinition = "TEXT")
+    private String castStoryboardPromptText;
+
+    /** 등록 캐릭터를 쓰는 생성의 이미지 화풍 프롬프트. 등록 캐릭터의 머리 예외 규칙을 담는다. */
+    @Column(name = "cast_image_style_prompt_text", columnDefinition = "TEXT")
+    private String castImageStylePromptText;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -57,6 +65,36 @@ public class GenerationPrompt {
                 imageAssetObjectKey,
                 "이미지 에셋 Object Key"
         );
+    }
+
+    public GenerationPrompt(
+            String storyboardPromptText,
+            String imageStylePromptText,
+            String imageAssetObjectKey,
+            String castStoryboardPromptText,
+            String castImageStylePromptText
+    ) {
+        this(storyboardPromptText, imageStylePromptText, imageAssetObjectKey);
+        boolean hasCastStoryboard = castStoryboardPromptText != null && !castStoryboardPromptText.isBlank();
+        boolean hasCastImageStyle = castImageStylePromptText != null && !castImageStylePromptText.isBlank();
+        if (hasCastStoryboard != hasCastImageStyle) {
+            throw new IllegalArgumentException("등록 캐릭터용 스토리보드와 이미지 스타일 프롬프트는 함께 지정해야 합니다.");
+        }
+        this.castStoryboardPromptText = hasCastStoryboard ? castStoryboardPromptText.strip() : null;
+        this.castImageStylePromptText = hasCastImageStyle ? castImageStylePromptText.strip() : null;
+    }
+
+    /** 이 프롬프트 버전이 등록 캐릭터를 쓰는 생성을 지원하는지 여부다. */
+    public boolean supportsCast() {
+        return castStoryboardPromptText != null && castImageStylePromptText != null;
+    }
+
+    public String getCastStoryboardPromptText() {
+        return castStoryboardPromptText;
+    }
+
+    public String getCastImageStylePromptText() {
+        return castImageStylePromptText;
     }
 
     public Long getId() {

@@ -10,12 +10,14 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "harudle.push.fcm", name = "enabled", havingValue = "true")
+@EnableConfigurationProperties(PushWorkerProperties.class)
 class FirebaseMessagingConfiguration {
 
     @Bean(destroyMethod = "delete")
@@ -50,9 +52,9 @@ class FirebaseMessagingConfiguration {
     }
 
     @Bean
-    ThreadPoolTaskScheduler pushTaskScheduler() {
+    ThreadPoolTaskScheduler pushTaskScheduler(PushWorkerProperties properties) {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(FeedPushDeliveryWorker.WORKER_COUNT);
+        scheduler.setPoolSize(properties.count());
         scheduler.setThreadNamePrefix("push-worker-");
         return scheduler;
     }

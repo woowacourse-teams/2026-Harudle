@@ -1,5 +1,6 @@
 package com.harudle.generation.diary.service;
 
+import com.harudle.generation.diary.domain.CastSnapshotEntry;
 import com.harudle.generation.diary.domain.DiaryGeneration;
 import com.harudle.generation.diary.domain.GenerationErrorCode;
 import com.harudle.generation.diary.domain.GenerationTokenUsage;
@@ -24,6 +25,7 @@ import com.harudle.generation.diary.service.port.dto.StoryboardGenerationRequest
 import com.harudle.generation.diary.service.storyboard.StoryboardGenerationService;
 import com.harudle.generation.prompt.domain.GenerationPrompt;
 import com.harudle.generation.prompt.repository.GenerationPromptRepository;
+import java.util.List;
 import java.util.UUID;
 
 public final class ClaimedDiaryGenerationService implements DiaryGenerationExecutor {
@@ -72,7 +74,9 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
         DiaryGeneration generation = findClaimedGeneration(command, generationId);
         GenerationPrompt prompt = generationPromptRepository.findById(generation.getGenerationPromptId())
                 .orElseThrow(GenerationUnavailableException::promptNotConfigured);
-        GeneratedDiaryImage generatedDiaryImage = executeExternalGeneration(command, prompt, generationId);
+        GeneratedDiaryImage generatedDiaryImage = executeExternalGeneration(
+                command, prompt, generationId, generation.getCastSnapshot()
+        );
         DiaryGeneration completedGeneration;
         try {
             completedGeneration = completeGeneration(generationId, generatedDiaryImage);
@@ -135,13 +139,15 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
     private GeneratedDiaryImage executeExternalGeneration(
             GenerateDiaryImageCommand command,
             GenerationPrompt prompt,
-            UUID generationId
+            UUID generationId,
+            List<CastSnapshotEntry> castSnapshot
     ) {
         GenerationLifecycleMetrics.Phase phase = GenerationLifecycleMetrics.Phase.STORYBOARD;
         StoryboardProviderInfo providerInfo = null;
         try {
+            CastGenerationInput castInput = CastGenerationInput.of(prompt, castSnapshot);
             GeneratedStoryboard generatedStoryboard = storyboardGenerationService.generate(
-                    new StoryboardGenerationRequest(command.diaryText(), prompt.getStoryboardPromptText()));
+                    castInput.storyboardRequest(command.diaryText()));
             providerInfo = generatedStoryboard.providerInfo();
             Storyboard storyboard = generatedStoryboard.storyboard();
             phase = GenerationLifecycleMetrics.Phase.REFERENCE_LOAD;
@@ -149,7 +155,7 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
             phase = GenerationLifecycleMetrics.Phase.IMAGE_GENERATION;
             GeneratedImage generatedImage = diaryImageGenerator.generate(new DiaryImageGenerationRequest(
                     storyboard,
-                    prompt.getImageStylePromptText(),
+                    castInput.imageStylePromptText(),
                     referenceImage
             ));
             phase = GenerationLifecycleMetrics.Phase.IMAGE_STORE;

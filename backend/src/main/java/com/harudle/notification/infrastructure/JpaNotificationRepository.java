@@ -63,7 +63,8 @@ class JpaNotificationRepository implements NotificationRepository {
               ))
             """;
     private static final String LIST_QUERY = """
-            SELECT n.id, n.recipient_user_id, a.id, n.feed_id, n.type, n.created_at, n.read_at
+            SELECT n.id, n.recipient_user_id, a.id, n.feed_id, n.type, n.created_at, n.read_at,
+                   (d.user_id = n.recipient_user_id) AS recipient_is_feed_author
             FROM notifications n
             """ + VISIBLE_PARENT_JOIN + """
             LEFT JOIN users a ON a.id = n.actor_user_id AND a.deleted_at IS NULL
@@ -86,10 +87,7 @@ class JpaNotificationRepository implements NotificationRepository {
             """ + VISIBLE_PARENT_JOIN + """
             WHERE n.id = :notificationId AND
             """ + VISIBLE_PARENT_CONDITION + VISIBLE_BLOCK_CONDITION + VISIBLE_ACTION_CONDITION;
-    private static final String MARK_READ_QUERY = """
-            UPDATE notifications n
-            SET read_at = COALESCE(n.read_at, :readAt)
-            WHERE n.id = :notificationId AND n.recipient_user_id = :recipientId
+    private static final String READABLE_CONDITION = """
               AND EXISTS (
                   SELECT 1 FROM feeds f
                   JOIN diaries d ON d.id = f.diary_id
@@ -98,6 +96,26 @@ class JpaNotificationRepository implements NotificationRepository {
             """ + VISIBLE_PARENT_CONDITION + VISIBLE_BLOCK_CONDITION + """
               )
             """ + VISIBLE_ACTION_CONDITION;
+    private static final String MARK_READ_QUERY = """
+            UPDATE notifications n
+            SET read_at = COALESCE(n.read_at, :readAt)
+            WHERE n.id = :notificationId AND n.recipient_user_id = :recipientId
+            """ + READABLE_CONDITION;
+    // Use the same row lock order for concurrent bulk reads, regardless of the scan plan.
+    private static final String MARK_ALL_READ_QUERY = """
+            WITH targets AS MATERIALIZED (
+                SELECT n.id
+                FROM notifications n
+                WHERE n.recipient_user_id = :recipientId AND n.read_at IS NULL AND n.created_at <= :readAt
+            """ + READABLE_CONDITION + """
+                ORDER BY n.id
+                FOR NO KEY UPDATE OF n
+            )
+            UPDATE notifications n
+            SET read_at = :readAt
+            FROM targets
+            WHERE n.id = targets.id AND n.read_at IS NULL
+            """;
 
     private final EntityManager entityManager;
 
@@ -160,9 +178,19 @@ class JpaNotificationRepository implements NotificationRepository {
                 .setParameter("readAt", readAt).executeUpdate() == 1;
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int markAllRead(UUID recipientId, Instant readAt) {
+        Objects.requireNonNull(recipientId, "recipientId는 필수입니다.");
+        Objects.requireNonNull(readAt, "readAt은 필수입니다.");
+        return entityManager.createNativeQuery(MARK_ALL_READ_QUERY)
+                .setParameter("recipientId", recipientId).setParameter("readAt", readAt).executeUpdate();
+    }
+
     private static NotificationSnapshot snapshot(Object[] row) {
         return new NotificationSnapshot((UUID) row[0], (UUID) row[1], (UUID) row[2], (UUID) row[3],
-                Type.valueOf((String) row[4]), instant(row[5]), row[6] == null ? null : instant(row[6]));
+                Type.valueOf((String) row[4]), instant(row[5]), row[6] == null ? null : instant(row[6]),
+                Boolean.TRUE.equals(row[7]));
     }
 
     private static Instant instant(@Nullable Object value) {

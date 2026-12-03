@@ -191,7 +191,7 @@ class ClaimedDiaryGenerationServiceTest {
     @DisplayName("Qwen 스토리보드를 기존 이미지 생성에 전달하고 정규화한 토큰으로 생성을 완료한다")
     void generateImageFromQwenStoryboardAndPersistNormalizedUsage() {
         QwenChatClient client = mock(QwenChatClient.class);
-        var codec = new StoryboardJsonCodec(JsonMapper.builder().build(), new StoryboardResponseMapper());
+        var codec = new StoryboardJsonCodec(JsonMapper.builder().build(), new StoryboardResponseMapper(), new SimpleMeterRegistry());
         String json = StoryboardTestFixtures.storyboardJson();
         when(client.generate(any(QwenChatClient.Request.class), any())).thenReturn(new QwenChatClient.Completion(
                 json, new QwenChatClient.Usage(100, 500, 110, 600, null), "stop", null));

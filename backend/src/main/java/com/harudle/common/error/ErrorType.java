@@ -248,6 +248,31 @@ public enum ErrorType {
             "Category name already used",
             "이미 사용 중인 카테고리 이름입니다."
     ),
+    CHARACTER_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "Character not found",
+            "캐릭터를 찾을 수 없습니다."
+    ),
+    CHARACTER_LIMIT_EXCEEDED(
+            HttpStatus.CONFLICT,
+            "Character limit exceeded",
+            "등록할 수 있는 캐릭터 수를 초과했습니다."
+    ),
+    CHARACTER_NAME_ALREADY_USED(
+            HttpStatus.CONFLICT,
+            "Character name already used",
+            "다른 캐릭터가 이미 사용 중인 이름이나 별칭입니다."
+    ),
+    CHARACTER_PROTAGONIST_ALREADY_EXISTS(
+            HttpStatus.CONFLICT,
+            "Protagonist already exists",
+            "주인공 캐릭터는 한 명만 등록할 수 있습니다."
+    ),
+    CHARACTER_VERSION_CONFLICT(
+            HttpStatus.CONFLICT,
+            "Character version conflict",
+            "캐릭터가 다른 요청에서 먼저 수정되었습니다. 최신 정보를 불러온 뒤 다시 시도해 주세요."
+    ),
     FEED_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Feed unavailable",

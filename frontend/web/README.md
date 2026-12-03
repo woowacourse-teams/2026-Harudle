@@ -112,15 +112,17 @@ src/
         ↓
 develop-frontend
         ↓
-dev ── CI/CD → dev.harudle.com
+dev
+        ↓
+stage ── CI/CD → dev.harudle.com
         ↓
 main ── CI/CD → harudle.com
 ```
 
 1. `develop-frontend`에서 `feat/<작업명>` 또는 `fix/<작업명>` 형식의 작업 브랜치를 생성합니다.
 2. 작업이 끝나면 `develop-frontend`를 대상으로 PR을 올립니다.
-3. QA가 필요한 변경을 `dev`에 병합하면 `dev.harudle.com`으로 자동 배포됩니다.
-4. 개발 환경에서 QA를 마친 뒤 `main`에 병합하면 프로덕션 환경인 `harudle.com`으로 자동 배포됩니다.
+3. QA가 필요한 변경을 `dev`에 병합한 뒤 `stage`에 반영하면 `dev.harudle.com`으로 자동 배포됩니다. `develop-frontend → dev` PR에서는 웹 버전과 CHANGELOG를 검사합니다([릴리스 가이드](./docs/releases.md#dev-반영-전-버전-검사)).
+4. 개발 환경에서 QA를 마친 뒤 `stage`를 `main`에 병합하면 프로덕션 환경인 `harudle.com`으로 자동 배포됩니다.
 
 ## 릴리스
 
@@ -184,9 +186,18 @@ OAuth 로그인 진입점과 실패 시 오류 메시지를 추가한다.
 | `pnpm test:e2e:ui`     | e2e 테스트를 브라우저에서 실행           |
 | `pnpm test:e2e:report` | e2e 테스트 보고서 열기                   |
 | `pnpm build`           | 프로덕션 빌드                            |
-| `pnpm check`           | 타입, 린트, 포맷, 테스트, 빌드 전체 검사 |
+| `pnpm check`           | 타입, 린트, 포맷, 테스트, E2E, 빌드 검사 |
 
-PR을 올리기 전 `pnpm check`를 실행합니다.
+PR을 올리기 전 `frontend/web`에서 Chromium을 설치하고 MSW를 켠 상태로 `pnpm check`를 실행합니다.
+
+```bash
+pnpm exec playwright install chromium
+USE_MSW=true pnpm check
+```
+
+Playwright 테스트가 실패하면 `pnpm test:e2e:report`로 HTML 보고서를 엽니다.
+실패한 테스트에서 브라우저가 열린 경우 스크린샷과 실행 기록(트레이스)을 확인할 수 있습니다.
+GitHub Actions에서는 실패 위치가 실행 로그에 표시되고, 같은 보고서를 실행 상세의 **Artifacts**에서 `playwright-report`로 내려받을 수 있습니다. 보고서는 7일간 보관합니다.
 
 결정의 배경과 세부 기준은 [ADR](./docs/adr/README.md)에서 확인할 수 있습니다.
 
