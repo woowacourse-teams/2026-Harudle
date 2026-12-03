@@ -311,8 +311,9 @@ GOOGLE_APPLICATION_CREDENTIALS=/var/run/harudle/gcp-wif.json
   `harudle.push.fcm.enabled=false`면 인앱 알림만 저장하고 푸시 작업은 만들지 않습니다.
 - 푸시에는 제목과 본문, `data`의 `type`, `eventId`, `feedId`(좋아요는 `likeCount`)만 넣습니다. 댓글 내용과 일기 원문은 넣지 않으며,
   닉네임은 발송할 때 `PublicNicknameReader`로 닉네임만 다시 읽습니다. 좋아요에서 닉네임을 쓸 수 없으면 여러 명은
-  `3명이 좋아요를 눌렀어요.`처럼 인원만 적고, 한 명이면 보내지 않습니다. 댓글 닉네임을 읽지 못하면 보내지 않고
-  `NICKNAME_UNAVAILABLE`로 다시 시도합니다. 프로필 이미지 서명 주소는 만들지 않습니다.
+  `3명이 좋아요를 눌렀어요.`처럼 인원만 적고, 한 명이면 보내지 않습니다. 댓글 닉네임이 비어 있으면 보내지 않고
+  `NICKNAME_UNAVAILABLE`로 다시 시도합니다. 닉네임 조회 중 오류가 나면 알림 종류와 관계없이 `NICKNAME_LOOKUP_FAILED`로
+  다시 시도합니다. 프로필 이미지 서명 주소는 만들지 않습니다.
 - 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
   좋아요는 묶음 발송 예정 시각입니다. 점유한 작업이 발송 전에 기한을 넘겨도 주기 만료와 같은 경로로 끝내며,
   `LIKE_DIGEST`면 열린 묶음도 닫습니다.

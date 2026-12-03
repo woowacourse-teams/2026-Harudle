@@ -415,8 +415,8 @@ class FeedPushDeliveryWorkerTest {
     }
 
     @Test
-    @DisplayName("댓글 작성자 닉네임을 읽지 못하면 보내지 않고 다시 시도한다")
-    void retriesCommentWhenNicknameReadFails() throws Exception {
+    @DisplayName("댓글 작성자 닉네임이 비어 있으면 보내지 않고 다시 시도한다")
+    void retriesCommentWhenNicknameIsMissing() throws Exception {
         UUID actor = UUID.randomUUID();
         JdbcPushDeliveryQueue.Claim comment = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(),
                 claim.feedId(), claim.registrationId(), claim.lockToken(), claim.lockedUntil(), 1, NOW,
@@ -424,7 +424,7 @@ class FeedPushDeliveryWorkerTest {
         when(queue.claim(NOW)).thenReturn(Optional.of(comment), Optional.empty());
         when(queue.target(comment, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F1", 0,
                 new JdbcPushDeliveryQueue.CommentContent(actor, false))));
-        when(nicknames.findNickname(any())).thenThrow(new IllegalStateException("닉네임 조회 실패"));
+        when(nicknames.findNickname(actor)).thenReturn(Optional.empty());
 
         worker.runBatch();
 
@@ -454,8 +454,42 @@ class FeedPushDeliveryWorkerTest {
     }
 
     @Test
-    @DisplayName("좋아요가 1개일 때 닉네임 조회가 실패해도 보내지 않고, 여러 개면 인원만 적어 보낸다")
-    void handlesLikeNicknameReadFailureByCount() throws Exception {
+    @DisplayName("닉네임 조회 중 오류가 나면 댓글과 좋아요 모두 보내거나 취소하지 않고 다시 시도한다")
+    void retriesEveryTypeWhenNicknameLookupFails() throws Exception {
+        UUID actor = UUID.randomUUID();
+        JdbcPushDeliveryQueue.Claim comment = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(),
+                claim.feedId(), claim.registrationId(), claim.lockToken(), claim.lockedUntil(), 1, NOW,
+                PushEventType.COMMENT_CREATED);
+        JdbcPushDeliveryQueue.Claim single = new JdbcPushDeliveryQueue.Claim(UUID.randomUUID(), claim.eventId(),
+                claim.feedId(), claim.registrationId(), UUID.randomUUID(), claim.lockedUntil(), 1, NOW,
+                PushEventType.LIKE_DIGEST);
+        JdbcPushDeliveryQueue.Claim many = new JdbcPushDeliveryQueue.Claim(UUID.randomUUID(), claim.eventId(),
+                claim.feedId(), claim.registrationId(), UUID.randomUUID(), claim.lockedUntil(), 1, NOW,
+                PushEventType.LIKE_DIGEST);
+        when(queue.claim(NOW)).thenReturn(Optional.of(comment), Optional.of(single), Optional.of(many),
+                Optional.empty());
+        when(fixation.prepare(any(), eq(NOW))).thenReturn(LikeDigestFixation.DigestPreparation.READY);
+        when(queue.target(comment, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F0", 0,
+                new JdbcPushDeliveryQueue.CommentContent(actor, true))));
+        when(queue.target(single, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F1", 0,
+                new JdbcPushDeliveryQueue.LikeDigestContent(1, actor, true))));
+        when(queue.target(many, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F2", 0,
+                new JdbcPushDeliveryQueue.LikeDigestContent(3, actor, true))));
+        when(nicknames.findNickname(actor)).thenThrow(new IllegalStateException("닉네임 조회 실패"));
+
+        worker.runBatch();
+
+        verify(sender, never()).send(any(), any());
+        verify(queue).retry(eq(comment), any(), eq("NICKNAME_LOOKUP_FAILED"), eq(NOW));
+        verify(queue).retry(eq(single), any(), eq("NICKNAME_LOOKUP_FAILED"), eq(NOW));
+        verify(queue).retry(eq(many), any(), eq("NICKNAME_LOOKUP_FAILED"), eq(NOW));
+        verify(queue, never()).cancel(any(), any());
+        verify(queue, never()).sent(any(), any());
+    }
+
+    @Test
+    @DisplayName("좋아요를 누른 사람의 닉네임이 없으면 1개는 보내지 않고, 여러 개면 인원만 적어 보낸다")
+    void handlesMissingLikeNicknameByCount() throws Exception {
         UUID actor = UUID.randomUUID();
         JdbcPushDeliveryQueue.Claim single = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(),
                 claim.feedId(), claim.registrationId(), claim.lockToken(), claim.lockedUntil(), 1, NOW,
@@ -469,7 +503,7 @@ class FeedPushDeliveryWorkerTest {
                 new JdbcPushDeliveryQueue.LikeDigestContent(1, actor, true))));
         when(queue.target(many, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F2", 0,
                 new JdbcPushDeliveryQueue.LikeDigestContent(3, actor, true))));
-        when(nicknames.findNickname(actor)).thenThrow(new IllegalStateException("닉네임 조회 실패"));
+        when(nicknames.findNickname(actor)).thenReturn(Optional.empty());
 
         worker.runBatch();
 

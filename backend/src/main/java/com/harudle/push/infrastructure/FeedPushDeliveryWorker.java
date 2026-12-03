@@ -159,9 +159,18 @@ class FeedPushDeliveryWorker {
     }
 
     private void send(JdbcPushDeliveryQueue.Claim claim, JdbcPushDeliveryQueue.Target target) {
-        String nickname = nickname(target.content());
+        String nickname;
+        try {
+            nickname = nickname(target.content());
+        } catch (RuntimeException exception) {
+            // 조회 오류는 일시적일 수 있으므로 알림 종류와 관계없이 다시 시도한다.
+            log.warn("푸시 닉네임을 읽지 못했습니다. jobId={} exceptionType={}",
+                    claim.id(), exception.getClass().getSimpleName());
+            retry(claim, "NICKNAME_LOOKUP_FAILED", null);
+            return;
+        }
         if (target.content() instanceof CommentContent && nickname == null) {
-            // 댓글 작성자는 닉네임이 있어야 댓글을 달 수 있으므로 비어 있으면 일시적인 조회 실패로 보고 다시 시도한다.
+            // 댓글 작성자는 닉네임이 있어야 댓글을 달 수 있으므로 비어 있으면 일시적인 상태로 보고 다시 시도한다.
             retry(claim, "NICKNAME_UNAVAILABLE", null);
             return;
         }
@@ -225,7 +234,7 @@ class FeedPushDeliveryWorker {
     }
 
     // 닉네임은 저장하지 않고 발송할 때마다 다시 읽는다. 프로필 이미지 주소는 만들지 않는다.
-    // 읽지 못하면 null을 돌려주고, 보낼지는 알림 종류에 따라 send가 정한다.
+    // 쓸 수 있는 닉네임이 없으면 null을 돌려주고, 보낼지는 알림 종류에 따라 send가 정한다. 조회 예외는 그대로 던진다.
     private @Nullable String nickname(JdbcPushDeliveryQueue.Content content) {
         UUID actorId = switch (content) {
             case CommentContent comment -> comment.actorUserId();
@@ -235,11 +244,6 @@ class FeedPushDeliveryWorker {
         if (actorId == null) {
             return null;
         }
-        try {
-            return nicknames.findNickname(actorId).filter(value -> !value.isBlank()).orElse(null);
-        } catch (RuntimeException exception) {
-            log.warn("푸시 닉네임을 읽지 못했습니다. exceptionType={}", exception.getClass().getSimpleName());
-            return null;
-        }
+        return nicknames.findNickname(actorId).filter(value -> !value.isBlank()).orElse(null);
     }
 }
