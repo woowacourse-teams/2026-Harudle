@@ -429,7 +429,10 @@ describe('피드 검색 MSW 계약', (): void => {
     const trimmed = await listFeeds(
       `/search?q=${encodeURIComponent('  고양이  ')}`,
     );
-    expect(trimmed.items).toEqual(result.items);
+    // imageUrlExpiresAt은 응답 시각마다 달라져 같은 피드인지만 비교한다.
+    expect(trimmed.items.map((feed) => feed.id)).toEqual(
+      result.items.map((feed) => feed.id),
+    );
 
     const capped = await listFeeds(
       `/search?q=${'가'.repeat(30)}&size=6`,
