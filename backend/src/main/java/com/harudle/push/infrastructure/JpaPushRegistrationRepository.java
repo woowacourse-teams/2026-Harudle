@@ -3,9 +3,12 @@ package com.harudle.push.infrastructure;
 import com.harudle.push.repository.PushRegistrationRepository;
 import com.harudle.push.repository.PushRegistrationRepository.RegistrationRow;
 import com.harudle.push.repository.PushRegistrationRepository.State;
+import com.harudle.push.service.port.PushJobCancellation;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -53,17 +56,15 @@ class JpaPushRegistrationRepository implements PushRegistrationRepository {
             UPDATE push_registrations SET revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
             WHERE id = :id AND revoked_at IS NULL
             """;
-    private static final String CANCEL_UNSENT = """
-            UPDATE notification_outbox
-            SET status = 'CANCELLED', lock_token = NULL, locked_until = NULL,
-                sent_at = NULL, updated_at = CURRENT_TIMESTAMP
-            WHERE push_registration_id = :id AND status IN ('PENDING', 'PROCESSING')
-            """;
-
     private final EntityManager entityManager;
+    private final PushJobCancellation cancellation;
+    private final Clock clock;
 
-    JpaPushRegistrationRepository(EntityManager entityManager) {
+    JpaPushRegistrationRepository(EntityManager entityManager, PushJobCancellation cancellation,
+            @Qualifier("serviceClock") Clock clock) {
         this.entityManager = entityManager;
+        this.cancellation = cancellation;
+        this.clock = clock;
     }
 
     @Override
@@ -140,7 +141,8 @@ class JpaPushRegistrationRepository implements PushRegistrationRepository {
     @Override
     public void revoke(UUID id) {
         entityManager.createNativeQuery(REVOKE_REGISTRATION).setParameter("id", id).executeUpdate();
-        entityManager.createNativeQuery(CANCEL_UNSENT).setParameter("id", id).executeUpdate();
+        // 등록 행(3)을 잠근 뒤 묶음(4) → 작업(5) 순서로 취소하고, 작업이 모두 취소된 묶음을 닫는다.
+        cancellation.cancelByRegistration(id, clock.instant());
     }
 
 }

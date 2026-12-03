@@ -118,7 +118,7 @@ def account_statements(fixture):
     return statements
 
 
-def reset_guard(accounts):
+def reset_check(accounts):
     ids = ', '.join(quote(member['id']) for member in accounts['members'])
     email = quote('%@' + member_identity(accounts).hex + '.loadtest.invalid')
     allowed = ', '.join(quote(value) for value in diary_ids(accounts)) if 'baselineId' in accounts else ''
@@ -142,6 +142,13 @@ BEGIN
     END IF;
 {baseline}
 END $$;
+"""
+
+
+def reset_guard(accounts):
+    ids = ', '.join(quote(member['id']) for member in accounts['members'])
+    return reset_check(accounts) + f"""-- 세션을 지우면 세션의 refresh token, 기기 등록, 그 기기의 발송 작업이 함께 지워진다.
+DELETE FROM auth_sessions WHERE user_id IN ({ids});
 DELETE FROM refresh_tokens WHERE user_id IN ({ids});
 DELETE FROM daily_generation_usage WHERE user_id IN ({ids});
 """

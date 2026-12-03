@@ -7,6 +7,7 @@ import com.harudle.feed.service.exception.FeedAccessDeniedException;
 import com.harudle.feed.service.exception.FeedNotFoundException;
 import com.harudle.feed.service.port.FeedLifecycle;
 import com.harudle.push.service.port.FeedPushOutbox;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -64,7 +65,9 @@ public class FeedDeletionService implements FeedLifecycle {
             return;
         }
         FeedPushOutbox pushOutbox = collaborators.pushOutbox();
+        FeedSearchOutbox searchOutbox = collaborators.searchOutbox();
         feed.delete(deletedAt);
         pushOutbox.cancelUnsentByFeed(feed.getId());
+        searchOutbox.enqueueDelete(feed.getId());
     }
 }

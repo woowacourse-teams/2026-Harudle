@@ -9,17 +9,20 @@ import subprocess
 import sys
 import tempfile
 
-from assets import BUCKET, TEST_IMAGE, delete_images, load_fixture, run_lock, seed_records, upload
+from assets import (BUCKET, TEST_IMAGE, delete_images, load_fixture, member_directory, run_lock, seed_records,
+                    upload, validate_active_run)
 from cleanup import (baseline_state_sql, cleanup, cleanup_locked, cleanup_sql, load_baseline_state,
                      save_plan, signature)
 from prepare import (MEMBERS, MEMBER_COUNTS, NAME, PREFIX, build_fixture, database_guard, login_sql, members_sql, protect_seed,
                      require_encrypted_seed, reset_guard, write_fixture, write_members)
+from push import load_report, push_report_sql, push_tokens_sql, require_push_fixture, summarize
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 APP_DIR = SCRIPT_DIR.parent
 CLIENT_IMAGE = 'postgres:18-alpine'
 FIXTURE_MAIN = 'com.harudle.diary.infrastructure.crypto.DiarySourceTextLoadTestFixtureMain'
 PREPARATION_PREFIX = '.harudle-run-preparation-'
+ACTIONS = ['prepare', 'export', 'reset', 'cleanup', 'purge-baseline', 'push-tokens', 'push-report']
 
 
 class LoadTestCommandFailure(RuntimeError):
@@ -41,7 +44,7 @@ class LoadTestCommandFailure(RuntimeError):
                 code = 'FIXTURE_ENCRYPTION'
             elif command[:1] == ['docker']:
                 code = 'CONTAINER_CONFIG'
-        phase = action if action in {'prepare', 'export', 'reset', 'cleanup', 'purge-baseline'} else 'unknown'
+        phase = action if action in ACTIONS else 'unknown'
         return_code = error.returncode if type(error.returncode) is int else 'unknown'
         super().__init__(f'EC2 command failed: phase={phase}, errorCode={code}, returnCode={return_code}. '
                          'Raw diagnostics were suppressed; keep the preparation files for retry.')
@@ -343,9 +346,41 @@ def purge_baseline_locked(directory, accounts, settings, sql_runner):
     shutil.rmtree(directory)
 
 
+def active_push_run(directory, settings):
+    fixture = load_fixture(directory)
+    require_push_fixture(fixture)
+    validate_active_run(directory, fixture)
+    check_database(directory, settings)
+    if not (directory / '.ready').is_file() or (directory / '.cleaned').exists() \
+            or (directory / 'cleanup.json').exists():
+        raise ValueError('Select a prepared push run that has not been cleaned')
+    return fixture
+
+
+def prepare_push_tokens(directory, settings, sql_runner):
+    fixture = load_fixture(directory)
+    with run_lock(member_directory(directory, fixture)), run_lock(directory):
+        fixture = active_push_run(directory, settings)
+        sql_runner(push_tokens_sql(fixture))
+    print(f'Second device tokens are ready for {len(fixture["members"])} members: {directory.name}. '
+          'Run local k6 in push mode before the tokens expire in 1 day.')
+
+
+def report_push(directory, settings, sql_runner):
+    fixture = load_fixture(directory)
+    with run_lock(directory):
+        fixture = active_push_run(directory, settings)
+        report = load_report(sql_runner(push_report_sql(fixture)))
+        temporary = directory / 'push-report.tmp'
+        temporary.write_text(json.dumps(report, indent=2))
+        temporary.replace(directory / 'push-report.json')
+    print(summarize(report))
+    print(f'Saved runs/{directory.name}/push-report.json. Run it again after delivery finishes if jobs remain.')
+
+
 def main():
     parser = argparse.ArgumentParser(description='Prepare or clean test data on the dev EC2')
-    parser.add_argument('action', choices=['prepare', 'export', 'reset', 'cleanup', 'purge-baseline'])
+    parser.add_argument('action', choices=ACTIONS)
     parser.add_argument('run', help='members for prepare/export; a new name such as peak1 for reset')
     parser.add_argument('--members', default='members', help='Reusable members folder used by reset')
     parser.add_argument('--client-stopped', action='store_true', help='Confirm local k6 has stopped')
@@ -368,6 +403,10 @@ def main():
         elif args.action == 'reset':
             reset_run(directory, SCRIPT_DIR / 'runs' / args.members, settings, sql_runner, args.client_stopped,
                       lambda rows: encrypt_seed(container, rows))
+        elif args.action == 'push-tokens':
+            prepare_push_tokens(directory, settings, sql_runner)
+        elif args.action == 'push-report':
+            report_push(directory, settings, sql_runner)
         elif args.action == 'purge-baseline':
             purge_baseline(directory, settings, sql_runner, args.client_stopped)
         else:

@@ -85,6 +85,14 @@ class IntegrationTestContextConfigurationTest {
         );
     }
 
+    @Test
+    void pushFlowIntegrationTestsShareContextCacheKey() throws ClassNotFoundException {
+        assertSameContext(
+                "com.harudle.push.infrastructure.FeedPushFlowIntegrationTest",
+                "com.harudle.push.infrastructure.ReactionPushFlowIntegrationTest"
+        );
+    }
+
     private void assertSameContext(String... classNames) throws ClassNotFoundException {
         MergedContextConfiguration expected = contextConfiguration(classNames[0]);
         for (String className : classNames) {

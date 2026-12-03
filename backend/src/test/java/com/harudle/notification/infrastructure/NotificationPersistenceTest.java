@@ -134,7 +134,7 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
         likes.like(actorId, feedId);
         UUID comment = comments.create(actorId, feedId, "알림으로 확인할 댓글").id();
         likes.like(recipientId, feedId);
-        comments.create(recipientId, feedId, "자기 댓글에는 알림 없음");
+        UUID own = comments.create(recipientId, feedId, "자기 댓글에는 알림 없음").id();
 
         mockMvc.perform(recipient(get(listPath())))
                 .andExpect(status().isOk())
@@ -154,7 +154,10 @@ class NotificationPersistenceTest extends FeedInteractionPersistenceTestSupport 
         assertThat(page.unreadCount()).isEqualTo(1);
         assertThat(page.items().getFirst().read()).isTrue();
         assertThat(page.items().getLast().read()).isFalse();
-        assertThat(intValue("SELECT count(*) FROM notifications WHERE feed_id = ?", feedId)).isEqualTo(2);
+        // 피드 작성자의 자기 댓글은 앞서 댓글을 단 참여자에게만 스레드 알림을 남긴다.
+        assertThat(intValue("SELECT count(*) FROM notifications WHERE feed_id = ?", feedId)).isEqualTo(3);
+        assertThat(uuidValue("SELECT recipient_user_id FROM notifications WHERE source_action_id = ?", own))
+                .isEqualTo(actorId);
     }
 
     @Test
