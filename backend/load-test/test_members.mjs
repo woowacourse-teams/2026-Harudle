@@ -341,6 +341,11 @@ test('push mode validates the device count and schedules three bursts', () => {
   assert.equal(vm.runInContext('options.thresholds.push_published[0]', r.context), 'count==3');
   assert.equal(vm.runInContext('options.thresholds.push_commented[0]', r.context), 'count==30');
   assert.equal(vm.runInContext('options.thresholds.push_liked[0]', r.context), 'count==150');
+  const thresholds = Object.keys(vm.runInContext('options.thresholds', r.context));
+  assert.ok(!thresholds.includes('push_api_duration{phase:push}'));
+  for (const name of ['GET feeds latest', 'GET feeds/:id']) {
+    for (const phase of ['quiet', 'push']) assert.ok(thresholds.includes(`push_api_duration{name:${name},phase:${phase}}`));
+  }
 });
 
 test('push setup registers every device in its own session and keeps the first 200 members', () => {

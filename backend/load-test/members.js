@@ -75,6 +75,7 @@ const pushApiFailures = new Rate('push_api_failures');
 const pushApiDuration = new Trend('push_api_duration', true);
 const pushApiNames = ['GET feeds latest', 'GET feeds/:id', 'POST feeds', 'POST feeds/:id/comments',
   'PUT feeds/:id/like'];
+const pushPhaseNames = ['GET feeds latest', 'GET feeds/:id'];
 
 const pushOptions = {
   scenarios: {
@@ -95,8 +96,10 @@ const pushOptions = {
     push_liked: [`count==${pushBurstSeconds.length * pushCommentsPerBurst * pushLikesPerComment}`],
     push_api_failures: [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '30s' }],
     dropped_iterations: ['count==0'],
-    'push_api_duration{phase:quiet}': [],
-    'push_api_duration{phase:push}': [],
+    // 댓글과 좋아요 쓰기는 게시 직후에만 보내므로 phase 비교는 같은 읽기 요청끼리 한다.
+    ...Object.fromEntries(pushPhaseNames.flatMap((name) => ['quiet', 'push'].map((phase) => [
+      `push_api_duration{name:${name},phase:${phase}}`, [],
+    ]))),
     ...Object.fromEntries(pushApiNames.flatMap((name) => [
       [`push_api_duration{name:${name}}`, []],
       [`push_api_failures{name:${name}}`, []],
