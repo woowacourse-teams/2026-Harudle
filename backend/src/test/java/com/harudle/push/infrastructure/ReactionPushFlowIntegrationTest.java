@@ -139,7 +139,7 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         likes = new FeedLikeService(feedInteractionPort, feedLikeRepository, recorder, enabledOutbox,
                 retrying, clock);
         comments = new CommentService(commentRepository, feedInteractionPort, recorder, profileProvider, cursorCodec,
-                publicationGuard, contextOutbox, retrying, clock);
+                publicationGuard, enabledOutbox, retrying, clock);
     }
 
     @AfterEach
@@ -336,6 +336,21 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
         assertThat(count("SELECT count(*) FROM like_push_digests WHERE feed_id = ?", feed)).isZero();
         assertThat(count("SELECT count(*) FROM notification_outbox WHERE feed_id = ?", feed)).isZero();
         assertThat(count("SELECT count(*) FROM notifications WHERE feed_id = ? AND type = 'LIKE'", feed)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("FCM이 꺼진 환경은 댓글 푸시 작업을 만들지 않고 인앱 알림만 남긴다")
+    void skipsCommentPushWhenPushDisabled() {
+        UUID author = member("작성자");
+        device(author);
+        UUID feed = feed(author, base);
+        CommentService disabledComments = new CommentService(commentRepository, feedInteractionPort, recorder,
+                profileProvider, cursorCodec, publicationGuard, contextOutbox, retrying, clock);
+
+        UUID comment = disabledComments.create(member("비"), feed, "댓글").id();
+
+        assertThat(count("SELECT count(*) FROM notification_outbox WHERE event_id = ?", comment)).isZero();
+        assertThat(count("SELECT count(*) FROM notifications WHERE source_action_id = ?", comment)).isEqualTo(1);
     }
 
     @Test

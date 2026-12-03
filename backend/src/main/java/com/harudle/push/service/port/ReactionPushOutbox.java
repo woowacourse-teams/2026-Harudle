@@ -15,6 +15,7 @@ public interface ReactionPushOutbox {
      * 수신자별 유효 기기마다 COMMENT_CREATED 작업을 댓글 시각으로 예약하고 예약한 작업 수를 반환한다.
      * 호출자는 피드 잠금 뒤 {@link FeedPushPublicationGuard#lockForPublication(Set)}으로 댓글 작성자와
      * 피드 작성자의 공유 잠금을 먼저 얻고 수신자를 계산한다. 간격 제한 없이 댓글마다 예약한다.
+     * FCM이 꺼져 있으면 예약하지 않고 0을 반환한다.
      */
     int enqueueComment(CommentCreated event);
 

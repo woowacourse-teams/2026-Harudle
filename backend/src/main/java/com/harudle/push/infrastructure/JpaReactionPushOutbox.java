@@ -104,7 +104,8 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
     @Override
     public int enqueueComment(CommentCreated event) {
         Objects.requireNonNull(event, "event는 필수입니다.");
-        if (event.recipientUserIds().isEmpty()) {
+        if (!pushEnabled || event.recipientUserIds().isEmpty()) {
+            // 워커가 없으면 작업이 만료되지 않고 쌓였다가 FCM을 켤 때 한꺼번에 나가므로 만들지 않는다.
             return 0;
         }
         // 호출자가 회원 쌍 가드(2)를 먼저 얻었으므로, 잠금 뒤의 별도 문장인 INSERT에서 차단을 다시 본다.
