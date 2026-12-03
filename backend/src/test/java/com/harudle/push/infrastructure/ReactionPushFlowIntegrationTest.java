@@ -1317,7 +1317,8 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
 
     private void runWorkerAt(Instant at) {
         clock.set(at);
-        new FeedPushDeliveryWorker(queue, sender, fixation, nicknameReader, clock, mock(ThreadPoolTaskScheduler.class))
+        new FeedPushDeliveryWorker(queue, sender, fixation, nicknameReader, clock, mock(ThreadPoolTaskScheduler.class),
+                new PushWorkerProperties(null))
                 .runBatch();
     }
 

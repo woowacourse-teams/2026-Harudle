@@ -164,6 +164,8 @@ harudle:
     fcm:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
+    worker:
+      count: ${HARUDLE_PUSH_WORKER_COUNT:4}
     like-digest:
       window: ${HARUDLE_PUSH_LIKE_DIGEST_WINDOW:10m}
     cleanup:
