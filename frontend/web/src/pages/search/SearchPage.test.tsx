@@ -138,6 +138,19 @@ describe('그룹별 검색 화면의 틀', (): void => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
+  it('피드에서 들어와 검색을 쌓았으면 뒤로 가기 버튼이 그만큼 한 번에 피드로 돌아간다', async (): Promise<void> => {
+    renderSearchPage({
+      search: '?q=바다',
+      state: { fromFeed: true, searchDepth: 2 },
+    });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: '뒤로가기 아이콘' }),
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith(-3);
+  });
+
   it('B안은 뒤로 가기가 없고 하단 탭에서 검색이 선택된다', (): void => {
     mockSearchEntry = { status: 'assigned', group: 'tab' };
     renderSearchPage();

@@ -23,6 +23,7 @@ import {
 } from './constants';
 import { SEARCH_COPY } from './copy';
 import { getSearchErrorMessage } from './searchErrors';
+import { getSearchDepth } from './searchHistory';
 import SearchResultList from './SearchResultList';
 import useSearchInput from './useSearchInput';
 import useFeedSearch from './useFeedSearch';
@@ -130,7 +131,7 @@ const SearchPage = () => {
 
   const handleBack = (): void => {
     if (isFromFeed(state)) {
-      void navigate(-1);
+      void navigate(-(getSearchDepth(state) + 1));
       return;
     }
 

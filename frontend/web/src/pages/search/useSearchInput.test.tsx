@@ -5,13 +5,16 @@ import { SEARCH_QUERY_KEY } from './constants';
 import useSearchInput from './useSearchInput';
 
 const mockNavigate = jest.fn<(to: To, options?: NavigateOptions) => void>();
+let mockLocationState: unknown = null;
 
 jest.mock('react-router', () => ({
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ state: mockLocationState }),
 }));
 
 beforeEach((): void => {
   mockNavigate.mockReset();
+  mockLocationState = null;
 });
 
 // 방문 기록에 새로 쌓인 주소만 모은다.
@@ -94,6 +97,18 @@ describe('검색 입력값과 URL 검색어', (): void => {
     expect(pushedSearches()).toEqual([
       { pathname: '/search', q: '비 오는 날' },
     ]);
+  });
+
+  it('제출하면 들어온 경로를 이어받고 쌓은 검색 기록 수를 하나 늘린다', (): void => {
+    mockLocationState = { fromFeed: true, searchDepth: 1 };
+    const { result } = renderSearchInput('고양이');
+
+    act((): void => result.current.submit('바다'));
+
+    expect(mockNavigate.mock.calls[0]?.[1]?.state).toEqual({
+      fromFeed: true,
+      searchDepth: 2,
+    });
   });
 
   it.each(['', '   '])(
