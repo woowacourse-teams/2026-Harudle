@@ -103,4 +103,12 @@ class FirebaseMessagingConfigurationTest {
                 .run(context -> assertThat(context.getStartupFailure()).rootCause()
                         .hasMessageContaining("최소 지연보다 작을 수 없습니다"));
     }
+
+    @Test
+    @DisplayName("발송 방식이 빈 값이면 발송기를 만들지 않아 워커가 시작되지 않는다")
+    void createsNoSenderForBlankMode() {
+        contextRunner.withPropertyValues("harudle.push.fcm.enabled=true",
+                        "harudle.push.fcm.project-id=harudle-test", "harudle.push.sender.mode=")
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(PushSender.class));
+    }
 }

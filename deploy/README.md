@@ -118,7 +118,7 @@ FCM 오류와 전송량 제한은 흉내 내지 않습니다.
 
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
-| `HARUDLE_PUSH_SENDER` | `fcm` | 발송 방식입니다. `fcm` 또는 `fake`이며, 다른 값이면 앱 시작에 실패합니다. |
+| `HARUDLE_PUSH_SENDER` | `fcm` | 발송 방식입니다. `fcm` 또는 `fake`입니다. `HARUDLE_PUSH_FCM_ENABLED=true`일 때만 검사하며, 다른 값이면 앱 시작에 실패합니다. `HARUDLE_PUSH_SENDER=`처럼 빈 값이면 발송기가 만들어지지 않아 원인이 드러나지 않는 객체 없음 오류로 시작에 실패하므로, 쓰지 않을 때는 줄을 지우거나 `fcm`으로 둡니다. |
 | `HARUDLE_PUSH_FAKE_LATENCY_MIN` | `400ms` | 가짜 발송 한 건의 최소 대기 시간입니다. 0 이상이어야 합니다. |
 | `HARUDLE_PUSH_FAKE_LATENCY_MAX` | `600ms` | 가짜 발송 한 건의 최대 대기 시간입니다. 최소값보다 작으면 앱 시작에 실패합니다. |
 
@@ -132,8 +132,9 @@ HARUDLE_PUSH_SENDER=fake
 HARUDLE_PUSH_WORKER_COUNT=4
 ```
 
-가짜 발송 중에는 dev의 실제 회원 기기 작업도 FCM 없이 `SENT`로 처리됩니다. 테스트가 끝나면
-`HARUDLE_PUSH_FCM_ENABLED=false`, `HARUDLE_PUSH_SENDER=fcm`으로 되돌리고 백엔드 컨테이너를 재생성합니다.
+가짜 발송 중에는 dev의 실제 회원 기기 작업도 FCM 없이 `SENT`로 처리되어 팀원의 dev 알림이 실제로 가지 않습니다.
+테스트 시간을 팀에 미리 알립니다. 테스트가 끝나면 바꾼 값을 테스트 전 값으로 되돌리고 백엔드 컨테이너를 재생성합니다.
+2026-12-03 확인 기준 dev는 `HARUDLE_PUSH_FCM_ENABLED=true`이므로 `HARUDLE_PUSH_SENDER=fake` 줄만 넣고 빼면 됩니다.
 
 ## 이미지 생성 작업 처리기 설정
 
