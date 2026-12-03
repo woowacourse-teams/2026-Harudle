@@ -6,6 +6,7 @@ import com.harudle.auth.infrastructure.RefreshTokenRepository;
 import com.harudle.auth.infrastructure.token.RefreshTokenGenerator;
 import com.harudle.auth.infrastructure.token.RefreshTokenHasher;
 import com.harudle.common.security.AuthProperties;
+import com.harudle.push.service.port.PushJobCancellation;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -25,14 +26,6 @@ public class RefreshTokenService {
             SELECT s.id FROM auth_sessions s JOIN refresh_tokens rt ON rt.session_id = s.id
             WHERE rt.token_hash = ? AND s.revoked_at IS NULL FOR UPDATE OF s
             """;
-    private static final String CANCEL_SESSION_JOBS = """
-            UPDATE notification_outbox o
-            SET status = 'CANCELLED', lock_token = NULL, locked_until = NULL,
-                sent_at = NULL, updated_at = ?
-            FROM push_registrations r
-            WHERE o.push_registration_id = r.id AND r.session_id = ?
-              AND o.status IN ('PENDING', 'PROCESSING')
-            """;
 
     private final RefreshTokenRepository refreshTokenRepository;
     private final JdbcTemplate jdbcTemplate;
@@ -41,6 +34,7 @@ public class RefreshTokenService {
     private final RefreshTokenHasher refreshTokenHasher;
     private final Duration refreshTokenTtl;
     private final AccountAccessPolicy accountAccess;
+    private final PushJobCancellation pushJobCancellation;
 
     public RefreshTokenService(
             RefreshTokenRepository refreshTokenRepository,
@@ -49,7 +43,8 @@ public class RefreshTokenService {
             RefreshTokenGenerator refreshTokenGenerator,
             RefreshTokenHasher refreshTokenHasher,
             AuthProperties authProperties,
-            AccountAccessPolicy accountAccess
+            AccountAccessPolicy accountAccess,
+            PushJobCancellation pushJobCancellation
     ) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.jdbcTemplate = jdbcTemplate;
@@ -58,6 +53,7 @@ public class RefreshTokenService {
         this.refreshTokenHasher = refreshTokenHasher;
         this.refreshTokenTtl = extractRefreshTokenTtl(authProperties);
         this.accountAccess = accountAccess;
+        this.pushJobCancellation = pushJobCancellation;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -142,7 +138,8 @@ public class RefreshTokenService {
                 revokedAt, sessionId);
         jdbcTemplate.update("UPDATE push_registrations SET revoked_at = ?, updated_at = ? "
                 + "WHERE session_id = ? AND revoked_at IS NULL", revokedAt, revokedAt, sessionId);
-        jdbcTemplate.update(CANCEL_SESSION_JOBS, revokedAt, sessionId);
+        // 세션 잠금(3) 뒤 묶음(4) → 작업(5) 순서로 취소하고, 작업이 모두 취소된 묶음을 닫는다.
+        pushJobCancellation.cancelBySession(sessionId, now);
     }
 
     private IssuedRefreshToken issueNewToken(User user, UUID sessionId, Instant now) {

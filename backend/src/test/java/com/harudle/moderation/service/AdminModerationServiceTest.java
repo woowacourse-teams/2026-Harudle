@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.harudle.auth.presentation.AuthenticationRequiredException;
 import com.harudle.moderation.domain.*;
 import com.harudle.moderation.repository.ModerationRepository;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -20,7 +21,9 @@ class AdminModerationServiceTest {
     private final UUID target = UUID.randomUUID();
     private final Instant now = Instant.parse("2026-10-23T03:00:00Z");
     private final ModerationRepository repository = mock(ModerationRepository.class);
-    private final AdminModerationService service = new AdminModerationService(repository, Clock.fixed(now, ZoneOffset.UTC));
+    private final FeedSearchOutbox searchOutbox = mock(FeedSearchOutbox.class);
+    private final AdminModerationService service =
+            new AdminModerationService(repository, searchOutbox, Clock.fixed(now, ZoneOffset.UTC));
     private final ModerationTargetType type = ModerationTargetType.USER;
 
     @BeforeEach
@@ -68,6 +71,42 @@ class AdminModerationServiceTest {
         when(repository.lockOrCreate(type, target)).thenReturn(state);
         assertThat(service.change(actor, type, target, new ModerationChange(true, 1, "다른 사유"))).isSameAs(state);
         verify(repository, never()).saveChange(any());
+    }
+
+    @Test
+    void hidingOrRestoringFeedEnqueuesSearchIndexingForItsDiary() {
+        var feed = ModerationTargetType.FEED;
+        when(repository.lockManageableTarget(feed, target)).thenReturn(true);
+        when(repository.lockOrCreate(feed, target)).thenReturn(ModerationState.initial(feed, target));
+        service.change(actor, feed, target, new ModerationChange(true, 0, "숨김"));
+
+        when(repository.lockOrCreate(feed, target)).thenReturn(new ModerationState(feed, target, true, 1, "숨김", actor, now));
+        service.change(actor, feed, target, new ModerationChange(false, 1, "해제"));
+
+        verify(searchOutbox, times(2)).enqueueIndexForDiaryOf(target);
+    }
+
+    @Test
+    void unchangedFeedStateDoesNotEnqueueSearchIndexing() {
+        var feed = ModerationTargetType.FEED;
+        when(repository.lockManageableTarget(feed, target)).thenReturn(true);
+        when(repository.lockOrCreate(feed, target)).thenReturn(new ModerationState(feed, target, true, 1, "숨김", actor, now));
+        service.change(actor, feed, target, new ModerationChange(true, 1, "다시 숨김"));
+        service.change(actor, feed, target, new ModerationChange(true, 0, "숨김"));
+        verifyNoInteractions(searchOutbox);
+    }
+
+    @Test
+    void userAndCommentChangesDoNotEnqueueSearchIndexing() {
+        when(repository.lockOrCreate(type, target)).thenReturn(ModerationState.initial(type, target));
+        service.change(actor, type, target, new ModerationChange(true, 0, "정지"));
+
+        var comment = ModerationTargetType.COMMENT;
+        when(repository.lockManageableTarget(comment, target)).thenReturn(true);
+        when(repository.lockOrCreate(comment, target)).thenReturn(ModerationState.initial(comment, target));
+        service.change(actor, comment, target, new ModerationChange(true, 0, "숨김"));
+
+        verifyNoInteractions(searchOutbox);
     }
 
     @Test

@@ -1,15 +1,26 @@
 package com.harudle.push.infrastructure;
 
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
+import com.harudle.push.service.port.PushJobCancellation;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 기기별 푸시 작업의 점유와 결과 기록이다. 재시도 기한과 점유 조건은 이벤트 종류와 관계없이
+ * notification_outbox.deadline_base_at 하나를 기준으로 한다.
+ */
 @Repository
 class JdbcPushDeliveryQueue {
 
@@ -17,22 +28,32 @@ class JdbcPushDeliveryQueue {
     private static final Duration DEADLINE = Duration.ofHours(24);
     private static final String CLAIM = """
             WITH candidate AS (
-                SELECT o.id, f.published_at FROM notification_outbox o
-                JOIN feeds f ON f.id = o.feed_id
+                SELECT o.id FROM notification_outbox o
                 WHERE ((o.status = 'PENDING' AND o.available_at <= ?)
                     OR (o.status = 'PROCESSING' AND o.locked_until <= ?))
-                  AND f.published_at > ?
+                  AND o.deadline_base_at > ?
                 ORDER BY o.available_at, o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
             )
             UPDATE notification_outbox o
             SET status = 'PROCESSING', lock_token = ?, locked_until = ?,
                 attempt_count = o.attempt_count + 1, updated_at = ?
             FROM candidate WHERE o.id = candidate.id
-            RETURNING o.id, o.event_id, o.feed_id, o.push_registration_id,
-                o.lock_token, o.locked_until, o.attempt_count, candidate.published_at
+            RETURNING o.id, o.event_type, o.event_id, o.feed_id, o.push_registration_id,
+                o.lock_token, o.locked_until, o.attempt_count, o.deadline_base_at
             """;
     private static final String TARGET = """
-            SELECT r.recipient_value, r.version FROM notification_outbox o
+            SELECT r.recipient_value, r.version, o.event_type,
+                   (d.user_id = o.recipient_user_id) AS recipient_is_feed_author,
+                   c.author_id AS comment_author_id,
+                   g.like_count, g.latest_actor_user_id,
+                   (g.latest_actor_user_id IS NOT NULL
+                    AND EXISTS (SELECT 1 FROM users liker
+                        WHERE liker.id = g.latest_actor_user_id AND liker.deleted_at IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM user_blocks lb
+                        WHERE (lb.blocker_id = g.latest_actor_user_id AND lb.blocked_id = o.recipient_user_id)
+                           OR (lb.blocker_id = o.recipient_user_id AND lb.blocked_id = g.latest_actor_user_id))
+                   ) AS nickname_usable
+            FROM notification_outbox o
             JOIN push_registrations r ON r.id = o.push_registration_id
                 AND r.user_id = o.recipient_user_id AND r.revoked_at IS NULL
             JOIN auth_sessions s ON s.id = r.session_id AND s.user_id = r.user_id
@@ -41,6 +62,8 @@ class JdbcPushDeliveryQueue {
             JOIN feeds f ON f.id = o.feed_id AND f.deleted_at IS NULL
             JOIN diaries d ON d.id = f.diary_id AND d.deleted_at IS NULL
             JOIN users author ON author.id = d.user_id AND author.deleted_at IS NULL
+            LEFT JOIN comments c ON o.event_type = 'COMMENT_CREATED' AND c.id = o.event_id
+            LEFT JOIN like_push_digests g ON o.event_type = 'LIKE_DIGEST' AND g.id = o.event_id
             WHERE o.id = ? AND o.status = 'PROCESSING' AND o.lock_token = ?
               AND o.locked_until > ?
               AND NOT EXISTS (
@@ -55,13 +78,23 @@ class JdbcPushDeliveryQueue {
               AND EXISTS (SELECT 1 FROM refresh_tokens rt
                   WHERE rt.session_id = s.id AND rt.user_id = s.user_id
                     AND rt.revoked_at IS NULL AND rt.expires_at > ?)
+              AND (o.event_type = 'FEED_PUBLISHED'
+                OR (o.event_type = 'COMMENT_CREATED' AND c.id IS NOT NULL AND c.deleted_at IS NULL
+                    AND EXISTS (SELECT 1 FROM users commenter
+                        WHERE commenter.id = c.author_id AND commenter.deleted_at IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM moderation_states comment_moderation
+                        WHERE comment_moderation.target_type = 'COMMENT'
+                          AND comment_moderation.target_id = c.id AND comment_moderation.restricted)
+                    AND NOT EXISTS (SELECT 1 FROM user_blocks cb
+                        WHERE (cb.blocker_id = c.author_id AND cb.blocked_id = r.user_id)
+                           OR (cb.blocker_id = r.user_id AND cb.blocked_id = c.author_id)))
+                OR (o.event_type = 'LIKE_DIGEST' AND g.status = 'SENT'))
             """;
-    private static final String EXPIRE = """
-            UPDATE notification_outbox o SET status = 'FAILED', lock_token = NULL,
-                locked_until = NULL, last_error_code = 'RETRY_DEADLINE', updated_at = ?
-            FROM feeds f WHERE o.feed_id = f.id AND f.published_at <= ?
-                AND (o.status = 'PENDING' OR (o.status = 'PROCESSING' AND o.locked_until <= ?))
+    private static final String EXPIRING = """
+            o.deadline_base_at <= :deadline
+              AND (o.status = 'PENDING' OR (o.status = 'PROCESSING' AND o.locked_until <= :now))
             """;
+    private static final String CLAIMED = "o.id = :id AND o.lock_token = :token AND o.status = 'PROCESSING'";
     private static final String SENT = """
             UPDATE notification_outbox SET status = 'SENT', sent_at = ?, lock_token = NULL,
                 locked_until = NULL, last_error_code = NULL, updated_at = ?
@@ -81,18 +114,21 @@ class JdbcPushDeliveryQueue {
             UPDATE push_registrations SET revoked_at = ?, updated_at = ?
             WHERE id = ? AND recipient_value = ? AND version = ? AND revoked_at IS NULL
             """;
-    private static final String CANCEL_REGISTRATION = """
-            UPDATE notification_outbox SET status = 'CANCELLED', lock_token = NULL,
-                locked_until = NULL, updated_at = ?
-            WHERE push_registration_id = ? AND status IN ('PENDING', 'PROCESSING')
-            """;
 
     private final JdbcTemplate jdbc;
+    private final UnsentJobUpdate unsentJobs;
+    private final PushJobCancellation cancellation;
+    private final DeadlockRetryingTransactions transactions;
 
-    JdbcPushDeliveryQueue(JdbcTemplate jdbc) {
+    JdbcPushDeliveryQueue(JdbcTemplate jdbc, PushJobCancellation cancellation,
+                          DeadlockRetryingTransactions transactions) {
         this.jdbc = jdbc;
+        this.unsentJobs = new UnsentJobUpdate(jdbc);
+        this.cancellation = cancellation;
+        this.transactions = transactions;
     }
 
+    /** 작업 행(5단계)만 잡는 단독 트랜잭션으로 커밋한다. */
     @Transactional
     public Optional<Claim> claim(Instant now) {
         UUID token = UUID.randomUUID();
@@ -101,20 +137,30 @@ class JdbcPushDeliveryQueue {
                         rs.getObject("feed_id", UUID.class), rs.getObject("push_registration_id", UUID.class),
                         rs.getObject("lock_token", UUID.class),
                         rs.getObject("locked_until", OffsetDateTime.class).toInstant(), rs.getInt("attempt_count"),
-                        rs.getObject("published_at", OffsetDateTime.class).toInstant()),
+                        rs.getObject("deadline_base_at", OffsetDateTime.class).toInstant(),
+                        PushEventType.valueOf(rs.getString("event_type"))),
                 time(now), time(now), time(now.minus(DEADLINE)), token,
                 time(now.plus(LEASE)), time(now)).stream().findFirst();
     }
 
-    @Transactional
+    /** 만료될 LIKE_DIGEST 작업의 OPEN 묶음(4) → 작업(5) 순서로 잠가 만료하고, 빈 묶음을 닫는다. */
     public int expire(Instant now) {
-        return jdbc.update(EXPIRE, time(now), time(now.minus(DEADLINE)), time(now));
+        return transactions.execute(Isolation.READ_COMMITTED, () -> unsentJobs.apply(EXPIRING,
+                UnsentJobUpdate.EXPIRE, Map.of("deadline", time(now.minus(DEADLINE)), "now", time(now)), now));
+    }
+
+    /**
+     * 점유한 작업 하나를 재시도 기한 초과로 끝낸다. 주기 만료와 같은 경로라서 LIKE_DIGEST면
+     * OPEN 묶음(4) → 작업(5) 순서로 잠그고, 미발송 작업이 남지 않은 묶음을 닫는다.
+     */
+    public boolean expireClaimed(Claim claim, Instant now) {
+        return transactions.execute(Isolation.READ_COMMITTED, () -> unsentJobs.apply(CLAIMED,
+                UnsentJobUpdate.EXPIRE, Map.of("id", claim.id(), "token", claim.lockToken()), now)) == 1;
     }
 
     @Transactional(readOnly = true)
     public Optional<Target> target(Claim claim, Instant now) {
-        return jdbc.query(TARGET, (rs, row) -> new Target(
-                        rs.getString("recipient_value"), rs.getLong("version")),
+        return jdbc.query(TARGET, (rs, row) -> target(rs),
                 claim.id(), claim.lockToken(), time(now), time(now)).stream().findFirst();
     }
 
@@ -139,6 +185,7 @@ class JdbcPushDeliveryQueue {
         return stop(claim, "CANCELLED", null, now);
     }
 
+    /** 기기 등록 행(3) → 묶음(4) → 작업(5) 순서다. */
     @Transactional
     public boolean revokeUnregistered(Claim claim, Target target, Instant now) {
         int revoked = jdbc.update(REVOKE_UNREGISTERED, time(now), time(now),
@@ -146,7 +193,7 @@ class JdbcPushDeliveryQueue {
         if (revoked == 0) {
             return false;
         }
-        jdbc.update(CANCEL_REGISTRATION, time(now), claim.registrationId());
+        cancellation.cancelByRegistration(claim.registrationId(), now);
         return true;
     }
 
@@ -154,12 +201,37 @@ class JdbcPushDeliveryQueue {
         return jdbc.update(STOP, status, errorCode, time(now), claim.id(), claim.lockToken()) == 1;
     }
 
-    private Timestamp time(Instant instant) {
+    private static Target target(ResultSet rs) throws SQLException {
+        String fid = rs.getString("recipient_value");
+        long version = rs.getLong("version");
+        Content content = switch (PushEventType.valueOf(rs.getString("event_type"))) {
+            case FEED_PUBLISHED -> new FeedPublishedContent();
+            case COMMENT_CREATED -> new CommentContent(rs.getObject("comment_author_id", UUID.class),
+                    rs.getBoolean("recipient_is_feed_author"));
+            case LIKE_DIGEST -> new LikeDigestContent(rs.getInt("like_count"),
+                    rs.getObject("latest_actor_user_id", UUID.class), rs.getBoolean("nickname_usable"));
+        };
+        return new Target(fid, version, content);
+    }
+
+    private static Timestamp time(Instant instant) {
         return Timestamp.from(instant);
     }
 
-    record Claim(UUID id, UUID eventId, UUID feedId, UUID registrationId,
-                 UUID lockToken, Instant lockedUntil, int attemptCount, Instant publishedAt) { }
+    /** deadlineBaseAt은 재시도 기한의 기준 시각이다. 새 피드는 게시 시각, 댓글은 댓글 시각, 좋아요는 묶음 발송 예정 시각이다. */
+    record Claim(UUID id, UUID eventId, UUID feedId, UUID registrationId, UUID lockToken, Instant lockedUntil,
+                 int attemptCount, Instant deadlineBaseAt, PushEventType eventType) { }
 
-    record Target(String fid, long version) { }
+    /** 발송 직전에 다시 읽은 기기 FID와 이벤트별 메시지 재료다. */
+    record Target(String fid, long version, Content content) { }
+
+    sealed interface Content permits FeedPublishedContent, CommentContent, LikeDigestContent { }
+
+    record FeedPublishedContent() implements Content { }
+
+    record CommentContent(UUID actorUserId, boolean recipientIsFeedAuthor) implements Content { }
+
+    /** nicknameUsable이 false면 닉네임 없이 보낸다. 고정된 개수는 그대로 쓴다. */
+    record LikeDigestContent(int likeCount, @Nullable UUID latestActorUserId, boolean nicknameUsable)
+            implements Content { }
 }

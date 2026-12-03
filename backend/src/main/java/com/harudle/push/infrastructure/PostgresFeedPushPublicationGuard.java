@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,6 +32,14 @@ public class PostgresFeedPushPublicationGuard implements FeedPushPublicationGuar
     @Override
     public void lockForPublication(UUID authorId) {
         lock(SHARED, key(authorId));
+    }
+
+    @Override
+    public void lockForPublication(Set<UUID> userIds) {
+        Objects.requireNonNull(userIds);
+        // lockForBlock과 같은 해시 키 순서로 얻어 공유 잠금끼리, 배타 잠금과 순환 대기를 만들지 않는다.
+        userIds.stream().map(PostgresFeedPushPublicationGuard::key).distinct().sorted()
+                .forEach(value -> lock(SHARED, value));
     }
 
     @Override

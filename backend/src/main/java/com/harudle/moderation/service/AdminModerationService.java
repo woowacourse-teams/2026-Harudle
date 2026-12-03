@@ -5,6 +5,7 @@ import com.harudle.moderation.domain.ModerationChange;
 import com.harudle.moderation.domain.ModerationState;
 import com.harudle.moderation.domain.ModerationTargetType;
 import com.harudle.moderation.repository.ModerationRepository;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
@@ -17,10 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdminModerationService {
     private final ModerationRepository repository;
+    private final FeedSearchOutbox searchOutbox;
     private final Clock clock;
 
-    public AdminModerationService(ModerationRepository repository, @Qualifier("serviceClock") Clock clock) {
+    public AdminModerationService(ModerationRepository repository, FeedSearchOutbox searchOutbox,
+            @Qualifier("serviceClock") Clock clock) {
         this.repository = repository;
+        this.searchOutbox = searchOutbox;
         this.clock = clock;
     }
 
@@ -44,6 +48,8 @@ public class AdminModerationService {
         if (current.restricted() == change.restricted()) return current;
         ModerationState next = current.changed(change, actorId, clock.instant().truncatedTo(ChronoUnit.MICROS));
         repository.saveChange(next);
+        // 숨김과 해제 모두 색인할 일을 넣는다. 워커가 처리할 때의 공개 상태를 보고 문서를 지우거나 다시 만든다.
+        if (type == ModerationTargetType.FEED) searchOutbox.enqueueIndexForDiaryOf(id);
         return next;
     }
 
