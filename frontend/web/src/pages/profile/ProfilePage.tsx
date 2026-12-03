@@ -40,9 +40,11 @@ interface ProfilePageProps {
 }
 
 const ProfilePage = ({ own = false }: ProfilePageProps) => {
-  const { userId } = useParams<'userId'>();
+  const userId = useParams<'userId'>().userId?.toLowerCase();
   const location = useLocation();
   const state: unknown = location.state;
+  const hasLoginHistory =
+    localStorage.getItem('harudle.has-completed-oauth') !== null;
   const navigate = useNavigate();
   const goBack = (): void => {
     if (isRecord(state) && state.fromApp === true) void navigate(-1);
@@ -64,7 +66,7 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
         )
       }
       headerRight={
-        own ? (
+        own && hasLoginHistory ? (
           <Link
             to="/setting"
             css={iconLinkStyle}
@@ -79,7 +81,7 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
         <h1 css={titleStyle}>
           {own ? PROFILE_PAGE_COPY.mine : PROFILE_PAGE_COPY.member}
         </h1>
-        {localStorage.getItem('harudle.has-completed-oauth') === null ? (
+        {!hasLoginHistory ? (
           <div css={feedbackStyle}>
             <p>{PROFILE_PAGE_COPY.loginPrompt}</p>
             <Link css={textLinkStyle} to="/login">
@@ -104,6 +106,7 @@ const ProfileIdentity = ({
 }: {
   readonly userId: string | undefined;
 }) => {
+  const { search } = useLocation();
   const [request, setRequest] = useState<ApiRequest<ProfileViewer>>({
     status: 'loading',
   });
@@ -145,7 +148,9 @@ const ProfileIdentity = ({
     );
   }
   const viewer = request.data;
-  if (userId === viewer.id) return <Navigate to="/mypage" replace />;
+  if (userId === viewer.id.toLowerCase()) {
+    return <Navigate to={{ pathname: '/mypage', search }} replace />;
+  }
   if (userId === undefined && !viewer.hasPublicProfile) {
     return (
       <div css={feedbackStyle}>
@@ -194,8 +199,14 @@ const ProfileContent = ({
     setParams(query, { replace: true, state: originState });
   };
   const modalRef = useRef<ModalHandle>(null);
-  const { request, reload, followPending, followError, toggleFollowing } =
-    useMemberProfile(userId);
+  const {
+    request,
+    reload,
+    follow,
+    followersRevision,
+    retryFollowRefresh,
+    toggleFollowing,
+  } = useMemberProfile(userId);
 
   if (request.status === 'loading' || request.status === 'idle')
     return <LoadingSpinner />;
@@ -263,7 +274,7 @@ const ProfileContent = ({
         <div css={followStyle}>
           <ActionButton
             label={
-              followPending
+              follow.status === 'pending'
                 ? PROFILE_PAGE_COPY.followPending
                 : profile.isFollowing
                   ? PROFILE_PAGE_COPY.unfollow
@@ -271,12 +282,23 @@ const ProfileContent = ({
             }
             variant={profile.isFollowing ? 'secondary' : 'primary'}
             disabled={
-              followPending ||
+              follow.status === 'pending' ||
+              follow.status === 'refreshError' ||
               (!viewer.hasPublicProfile && !profile.isFollowing)
             }
             onClick={(): void => void toggleFollowing()}
           />
-          {followError && <p role="alert">{followError}</p>}
+          {follow.status === 'error' && <p role="alert">{follow.message}</p>}
+          {follow.status === 'refreshError' && (
+            <>
+              <p role="alert">{PROFILE_PAGE_COPY.followRefreshError}</p>
+              <ActionButton
+                label={PROFILE_PAGE_COPY.retryFollowRefresh}
+                variant="secondary"
+                onClick={(): void => void retryFollowRefresh()}
+              />
+            </>
+          )}
           {!viewer.hasPublicProfile && !profile.isFollowing && (
             <p>{PROFILE_PAGE_COPY.unassignedFollow}</p>
           )}
@@ -298,7 +320,7 @@ const ProfileContent = ({
         <ProfileFeeds userId={userId} />
       ) : (
         <ProfileRelationships
-          key={tab}
+          key={tab === 'followers' ? `followers-${followersRevision}` : tab}
           userId={userId}
           viewerId={viewer.id}
           list={tab}

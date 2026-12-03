@@ -19,6 +19,8 @@ export const PROFILE_PAGE_COPY = {
   unfollow: '팔로우 취소',
   followPending: '처리 중…',
   followError: '팔로우 상태를 바꾸지 못했어요. 다시 시도해 주세요.',
+  followRefreshError: '변경은 반영됐지만 최신 팔로우 상태를 불러오지 못했어요.',
+  retryFollowRefresh: '팔로우 상태 다시 불러오기',
   lists: '프로필 목록',
   emptyFeeds: '공개한 만화가 없어요.',
   emptyFollowers: '아직 팔로워가 없어요.',

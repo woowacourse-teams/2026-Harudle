@@ -19,18 +19,34 @@ interface MockLinkProps extends ComponentProps<'a'> {
 }
 
 jest.mock('react-router', () => ({
-  Link: ({ to, children }: MockLinkProps) => <a href={to}>{children}</a>,
+  Link: ({ to, children, 'aria-label': label }: MockLinkProps) => (
+    <a href={to} aria-label={label}>
+      {children}
+    </a>
+  ),
   useParams: () => ({ userId: 'member-1' }),
   useNavigate: () => jest.fn(),
-  useLocation: () => ({ state: null }),
+  useLocation: () => ({ state: null, search: '' }),
   useSearchParams: () => {
     const { useState } = jest.requireActual<typeof import('react')>('react');
     return useState(() => new URLSearchParams());
   },
 }));
+
 jest.mock('../../shared/BottomNavigationLayout', () => ({
   __esModule: true,
-  default: ({ children }: { readonly children: ReactNode }) => children,
+  default: ({
+    children,
+    headerRight,
+  }: {
+    readonly children: ReactNode;
+    readonly headerRight?: ReactNode;
+  }) => (
+    <>
+      {headerRight}
+      {children}
+    </>
+  ),
 }));
 jest.mock('../setting/ProfileEditModal', () => ({
   __esModule: true,
@@ -79,16 +95,22 @@ beforeEach((): void => {
 });
 
 describe('회원 프로필', (): void => {
-  it('비로그인 사용자가 직접 접근하면 계정 요청 없이 로그인 링크를 표시한다', () => {
-    localStorage.removeItem('harudle.has-completed-oauth');
-    render(<ProfilePage />);
-    expect(screen.getByRole('link', { name: '로그인하기' })).toHaveAttribute(
-      'href',
-      '/login',
-    );
-    expect(getProfileViewer).not.toHaveBeenCalled();
-    expect(getMemberProfile).not.toHaveBeenCalled();
-  });
+  it.each(['/users/member-1', '/mypage'])(
+    '비로그인 사용자가 %s에 직접 접근하면 로그인 안내를 표시한다',
+    (entry) => {
+      localStorage.removeItem('harudle.has-completed-oauth');
+      render(<ProfilePage own={entry === '/mypage'} />);
+      expect(screen.getByRole('link', { name: '로그인하기' })).toHaveAttribute(
+        'href',
+        '/login',
+      );
+      expect(
+        screen.queryByRole('link', { name: '설정' }),
+      ).not.toBeInTheDocument();
+      expect(getProfileViewer).not.toHaveBeenCalled();
+      expect(getMemberProfile).not.toHaveBeenCalled();
+    },
+  );
 
   it('내 공개 프로필이 준비되지 않은 회원도 다른 회원을 볼 수 있다', async () => {
     jest.mocked(getProfileViewer).mockResolvedValue({
@@ -161,6 +183,146 @@ describe('회원 프로필', (): void => {
       await screen.findByRole('button', { name: '팔로우 취소' }),
     ).toBeEnabled();
     expect(screen.getByRole('button', { name: '팔로워 3' })).toBeVisible();
+  });
+
+  it('팔로우 저장 후 프로필 재조회가 실패하면 목록을 유지하고 조회만 재시도한다', async () => {
+    const user = userEvent.setup();
+    let failRead: (error: Error) => void = (): void => {};
+    jest.mocked(setFollowing).mockResolvedValue(undefined);
+    jest
+      .mocked(getMemberProfile)
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 1,
+        followingCount: 2,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            failRead = reject;
+          }),
+      )
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 2,
+        followingCount: 2,
+        isFollowing: true,
+      });
+    const existingFollower = {
+      ...baseMember,
+      id: 'follower',
+      nickname: '기존 팔로워',
+    };
+    jest
+      .mocked(getRelationships)
+      .mockResolvedValueOnce({ ...empty, items: [existingFollower] })
+      .mockResolvedValueOnce({
+        ...empty,
+        items: [
+          existingFollower,
+          { ...baseMember, id: 'mine', nickname: '내 계정' },
+        ],
+      });
+    render(<ProfilePage />);
+    await user.click(await screen.findByRole('button', { name: '팔로워 1' }));
+    const followerLink = await screen.findByRole('link', {
+      name: '기존 팔로워',
+    });
+
+    await user.click(screen.getByRole('button', { name: '팔로우' }));
+
+    expect(followerLink).toBeVisible();
+    expect(screen.getByRole('button', { name: '처리 중…' })).toBeDisabled();
+    await act(async (): Promise<void> =>
+      failRead(new Error('일시적 목록 조회 오류')),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '변경은 반영됐지만 최신 팔로우 상태를 불러오지 못했어요.',
+    );
+    expect(followerLink).toBeVisible();
+    expect(screen.getByRole('button', { name: '팔로우' })).toBeDisabled();
+
+    await user.click(
+      screen.getByRole('button', { name: '팔로우 상태 다시 불러오기' }),
+    );
+
+    expect(
+      await screen.findByRole('button', { name: '팔로우 취소' }),
+    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: '팔로워 2' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await screen.findByRole('link', { name: '내 계정' })).toBeVisible();
+    expect(setFollowing).toHaveBeenCalledTimes(1);
+    expect(getMemberProfile).toHaveBeenCalledTimes(3);
+  });
+
+  it('팔로우 상태를 확인해도 이미 불러온 팔로잉 페이지를 유지한다', async () => {
+    const user = userEvent.setup();
+    jest.mocked(setFollowing).mockResolvedValue(undefined);
+    jest
+      .mocked(getMemberProfile)
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 0,
+        followingCount: 2,
+      })
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 1,
+        followingCount: 2,
+        isFollowing: true,
+      });
+    jest
+      .mocked(getRelationships)
+      .mockResolvedValueOnce({
+        items: [baseMember],
+        hasNext: true,
+        nextCursor: 'next',
+      })
+      .mockResolvedValueOnce({
+        ...empty,
+        items: [{ ...baseMember, id: 'second', nickname: '두 번째 멤버' }],
+      });
+    render(<ProfilePage />);
+    await user.click(await screen.findByRole('button', { name: '팔로잉 2' }));
+    await user.click(await screen.findByRole('button', { name: '더 보기' }));
+    const second = await screen.findByRole('link', { name: '두 번째 멤버' });
+
+    await user.click(screen.getByRole('button', { name: '팔로우' }));
+
+    expect(
+      await screen.findByRole('button', { name: '팔로우 취소' }),
+    ).toBeEnabled();
+    expect(second).toBeVisible();
+    expect(getRelationships).toHaveBeenCalledTimes(2);
+  });
+
+  it('팔로우를 저장한 뒤 프로필을 볼 수 없게 되면 기존 목록을 숨긴다', async () => {
+    const user = userEvent.setup();
+    jest.mocked(setFollowing).mockResolvedValue(undefined);
+    jest
+      .mocked(getMemberProfile)
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 0,
+        followingCount: 2,
+      })
+      .mockRejectedValueOnce(new ProfileUnavailableError());
+    render(<ProfilePage />);
+
+    await user.click(await screen.findByRole('button', { name: '팔로우' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '이 프로필을 볼 수 없어요.',
+    );
+    expect(
+      screen.queryByRole('button', { name: '팔로잉 2' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '팔로우 상태 다시 불러오기' }),
+    ).not.toBeInTheDocument();
   });
 
   it('목록을 바꾸면 이전 지연 응답이 새 목록에 섞이지 않는다', async () => {
