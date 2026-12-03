@@ -39,6 +39,7 @@ class OpenAiEmpathyRerankerTest {
         Map<String, Object> sent = (Map<String, Object>) body.getValue();
         assertThat(sent.get("model")).isEqualTo("gpt-6-luna");
         assertThat(sent.get("reasoning")).isEqualTo(Map.of("effort", "none"));
+        assertThat(sent.get("store")).isEqualTo(false);
         assertThat(mapper.writeValueAsString(sent)).contains("검색어: 쉬고 싶다\\n\\n만화 2개\\n\\n[만화 1]\\n제목: a\\n\\n[만화 2]\\n제목: b");
     }
 

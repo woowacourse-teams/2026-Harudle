@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.harudle.search.service.port.FeedImage;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +43,22 @@ class OpenAiVlmDescriberTest {
         assertThat(described.description().places()).isEmpty();
         assertThat(described.model()).isEqualTo("gpt-6-luna");
         assertThat(described.promptHash()).hasSize(12);
+    }
+
+    @Test
+    @DisplayName("응답을 OpenAI에 저장하지 않도록 store를 끄고 보낸다")
+    @SuppressWarnings("unchecked")
+    void sendsStoreFalse() {
+        String output = """
+                {"objects":[],"actions":[],"scene":"장면","aliases":[],"feelings":[],"situations":[],"mood":[]}
+                """;
+        when(client.post(eq(OpenAiSearchClient.RESPONSES_URL), any())).thenReturn(mapper.readTree(response(output)));
+
+        describer.describe(new FeedImage(new byte[] {1}, "image/webp"));
+
+        ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
+        verify(client).post(eq(OpenAiSearchClient.RESPONSES_URL), body.capture());
+        assertThat(((Map<String, Object>) body.getValue()).get("store")).isEqualTo(false);
     }
 
     @Test

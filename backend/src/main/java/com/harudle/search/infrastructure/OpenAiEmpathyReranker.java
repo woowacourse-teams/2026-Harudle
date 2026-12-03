@@ -38,8 +38,10 @@ public class OpenAiEmpathyReranker implements EmpathyReranker {
 
     @Override
     public List<Integer> score(String query, List<String> documents) {
+        // 응답을 ID로 다시 읽지 않으므로 OpenAI에 응답을 저장하지 않게 한다.
         Map<String, Object> body = Map.of(
                 "model", model,
+                "store", false,
                 "reasoning", Map.of("effort", "none"),
                 "input", List.of(Map.of("role", "user", "content", List.of(
                         Map.of("type", "input_text", "text", prompt),

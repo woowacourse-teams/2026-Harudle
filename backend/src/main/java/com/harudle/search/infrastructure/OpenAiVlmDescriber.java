@@ -45,8 +45,10 @@ public class OpenAiVlmDescriber implements ImageDescriber {
     @Override
     public DescribedImage describe(FeedImage image) {
         String dataUrl = "data:" + image.mediaType() + ";base64," + Base64.getEncoder().encodeToString(image.bytes());
+        // 응답을 ID로 다시 읽지 않으므로 OpenAI에 응답을 저장하지 않게 한다.
         Map<String, Object> body = Map.of(
                 "model", model,
+                "store", false,
                 "input", List.of(Map.of("role", "user", "content", List.of(
                         Map.of("type", "input_text", "text", prompt),
                         Map.of("type", "input_image", "image_url", dataUrl, "detail", "high")))),
