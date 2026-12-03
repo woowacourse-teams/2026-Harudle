@@ -135,7 +135,8 @@ public class JpaReactionPushOutbox implements ReactionPushOutbox {
                 .getResultList();
         if (!open.isEmpty()) {
             UUID digestId = (UUID) open.getFirst();
-            if (alive(digestId, request.likedAt())) {
+            // 잠금을 기다리는 동안 기한이 지났을 수 있으므로 잠금 뒤 현재 시각으로 확인한다.
+            if (alive(digestId, clock.instant())) {
                 return LikeDigestScheduleResult.ABSORBED;
             }
             // 기기 등록 삭제의 CASCADE처럼 서비스 코드를 거치지 않고 작업이 사라진 묶음을 닫는다.

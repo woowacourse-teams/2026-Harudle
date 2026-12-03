@@ -987,6 +987,30 @@ class ReactionPushFlowIntegrationTest extends ServiceIntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("좋아요 시각은 기한 전이어도 묶음 잠금 뒤 현재 시각에 기한이 지났으면 흡수하지 않는다")
+    void checksDigestDeadlineWithTimeAfterLock() {
+        UUID author = member("작성자");
+        device(author);
+        UUID feed = feed(author, base);
+        likeAt(member("비"), feed, base);
+        UUID expired = digestId(feed);
+        Instant deadline = base.plus(Duration.ofMinutes(10)).plus(Duration.ofHours(24));
+        // 좋아요 시각을 읽은 뒤 묶음 잠금을 기다리는 사이 기한이 지난 상황이다.
+        Instant likedAt = deadline.minusSeconds(1);
+        clock.set(deadline.plusSeconds(1));
+
+        LikeDigestScheduleResult result = transactions.execute(status ->
+                enabledOutbox.scheduleLikeDigest(new LikeDigestRequest(feed, author, likedAt)));
+
+        assertThat(result).isEqualTo(LikeDigestScheduleResult.CREATED);
+        assertThat(jdbc.queryForObject("SELECT status FROM like_push_digests WHERE id = ?", String.class, expired))
+                .isEqualTo("SKIPPED");
+        assertThat(jdbc.queryForObject("""
+                SELECT window_started_at FROM like_push_digests WHERE feed_id = ? AND status = 'OPEN'
+                """, OffsetDateTime.class, feed).toInstant()).isEqualTo(likedAt);
+    }
+
+    @Test
     @DisplayName("묶음을 연 뒤 등록한 기기에는 그 묶음 작업을 추가하지 않고 창 안의 좋아요는 흡수한다")
     void doesNotAddJobForDeviceRegisteredAfterDigestOpened() {
         UUID author = member("작성자");
