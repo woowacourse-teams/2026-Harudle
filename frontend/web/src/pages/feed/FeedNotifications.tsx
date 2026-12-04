@@ -16,16 +16,8 @@ const FeedNotifications = () => {
   const sheetRef = useRef<BottomSheetHandle>(null);
   const navigate = useNavigate();
   const { addToast } = useToastContext();
-  const {
-    request,
-    loadMoreRequest,
-    execute,
-    loadMore,
-    markRead,
-    markAllRead,
-    isBusy,
-    isReadingAll,
-  } = useNotifications();
+  const { request, loadMoreRequest, execute, loadMore, markRead, isBusy } =
+    useNotifications();
   const unreadCount =
     request.status === 'success' ? request.data.unreadCount : 0;
   const hasUnread = unreadCount > 0;
@@ -63,24 +55,6 @@ const FeedNotifications = () => {
     void navigate(`/feeds/${encodeURIComponent(notification.feedId)}`);
   };
 
-  const handleReadAll = async (): Promise<void> => {
-    try {
-      await markAllRead();
-    } catch (error: unknown) {
-      addToast(
-        {
-          type: 'error',
-          message:
-            error instanceof Error &&
-            error.message === FEED_COPY.notificationsRefreshAfterReadError
-              ? FEED_COPY.notificationsRefreshAfterReadError
-              : FEED_COPY.notificationsReadError,
-        },
-        3000,
-      );
-    }
-  };
-
   return (
     <>
       <button
@@ -105,22 +79,6 @@ const FeedNotifications = () => {
         )}
       </button>
       <BottomSheet ref={sheetRef} title={FEED_COPY.notificationsTitle}>
-        {request.status === 'success' && (
-          <div css={toolbarStyle}>
-            <button
-              type="button"
-              css={readAllButtonStyle}
-              disabled={isBusy || !hasUnread}
-              onClick={(): void => {
-                void handleReadAll();
-              }}
-            >
-              {isReadingAll
-                ? FEED_COPY.readingAllNotificationsAction
-                : FEED_COPY.readAllNotificationsAction}
-            </button>
-          </div>
-        )}
         <NotificationList
           request={request}
           loadMoreRequest={loadMoreRequest}
@@ -141,28 +99,6 @@ const FeedNotifications = () => {
 };
 
 export default FeedNotifications;
-
-const toolbarStyle = css`
-  display: flex;
-  justify-content: flex-end;
-`;
-
-const readAllButtonStyle = css`
-  min-height: 44px;
-  padding: 8px;
-  border: 0;
-  background: transparent;
-  color: ${theme.colors.foreground.brand};
-  font-size: 13px;
-  cursor: pointer;
-  &:disabled {
-    color: ${theme.colors.foreground.neutralMuted};
-    cursor: default;
-  }
-  &:focus-visible {
-    outline: 2px solid ${theme.colors.stroke.focusRing};
-  }
-`;
 
 const bellButtonStyle = css`
   position: relative;

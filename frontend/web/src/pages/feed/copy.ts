@@ -23,8 +23,6 @@ export const FEED_COPY = {
   notificationsTodaySection: '오늘',
   notificationsThisWeekSection: '이번 주',
   notificationsEarlierSection: '이전',
-  readAllNotificationsAction: '전체 읽기',
-  readingAllNotificationsAction: '읽음 처리 중...',
   notificationsEmpty: '아직 도착한 알림이 없어요.',
   notificationsLoadError: '알림을 불러오지 못했어요. 다시 시도해 주세요.',
   notificationsReadError:

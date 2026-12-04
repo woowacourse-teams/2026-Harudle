@@ -126,6 +126,10 @@ const dialogStyle = css`
 `;
 
 const headerStyle = css`
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: ${theme.colors.background.surface};
   display: flex;
   align-items: center;
   justify-content: space-between;
