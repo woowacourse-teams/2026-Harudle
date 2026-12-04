@@ -28,6 +28,7 @@ describe('운영에 배포되는 백엔드 파일 판정', () => {
       'backend/src/main/resources/db/migration/V53__add_table.sql',
       'backend/build.gradle',
       'backend/settings.gradle',
+      'backend/gradlew',
       'backend/gradle/wrapper/gradle-wrapper.properties',
       'backend/Dockerfile',
       'backend/docker-entrypoint.sh',
@@ -162,6 +163,50 @@ describe('git 저장소에서 검사', () => {
       git(cwd, 'add', '.');
       git(cwd, 'commit', '-q', '-m', 'load test');
       assert.equal(checkBackendRelease({ cwd, base: 'main' }).ok, true);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('운영 경로의 파일을 운영 밖으로 옮겨도 백엔드 변경으로 본다', () => {
+    const cwd = setup();
+    try {
+      mkdirSync(join(cwd, 'backend/tools'), { recursive: true });
+      git(cwd, 'mv', code, 'backend/tools/FeedListService.java');
+      git(cwd, 'commit', '-q', '-m', 'move');
+      const result = checkBackendRelease({ cwd, base: 'main' });
+      assert.equal(result.ok, false);
+      assert.deepEqual(result.shippedFiles, [code]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('운영 밖 경로 안에서 옮긴 파일은 백엔드 변경이 아니다', () => {
+    const cwd = setup();
+    try {
+      write(cwd, 'backend/tools/a.mjs', 'tool');
+      git(cwd, 'add', '.');
+      git(cwd, 'commit', '-q', '-m', 'tool');
+      git(cwd, 'branch', '-f', 'main');
+      git(cwd, 'mv', 'backend/tools/a.mjs', 'backend/tools/b.mjs');
+      git(cwd, 'commit', '-q', '-m', 'move tool');
+      assert.equal(checkBackendRelease({ cwd, base: 'main' }).ok, true);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('한글 파일 이름도 실제 경로로 읽는다', () => {
+    const cwd = setup();
+    try {
+      const korean = 'backend/src/main/resources/설정.json';
+      write(cwd, korean, '{}');
+      git(cwd, 'add', '.');
+      git(cwd, 'commit', '-q', '-m', 'korean');
+      const result = checkBackendRelease({ cwd, base: 'main' });
+      assert.equal(result.ok, false);
+      assert.deepEqual(result.shippedFiles, [korean]);
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

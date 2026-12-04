@@ -13,6 +13,7 @@ const SHIPPED_DIRECTORIES = ['src/main/', 'gradle/'];
 const SHIPPED_FILES = new Set([
   'build.gradle',
   'settings.gradle',
+  'gradlew',
   'Dockerfile',
   'docker-entrypoint.sh',
 ]);

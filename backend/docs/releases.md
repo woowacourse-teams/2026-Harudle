@@ -45,8 +45,8 @@ QA 중 수정이 필요하면 같은 버전을 유지한 채 고쳐서 다시 �
 
 비교 기준을 `dev`가 아니라 `main`으로 잡으므로, QA 중 수정처럼 이미 올린 버전을 유지하는 PR도 통과합니다.
 백엔드 변경으로 보는 파일은 [backend-release-rules.mjs](../../.github/scripts/backend-release-rules.mjs)가 정합니다.
-운영 이미지에 들어가는 `src/main`, `build.gradle`, `settings.gradle`, `gradle/`, `Dockerfile`, `docker-entrypoint.sh`만
-대상이며 `.md` 문서는 뺍니다. 테스트, 유지보수 도구(`src/maintenance`), 검색 평가(`src/searchEval`), 부하 시험
+운영 이미지를 만드는 `src/main`, `build.gradle`, `settings.gradle`, `gradle/`, `gradlew`, `Dockerfile`,
+`docker-entrypoint.sh`만 대상이며 `.md` 문서는 뺍니다. 이 경로에서 다른 곳으로 옮긴 파일도 원래 경로의 삭제로 봅니다. 테스트, 유지보수 도구(`src/maintenance`), 검색 평가(`src/searchEval`), 부하 시험
 (`load-test`), `deploy/` 설정은 버전 대상이 아닙니다. 버전을 유지하는 예외 라벨은 두지 않습니다.
 
 현재는 관찰 기간이라 ruleset의 필수 체크가 아닙니다. 실패해도 병합은 막히지 않으며, 릴리스 1~2회 동안 오탐이 없으면

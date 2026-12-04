@@ -11,18 +11,27 @@ export function checkBackendRelease({
   base = 'origin/main',
   head = 'HEAD',
 } = {}) {
-  const git = (...args) =>
+  const gitRaw = (...args) =>
     execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
+    });
+  const git = (...args) => gitRaw(...args).trim();
   const readVersion = (ref) =>
     readGradleVersion(git('show', `${ref}:backend/build.gradle`));
 
   // main에서 갈라진 뒤 head에만 있는 변경을 본다. 운영 hotfix처럼 main에만 있는 변경은 제외된다.
-  const changedFiles = git('diff', '--name-only', `${base}...${head}`)
-    .split('\n')
+  // --no-renames: 운영 경로에서 다른 곳으로 옮긴 파일도 원래 경로의 삭제로 잡는다.
+  // -z: 한글처럼 인용되는 경로도 실제 경로 그대로 읽는다.
+  const changedFiles = gitRaw(
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    `${base}...${head}`,
+  )
+    .split('\0')
     .filter(Boolean);
   return evaluateBackendRelease({
     changedFiles,
