@@ -1,4 +1,10 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Response,
+} from '@playwright/test';
 import { AUTHENTICATED_STORAGE_STATE } from './auth';
 import {
   MOCK_SCENARIO_HEADER,
@@ -56,6 +62,15 @@ const releaseList = (page: Page): Promise<void> =>
     window.dispatchEvent(new Event('release-notifications'));
   });
 
+// 알림창을 열면 버튼 이름이 먼저 바뀌므로 전체 읽기는 응답으로 기다린다.
+const waitForReadAll = (page: Page): Promise<Response> =>
+  page.waitForResponse(
+    (response): boolean =>
+      response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname === READ_ALL_PATH &&
+      response.status() === 204,
+  );
+
 const notificationSheet = (page: Page): Locator =>
   page.getByRole('dialog').filter({
     has: page.getByRole('heading', { name: '알림', exact: true }),
@@ -89,10 +104,11 @@ test.describe('피드 인앱 알림', (): void => {
     expect(create?.x).toBeLessThan(notification?.x ?? 0);
 
     const requestsBeforeOpen = requests.length;
+    const readAll = waitForReadAll(page);
     await bell.click();
     const sheet = notificationSheet(page);
     await expect(newNotifications(sheet)).toHaveCount(20);
-    await expect(readBell(page)).toBeAttached();
+    await readAll;
     await expect(readBell(page)).toHaveText('');
     expect(requests.slice(requestsBeforeOpen)).toEqual([
       `GET ${NOTIFICATIONS_PATH}`,
@@ -135,10 +151,11 @@ test.describe('피드 인앱 알림', (): void => {
   }): Promise<void> => {
     const requests = recordNotificationRequests(page);
     await page.goto('/');
+    const readAll = waitForReadAll(page);
     await unreadBell(page).click();
     const sheet = notificationSheet(page);
     await expect(newNotifications(sheet)).toHaveCount(20);
-    await expect(readBell(page)).toBeAttached();
+    await readAll;
     await sheet.getByRole('button', { name: '닫기', exact: true }).click();
     await expect(sheet).toBeHidden();
 
@@ -157,9 +174,10 @@ test.describe('피드 인앱 알림', (): void => {
   }): Promise<void> => {
     const requests = recordNotificationRequests(page);
     await page.goto('/');
+    const readAll = waitForReadAll(page);
     await unreadBell(page).click();
     const sheet = notificationSheet(page);
-    await expect(readBell(page)).toBeAttached();
+    await readAll;
     await sheet
       .getByRole('button', { name: /모모님이 좋아요를 눌렀습니다/ })
       .first()
@@ -190,9 +208,10 @@ test.describe('피드 인앱 알림', (): void => {
     ).toHaveLength(0);
 
     await page.setExtraHTTPHeaders({});
+    const readAll = waitForReadAll(page);
     await sheet.getByRole('button', { name: '다시 시도', exact: true }).click();
     await expect(newNotifications(sheet)).toHaveCount(20);
-    await expect(readBell(page)).toBeAttached();
+    await readAll;
     expect(
       requests.filter((request): boolean => request.startsWith('PATCH')),
     ).toEqual([`PATCH ${READ_ALL_PATH}`]);
@@ -224,9 +243,10 @@ test.describe('피드 인앱 알림', (): void => {
     await expect(unreadBell(page)).toHaveText('30');
 
     await page.setExtraHTTPHeaders({});
+    const readAll = waitForReadAll(page);
     await unreadBell(page).click();
     await expect(newNotifications(sheet)).toHaveCount(20);
-    await expect(readBell(page)).toBeAttached();
+    await readAll;
     expect(
       requests.filter((request): boolean => request.startsWith('PATCH')),
     ).toEqual([`PATCH ${READ_ALL_PATH}`, `PATCH ${READ_ALL_PATH}`]);
@@ -285,10 +305,11 @@ test.describe('피드 인앱 알림', (): void => {
     page,
   }): Promise<void> => {
     await page.goto('/');
+    const readAll = waitForReadAll(page);
     await unreadBell(page).click();
     const sheet = notificationSheet(page);
     await expect(newNotifications(sheet)).toHaveCount(20);
-    await expect(readBell(page)).toBeAttached();
+    await readAll;
     await sheet.getByRole('button', { name: '더 보기', exact: true }).click();
     await expect(sheet.getByRole('listitem')).toHaveCount(30);
     await expect(newNotifications(sheet)).toHaveCount(20);
