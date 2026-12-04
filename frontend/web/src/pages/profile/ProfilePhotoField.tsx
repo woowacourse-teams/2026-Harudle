@@ -2,7 +2,7 @@ import { css } from '@emotion/react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import profileFallbackImage from '../../assets/images/profile-fallback.svg';
 import { theme } from '../../styles/theme';
-import { PROFILE_COPY } from './copy';
+import { PROFILE_EDIT_COPY } from './copy';
 import { PROFILE_IMAGES } from './profileImages';
 
 export type SelectedPhoto =
@@ -72,21 +72,21 @@ const ProfilePhotoField = ({
     event.currentTarget.value = '';
     if (!file) return;
     if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      setPhotoError(PROFILE_COPY.fileTypeError);
+      setPhotoError(PROFILE_EDIT_COPY.fileTypeError);
       return;
     }
     if (file.size > MAX_PHOTO_BYTES || file.size === 0) {
       setPhotoError(
         file.size === 0
-          ? PROFILE_COPY.fileProcessError
-          : PROFILE_COPY.fileSizeError,
+          ? PROFILE_EDIT_COPY.fileProcessError
+          : PROFILE_EDIT_COPY.fileSizeError,
       );
       return;
     }
     try {
       selectPhoto({ type: 'upload', file, preview: URL.createObjectURL(file) });
     } catch {
-      setPhotoError(PROFILE_COPY.fileProcessError);
+      setPhotoError(PROFILE_EDIT_COPY.fileProcessError);
     }
   };
   return (
@@ -104,7 +104,7 @@ const ProfilePhotoField = ({
               return;
             event.currentTarget.src = profileFallbackImage;
             if (photo.type === 'upload') {
-              setPhotoError(PROFILE_COPY.fileReadError);
+              setPhotoError(PROFILE_EDIT_COPY.fileReadError);
               onChange({ type: 'upload', file: photo.file }, false);
             }
           }}
@@ -116,7 +116,7 @@ const ProfilePhotoField = ({
             disabled={disabled}
             onClick={(): void => selectPhoto({ type: 'current' })}
           >
-            {PROFILE_COPY.restorePhoto}
+            {PROFILE_EDIT_COPY.restorePhoto}
           </button>
         )}
       </div>
@@ -155,7 +155,7 @@ const ProfilePhotoField = ({
             setImageAttempt((previous): number => previous + 1);
           }}
         >
-          {PROFILE_COPY.retryImages}
+          {PROFILE_EDIT_COPY.retryImages}
         </button>
       )}
       <input
@@ -173,13 +173,13 @@ const ProfilePhotoField = ({
         disabled={disabled}
         onClick={() => fileInputRef.current?.click()}
       >
-        {PROFILE_COPY.upload}
+        {PROFILE_EDIT_COPY.upload}
       </button>
       <p
         css={[nicknameHelpStyle, photoMessage && nicknameErrorStyle]}
         role={photoMessage ? 'alert' : undefined}
       >
-        {photoMessage || PROFILE_COPY.fileHelp}
+        {photoMessage || PROFILE_EDIT_COPY.fileHelp}
       </p>
     </div>
   );

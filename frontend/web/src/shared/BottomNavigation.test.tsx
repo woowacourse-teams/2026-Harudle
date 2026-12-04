@@ -28,7 +28,7 @@ jest.mock('../posthog/searchEntryExperiment', () => ({
 jest.mock('../assets/icons/home.svg', () => 'home.svg');
 jest.mock('../assets/icons/search.svg', () => 'search.svg');
 jest.mock('../assets/icons/four-cut-album.svg', () => 'four-cut-album.svg');
-jest.mock('../assets/icons/settings.svg', () => 'settings.svg');
+jest.mock('../assets/icons/settings-account.svg', () => 'settings-account.svg');
 jest.mock('../assets/icons/kakao.svg', () => 'kakao.svg');
 jest.mock(
   '../assets/icons/bottom-sheet-close.svg',
@@ -55,7 +55,7 @@ const prepareDialogs = (): void => {
 };
 
 describe('하단 메뉴의 로그인 안내', () => {
-  it.each(['네컷 모아보기', '설정'])(
+  it.each(['네컷 모아보기', '프로필'])(
     '비로그인 사용자가 %s을 누르면 이동 없이 안내하고 둘러보기로 닫는다',
     async (label) => {
       const user = userEvent.setup();
@@ -76,7 +76,7 @@ describe('하단 메뉴의 로그인 안내', () => {
     const user = userEvent.setup();
     render(<BottomNavigation />);
     prepareDialogs();
-    await user.click(screen.getByRole('button', { name: '설정' }));
+    await user.click(screen.getByRole('button', { name: '프로필' }));
     const dialog = screen.getByRole('dialog');
     await user.click(screen.getByRole('button', { name: '로그인하기' }));
     expect(dialog).not.toHaveAttribute('open');
@@ -92,7 +92,7 @@ describe('하단 메뉴의 로그인 안내', () => {
 
   it.each([
     { label: '네컷 모아보기', path: '/album' },
-    { label: '설정', path: '/setting' },
+    { label: '프로필', path: '/mypage' },
   ])('로그인 완료 표시가 있으면 $label로 이동한다', async ({ label, path }) => {
     localStorage.setItem('harudle.has-completed-oauth', 'true');
     const user = userEvent.setup();
@@ -109,17 +109,17 @@ describe('검색 진입점 실험의 하단 탭', () => {
       .getAllByRole('button')
       .map((button): string => button.textContent ?? '');
 
-  it('A안은 홈, 네컷 모아보기, 설정 3개 탭만 보여준다', () => {
+  it('A안은 홈, 네컷 모아보기, 프로필 3개 탭만 보여준다', () => {
     render(<BottomNavigation />);
 
-    expect(getTabLabels()).toEqual(['홈', '네컷 모아보기', '설정']);
+    expect(getTabLabels()).toEqual(['홈', '네컷 모아보기', '프로필']);
   });
 
-  it('B안은 홈, 네컷 모아보기, 검색, 설정 순서로 4개 탭을 보여준다', () => {
+  it('B안은 홈, 네컷 모아보기, 검색, 프로필 순서로 4개 탭을 보여준다', () => {
     mockSearchEntry = { status: 'assigned', group: 'tab' };
     render(<BottomNavigation />);
 
-    expect(getTabLabels()).toEqual(['홈', '네컷 모아보기', '검색', '설정']);
+    expect(getTabLabels()).toEqual(['홈', '네컷 모아보기', '검색', '프로필']);
   });
 
   it('B안의 검색 탭은 로그인 없이 검색 화면으로 가고 탭 진입을 알린다', async () => {

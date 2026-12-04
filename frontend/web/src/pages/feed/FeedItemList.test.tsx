@@ -15,6 +15,7 @@ import type {
   getFeedList,
 } from '../../domain/feeds/feedList';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import FeedItemListView from './FeedItemList';
 import type { setFeedLike } from '../../domain/feeds/feedLike';
 import type { deleteFeed } from '../../domain/feeds/feedDelete';
@@ -92,7 +93,16 @@ jest.mock(
   () => 'profile-fallback.svg',
 );
 const mockNavigate = jest.fn();
-jest.mock('react-router', () => ({ useNavigate: () => mockNavigate }));
+jest.mock('react-router', () => ({
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: React.ReactNode;
+  }) => <a href={to}>{children}</a>,
+  useNavigate: () => mockNavigate,
+}));
 
 const mockGetFeedList = jest.fn<typeof getFeedList>();
 const mockOnCategoryClick =
@@ -202,7 +212,7 @@ describe('피드 카드 액션', (): void => {
     await user.click(await screen.findByRole('button', { name: '댓글 3개' }));
 
     expect(mockNavigate).toHaveBeenCalledWith(`/feeds/${feed.id}`, {
-      state: { fromFeed: true },
+      state: FROM_APP_STATE,
     });
   });
 
@@ -896,6 +906,34 @@ describe('피드 목록 조회 상태', () => {
     expect(image).toHaveAttribute('src', '/profile.svg');
     fireEvent.error(image);
     expect(image).toHaveAttribute('src', 'profile-fallback.svg');
+  });
+
+  it('주소가 없는 사진만 안내하고 나머지 사진을 표시한다', async (): Promise<void> => {
+    mockGetFeedList.mockResolvedValue({
+      ...response,
+      items: [
+        {
+          ...feed,
+          id: '00000000-0000-4000-8000-000000000002',
+          imageUrl: null,
+          imageUrlExpiresAt: null,
+        },
+        feed,
+      ],
+    });
+    render(
+      <FeedItemList onCategoryClick={mockOnCategoryClick} sort="LATEST" />,
+    );
+
+    expect(
+      await screen.findByRole('img', {
+        name: '하루들의 만화 피드: 현재 이미지를 불러올 수 없습니다',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: '하루들의 만화 피드' }),
+    ).toHaveAttribute('src', '/diary.webp');
+    expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
   it('빈 응답은 FeedEmpty를 표시한다', async (): Promise<void> => {

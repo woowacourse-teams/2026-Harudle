@@ -15,13 +15,17 @@ const BottomNavigationItem = ({
   state,
 }: NavigationItem) => {
   const { pathname: nowPath } = useLocation();
-  const isActive = nowPath === path;
   const navigate = useNavigate();
   const loginSheetRef = useRef<BottomSheetHandle>(null);
 
+  const isActive =
+    nowPath === path ||
+    (path === '/mypage' &&
+      (nowPath === '/setting' || nowPath.startsWith('/setting/')));
+
   const handleClick = (): void => {
     if (
-      (path === '/album' || path === '/setting') &&
+      (path === '/album' || path === '/mypage') &&
       localStorage.getItem('harudle.has-completed-oauth') === null
     ) {
       loginSheetRef.current?.open();
@@ -71,8 +75,8 @@ const iconStyle = (icon: string, isActive: boolean, size?: number) => {
   const maskSize = size === undefined ? 'contain' : `${size}px`;
   return css`
     display: block;
-    width: 32px;
-    height: 32px;
+    width: 24px;
+    height: 24px;
     background-color: ${isActive ? theme.colors.foreground.brand : theme.colors.foreground.neutralMuted};
     -webkit-mask: url(${icon}) center / ${maskSize} no-repeat;
     mask: url(${icon}) center / ${maskSize} no-repeat;

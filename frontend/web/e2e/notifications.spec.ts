@@ -289,8 +289,11 @@ test.describe('피드 인앱 알림', (): void => {
     await expect(sheet).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
-    await page.getByRole('button', { name: '설정', exact: true }).click();
-    await expect(page).toHaveURL('/setting');
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: '프로필', exact: true })
+      .click();
+    await expect(page).toHaveURL('/mypage');
 
     await releaseList(page);
     await expect(

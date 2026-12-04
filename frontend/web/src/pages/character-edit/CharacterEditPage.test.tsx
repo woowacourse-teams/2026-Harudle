@@ -12,6 +12,7 @@ import {
 } from '../../domain/character/character';
 import { MOCK_SEED_CHARACTERS } from '../../mocks/characterMockData';
 import { RequestError, type ProblemDetails } from '../../shared/api';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import { ToastProvider } from '../../shared/ToastContext';
 
 interface MockLinkProps extends ComponentProps<'a'> {
@@ -19,11 +20,13 @@ interface MockLinkProps extends ComponentProps<'a'> {
 }
 
 const mockNavigate =
-  jest.fn<(to: string, options?: { replace?: boolean }) => void>();
+  jest.fn<(to: string | number, options?: { replace?: boolean }) => void>();
 let mockParams: { characterId?: string } = {};
+let mockLocationState: unknown = null;
 
 jest.mock('react-router', () => ({
   Link: ({ to, ...props }: MockLinkProps) => <a href={to} {...props} />,
+  useLocation: () => ({ state: mockLocationState }),
   useNavigate: () => mockNavigate,
   useParams: () => mockParams,
 }));
@@ -66,6 +69,7 @@ const renderPage = (): void => {
 
 beforeEach((): void => {
   mockParams = {};
+  mockLocationState = null;
   mockNavigate.mockReset();
   jest.mocked(getCharacters).mockReset().mockResolvedValue([jiwoo, minji]);
   jest.mocked(createCharacter).mockReset();
@@ -74,7 +78,7 @@ beforeEach((): void => {
 });
 
 describe('캐릭터 등록 화면', (): void => {
-  it('반려동물은 외형을 적은 뒤에만 저장하고 목록으로 돌아간다', async (): Promise<void> => {
+  it('반려동물은 외형을 적은 뒤에만 저장하고 마이페이지 캐릭터 탭으로 돌아간다', async (): Promise<void> => {
     const user = userEvent.setup();
     jest.mocked(createCharacter).mockResolvedValue({
       ...minji,
@@ -107,7 +111,7 @@ describe('캐릭터 등록 화면', (): void => {
     await user.click(screen.getByRole('button', { name: '저장' }));
 
     await waitFor((): void =>
-      expect(mockNavigate).toHaveBeenCalledWith('/setting/characters', {
+      expect(mockNavigate).toHaveBeenCalledWith('/mypage?tab=characters', {
         replace: true,
       }),
     );
@@ -293,6 +297,16 @@ describe('캐릭터 저장 중', (): void => {
   });
 });
 
+const stubDialogs = (): void => {
+  // JSDOM에 없는 dialog API를 메뉴와 확인 창에만 보완한다.
+  for (const dialog of screen.getAllByRole('dialog', { hidden: true })) {
+    Object.defineProperties(dialog, {
+      showModal: { value: (): void => dialog.setAttribute('open', '') },
+      close: { value: (): void => dialog.removeAttribute('open') },
+    });
+  }
+};
+
 describe('캐릭터 삭제', (): void => {
   const openDeleteConfirm = async (
     user: ReturnType<typeof userEvent.setup>,
@@ -319,13 +333,7 @@ describe('캐릭터 삭제', (): void => {
     renderPage();
 
     await screen.findByRole('button', { name: '캐릭터 메뉴 열기' });
-    // JSDOM에 없는 dialog API를 메뉴와 확인 창에만 보완한다.
-    for (const dialog of screen.getAllByRole('dialog', { hidden: true })) {
-      Object.defineProperties(dialog, {
-        showModal: { value: (): void => dialog.setAttribute('open', '') },
-        close: { value: (): void => dialog.removeAttribute('open') },
-      });
-    }
+    stubDialogs();
 
     await openDeleteConfirm(user);
     await user.click(screen.getByRole('button', { name: '삭제' }));
@@ -339,4 +347,56 @@ describe('캐릭터 삭제', (): void => {
     ).not.toBeInTheDocument();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
+});
+
+describe('캐릭터 화면에서 돌아가기', (): void => {
+  const saveAndWait = async (
+    user: ReturnType<typeof userEvent.setup>,
+  ): Promise<void> => {
+    await user.click(await screen.findByRole('button', { name: '저장' }));
+    await waitFor((): void => expect(mockNavigate).toHaveBeenCalled());
+  };
+
+  const deleteAndWait = async (
+    user: ReturnType<typeof userEvent.setup>,
+  ): Promise<void> => {
+    await screen.findByRole('button', { name: '캐릭터 메뉴 열기' });
+    stubDialogs();
+    await user.click(screen.getByRole('button', { name: '캐릭터 메뉴 열기' }));
+    await user.click(screen.getByRole('button', { name: '캐릭터 삭제' }));
+    await user.click(screen.getByRole('button', { name: '삭제' }));
+    await waitFor((): void => expect(mockNavigate).toHaveBeenCalled());
+  };
+
+  it.each([
+    ['앱 안에서 들어오면 이전 화면으로', FROM_APP_STATE, [-1]],
+    [
+      '주소로 바로 들어오면 마이페이지 캐릭터 탭으로',
+      null,
+      ['/mypage?tab=characters', { replace: true }],
+    ],
+  ] as const)(
+    '뒤로 가기·저장·삭제 모두 %s 돌아간다',
+    async (_, state, expected): Promise<void> => {
+      const user = userEvent.setup();
+      mockLocationState = state;
+      mockParams = { characterId: minji.id };
+      jest.mocked(updateCharacter).mockResolvedValue({ ...minji, version: 2 });
+      jest.mocked(deleteCharacter).mockResolvedValue(undefined);
+
+      renderPage();
+      await user.click(
+        await screen.findByRole('button', { name: '내 캐릭터로 돌아가기' }),
+      );
+      expect(mockNavigate.mock.calls).toEqual([expected]);
+
+      mockNavigate.mockClear();
+      await saveAndWait(user);
+      expect(mockNavigate.mock.calls).toEqual([expected]);
+
+      mockNavigate.mockClear();
+      await deleteAndWait(user);
+      expect(mockNavigate.mock.calls).toEqual([expected]);
+    },
+  );
 });

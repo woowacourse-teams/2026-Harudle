@@ -1,0 +1,7 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6F6B79" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+  <path vector-effect="non-scaling-stroke" d="M7 15c1.2-1.4 2.5-4 5-4s3.8 2.6 5 4c2.9 3.4.4 6.3-2.5 5.2a7.1 7.1 0 0 0-5 0C6.6 21.3 4.1 18.4 7 15Z"/>
+  <ellipse vector-effect="non-scaling-stroke" cx="4.4" cy="10" rx="1.5" ry="2.1"/>
+  <ellipse vector-effect="non-scaling-stroke" cx="9" cy="5.8" rx="1.5" ry="2.1"/>
+  <ellipse vector-effect="non-scaling-stroke" cx="15" cy="5.8" rx="1.5" ry="2.1"/>
+  <ellipse vector-effect="non-scaling-stroke" cx="19.6" cy="10" rx="1.5" ry="2.1"/>
+</svg>

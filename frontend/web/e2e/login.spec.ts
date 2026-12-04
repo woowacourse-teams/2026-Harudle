@@ -5,7 +5,7 @@ import {
 } from '../src/mocks/mockScenarios';
 
 test.describe('로그인 화면', () => {
-  test('세션이 만료되어도 공개 피드를 보고 설정 클릭 시 로그인 화면으로 이동할 수 있다', async ({
+  test('세션이 만료되어도 공개 피드를 보고 마이페이지 클릭 시 로그인 화면으로 이동할 수 있다', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -21,7 +21,7 @@ test.describe('로그인 화면', () => {
     await expect(page.getByRole('combobox')).toBeVisible();
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: '설정' })
+      .getByRole('button', { name: '프로필' })
       .click();
     await page
       .getByRole('dialog')

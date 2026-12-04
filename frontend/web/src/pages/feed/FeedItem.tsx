@@ -7,10 +7,11 @@ import type { FeedLikeResponse } from '../../domain/feeds/feedLike';
 import DiaryImage from '../../shared/DiaryImage';
 import { theme } from '../../styles/theme';
 import FeedActions from '../../shared/feed/FeedActions';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import OwnFeedOptionsButton from '../../shared/feed/OwnFeedOptionsButton';
 import OtherFeedOptionsButton from '../../shared/content/OtherFeedOptionsButton';
 import VisuallyHidden from '../../shared/VisuallyHidden';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import React from 'react';
 
 interface FeedItemProps {
@@ -56,7 +57,13 @@ const FeedItem = ({
             />
           </div>
           <div css={authorInformationStyle}>
-            <span css={authorNameStyle}>{author.nickname}</span>
+            <Link
+              css={authorNameStyle}
+              to={`/users/${author.id}`}
+              state={FROM_APP_STATE}
+            >
+              {author.nickname}
+            </Link>
             <button
               type="button"
               css={categoryStyle}
@@ -90,7 +97,7 @@ const FeedItem = ({
         <FeedActions
           onCommentClick={() => {
             void navigate(`/feeds/${feed.id}`, {
-              state: { fromFeed: true },
+              state: FROM_APP_STATE,
             });
           }}
           shareUrl={feed.shareUrl}
@@ -154,6 +161,8 @@ const authorInformationStyle = css`
 `;
 
 const authorNameStyle = css`
+  color: inherit;
+  text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 16px;

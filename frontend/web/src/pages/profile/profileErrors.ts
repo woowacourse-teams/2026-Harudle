@@ -1,5 +1,5 @@
 import { RequestError } from '../../shared/api';
-import { PROFILE_COPY } from './copy';
+import { PROFILE_EDIT_COPY } from './copy';
 
 export type ProfileErrorField = 'nickname' | 'photo' | 'form';
 export interface ProfileErrors {
@@ -15,22 +15,22 @@ export const EMPTY_PROFILE_ERRORS: ProfileErrors = {
 
 export const getProfileErrors = (error: unknown): ProfileErrors => {
   if (!(error instanceof RequestError)) {
-    return { ...EMPTY_PROFILE_ERRORS, form: PROFILE_COPY.saveError };
+    return { ...EMPTY_PROFILE_ERRORS, form: PROFILE_EDIT_COPY.saveError };
   }
   const { problem } = error;
   const nickname =
     problem.errors?.find(({ field }) => field === 'nickname')?.reason ??
     (problem.code === 'NICKNAME_ALREADY_IN_USE'
-      ? PROFILE_COPY.nicknameDuplicate
+      ? PROFILE_EDIT_COPY.nicknameDuplicate
       : '');
   const photo =
     problem.errors?.find(
       ({ field }) => field === 'image' || field === 'imageCode',
     )?.reason ??
     (problem.status === 413
-      ? PROFILE_COPY.fileSizeError
+      ? PROFILE_EDIT_COPY.fileSizeError
       : problem.status === 415
-        ? PROFILE_COPY.fileTypeError
+        ? PROFILE_EDIT_COPY.fileTypeError
         : '');
   // 필드 정보가 없는 400 오류는 문구를 추측하지 않고 폼 전체에 표시한다.
   return {
@@ -41,6 +41,6 @@ export const getProfileErrors = (error: unknown): ProfileErrors => {
         ? ''
         : problem.status === 400
           ? error.message
-          : PROFILE_COPY.saveError,
+          : PROFILE_EDIT_COPY.saveError,
   };
 };
