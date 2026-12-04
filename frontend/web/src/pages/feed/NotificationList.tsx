@@ -1,5 +1,4 @@
 import { css } from '@emotion/react';
-import { useId } from 'react';
 import type { Notification } from '../../domain/notifications/notifications';
 import ActionButton from '../../shared/ActionButton';
 import { theme } from '../../styles/theme';
@@ -25,7 +24,6 @@ const NotificationList = ({
   onSelect,
   isBusy,
 }: NotificationListProps) => {
-  const groupIdPrefix = useId();
   if (request.status === 'idle' || request.status === 'loading')
     return <div css={feedbackStyle} aria-busy="true" />;
 
@@ -49,14 +47,8 @@ const NotificationList = ({
   return (
     <>
       {groupNotifications(items).map((group) => (
-        <section
-          key={group.title}
-          css={groupStyle}
-          aria-labelledby={`${groupIdPrefix}-${group.title}`}
-        >
-          <h3 id={`${groupIdPrefix}-${group.title}`} css={groupTitleStyle}>
-            {group.title}
-          </h3>
+        <section key={group.title} css={groupStyle} aria-label={group.title}>
+          <h3 css={groupTitleStyle}>{group.title}</h3>
           <ul>
             {group.items.map((notification) => (
               <NotificationItem
