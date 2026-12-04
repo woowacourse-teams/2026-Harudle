@@ -8,7 +8,6 @@ import { theme } from '../../styles/theme';
 interface NotificationItemProps {
   readonly notification: Notification;
   readonly onSelect: (notification: Notification) => void;
-  readonly disabled: boolean;
 }
 
 // 서버 문구가 행위자 닉네임으로 시작할 때만 닉네임을 굵게 나눈다.
@@ -23,7 +22,6 @@ const splitActorName = (
 const NotificationItem = ({
   notification,
   onSelect,
-  disabled,
 }: NotificationItemProps) => {
   const actorName = splitActorName(notification);
   return (
@@ -32,7 +30,6 @@ const NotificationItem = ({
         type="button"
         css={buttonStyle}
         onClick={(): void => onSelect(notification)}
-        disabled={disabled}
       >
         <span css={avatarWrapStyle}>
           <img
@@ -90,9 +87,6 @@ const buttonStyle = css`
   &:focus-visible {
     outline: 2px solid ${theme.colors.stroke.focusRing};
     outline-offset: -2px;
-  }
-  &:disabled {
-    cursor: default;
   }
 `;
 

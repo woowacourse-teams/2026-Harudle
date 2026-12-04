@@ -1,7 +1,6 @@
 import { delay, http, HttpResponse } from 'msw';
 import type { Notification } from '../domain/notifications/notifications';
 import profileImage from '../assets/images/profile-fallback.svg';
-import { isRecord } from '../shared/utils';
 import { MOCK_SCENARIO_HEADER, MOCK_SCENARIOS } from './mockScenarios';
 
 const ACTOR_NICKNAMES = ['네오', '모모', '하루', '보리', '구름'] as const;
@@ -106,33 +105,6 @@ export const notificationHandlers = [
         ...notification,
         read: true,
       }));
-      return new HttpResponse(null, { status: 204 });
-    },
-  ),
-  http.patch(
-    '/api/v1/notifications/:notificationId',
-    async ({ request, params }): Promise<Response> => {
-      await delay(100);
-      const error = validate(request, true);
-      if (error) return error;
-      const item = notifications.find(
-        (notification): boolean => notification.id === params.notificationId,
-      );
-      if (!item) return failure(request, 404, 'NOTIFICATION_NOT_FOUND');
-      const body: unknown = await request.json().catch((): null => null);
-      if (!isRecord(body) || body.read !== true)
-        return failure(request, 400, 'VALIDATION_ERROR');
-      if (
-        request.headers.get(MOCK_SCENARIO_HEADER) ===
-          MOCK_SCENARIOS.notificationsReadFailure &&
-        item.type === 'LIKE'
-      )
-        return failure(request, 503, 'NOTIFICATION_UNAVAILABLE');
-      notifications = notifications.map((notification): Notification =>
-        notification.id === item.id
-          ? { ...notification, read: true }
-          : notification,
-      );
       return new HttpResponse(null, { status: 204 });
     },
   ),

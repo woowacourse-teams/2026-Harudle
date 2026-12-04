@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getNotifications,
-  markNotificationRead,
   markAllNotificationsRead,
-  type Notification,
   type NotificationsResponse,
 } from '../../domain/notifications/notifications';
 import type { ApiRequest } from '../../shared/api';
@@ -13,79 +11,73 @@ export interface NotificationsState {
   readonly request: ApiRequest<NotificationsResponse>;
   readonly loadMoreRequest: ApiRequest<void>;
   readonly execute: () => Promise<NotificationsResponse | null>;
-  readonly loadMore: () => Promise<NotificationsResponse | null>;
-  readonly markRead: (notification: Notification) => Promise<void>;
+  readonly loadMore: () => Promise<void>;
+  readonly readAllRequest: ApiRequest<void>;
   readonly markAllRead: () => Promise<void>;
-  readonly isBusy: boolean;
-  readonly isReadingAll: boolean;
 }
 
 const NOTIFICATION_SIZE = 20;
 
 const useNotifications = (): NotificationsState => {
-  // 조회 응답이 뒤늦게 도착해 읽음 상태를 덮어쓰지 않도록 조회와 변경을 겹치지 않는다.
-  const operationInFlight = useRef(false);
-  const [isBusy, setIsBusy] = useState(false);
-  const [isReadingAll, setIsReadingAll] = useState(false);
   const [request, setRequest] = useState<ApiRequest<NotificationsResponse>>({
     status: 'idle',
   });
   const [loadMoreRequest, setLoadMoreRequest] = useState<ApiRequest<void>>({
     status: 'idle',
   });
+  const [readAllRequest, setReadAllRequest] = useState<ApiRequest<void>>({
+    status: 'idle',
+  });
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const execute =
     useCallback(async (): Promise<NotificationsResponse | null> => {
-      if (operationInFlight.current) return null;
-      operationInFlight.current = true;
-      setIsBusy(true);
-      setRequest((previous): ApiRequest<NotificationsResponse> =>
-        previous.status === 'success' ? previous : { status: 'loading' },
-      );
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const { signal } = controller;
+      setRequest({ status: 'loading' });
       setLoadMoreRequest({ status: 'idle' });
       try {
-        const data = await getNotifications({ size: NOTIFICATION_SIZE });
+        const data = await getNotifications({
+          size: NOTIFICATION_SIZE,
+          signal,
+        });
+        if (signal.aborted) return null;
         setRequest({ status: 'success', data });
         return data;
       } catch (error: unknown) {
-        setRequest((previous): ApiRequest<NotificationsResponse> =>
-          previous.status === 'success'
-            ? previous
-            : {
-                status: 'error',
-                error:
-                  error instanceof Error
-                    ? error
-                    : new Error(FEED_COPY.notificationsLoadError),
-              },
-        );
+        if (signal.aborted) return null;
+        setRequest({
+          status: 'error',
+          error:
+            error instanceof Error
+              ? error
+              : new Error(FEED_COPY.notificationsLoadError),
+        });
         return null;
       } finally {
-        operationInFlight.current = false;
-        setIsBusy(false);
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
       }
     }, []);
 
-  useEffect((): void => {
-    // 조회만으로는 읽음 상태를 바꾸지 않는다.
-    void execute();
-  }, [execute]);
+  const loadMore = useCallback(async (): Promise<void> => {
+    if (request.status !== 'success' || !request.data.nextCursor) return;
 
-  const loadMore = async (): Promise<NotificationsResponse | null> => {
-    if (
-      request.status !== 'success' ||
-      !request.data.nextCursor ||
-      operationInFlight.current
-    )
-      return null;
-    operationInFlight.current = true;
-    setIsBusy(true);
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const { signal } = controller;
     setLoadMoreRequest({ status: 'loading' });
+
     try {
       const data = await getNotifications({
         size: NOTIFICATION_SIZE,
         cursor: request.data.nextCursor,
+        signal,
       });
+      if (signal.aborted) return;
       setRequest((previous): ApiRequest<NotificationsResponse> =>
         previous.status !== 'success'
           ? previous
@@ -101,8 +93,8 @@ const useNotifications = (): NotificationsState => {
             },
       );
       setLoadMoreRequest({ status: 'success', data: undefined });
-      return data;
     } catch (error: unknown) {
+      if (signal.aborted) return;
       setLoadMoreRequest({
         status: 'error',
         error:
@@ -110,51 +102,17 @@ const useNotifications = (): NotificationsState => {
             ? error
             : new Error(FEED_COPY.notificationsLoadError),
       });
-      return null;
     } finally {
-      operationInFlight.current = false;
-      setIsBusy(false);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     }
-  };
+  }, [request]);
 
-  const markRead = async (notification: Notification): Promise<void> => {
-    if (notification.read) return;
-    if (operationInFlight.current)
-      throw new Error(FEED_COPY.notificationsReadError);
-    operationInFlight.current = true;
-    setIsBusy(true);
-    try {
-      await markNotificationRead(notification.id);
-      setRequest((previous): ApiRequest<NotificationsResponse> => {
-        if (previous.status !== 'success') return previous;
-        const wasUnread = previous.data.items.some(
-          (item): boolean => !item.read && item.id === notification.id,
-        );
-        return {
-          status: 'success',
-          data: {
-            ...previous.data,
-            unreadCount: Math.max(
-              0,
-              previous.data.unreadCount - Number(wasUnread),
-            ),
-            items: previous.data.items.map((item): Notification =>
-              item.id === notification.id ? { ...item, read: true } : item,
-            ),
-          },
-        };
-      });
-    } finally {
-      operationInFlight.current = false;
-      setIsBusy(false);
-    }
-  };
-
-  const markAllRead = async (): Promise<void> => {
-    if (operationInFlight.current) return;
-    operationInFlight.current = true;
-    setIsBusy(true);
-    setIsReadingAll(true);
+  // 서버에서 이미 처리했을 수 있어 전체 읽기는 취소하지 않는다.
+  // 화면의 항목은 새 알림 구역에 남기고 미읽음 수만 0으로 바꾼다.
+  const markAllRead = useCallback(async (): Promise<void> => {
+    setReadAllRequest({ status: 'loading' });
     try {
       await markAllNotificationsRead();
       setRequest((previous): ApiRequest<NotificationsResponse> =>
@@ -162,40 +120,35 @@ const useNotifications = (): NotificationsState => {
           ? previous
           : {
               status: 'success',
-              data: {
-                ...previous.data,
-                unreadCount: 0,
-                items: previous.data.items.map((item): Notification => ({
-                  ...item,
-                  read: true,
-                })),
-              },
+              data: { ...previous.data, unreadCount: 0 },
             },
       );
-      // 전체 읽기 도중 도착한 새 알림의 읽음 상태와 배지는 서버에서 다시 확인한다.
-      try {
-        const data = await getNotifications({ size: NOTIFICATION_SIZE });
-        setRequest({ status: 'success', data });
-        setLoadMoreRequest({ status: 'idle' });
-      } catch {
-        throw new Error(FEED_COPY.notificationsRefreshAfterReadError);
-      }
-    } finally {
-      operationInFlight.current = false;
-      setIsBusy(false);
-      setIsReadingAll(false);
+      setReadAllRequest({ status: 'success', data: undefined });
+    } catch (error: unknown) {
+      setReadAllRequest({
+        status: 'error',
+        error:
+          error instanceof Error
+            ? error
+            : new Error(FEED_COPY.notificationsReadError),
+      });
     }
-  };
+  }, []);
+
+  useEffect((): (() => void) => {
+    // 피드에 들어오면 배지에 쓸 첫 페이지를 조회하고, 떠날 때 진행 중인 요청을 취소한다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void execute();
+    return (): void => abortControllerRef.current?.abort();
+  }, [execute]);
 
   return {
     request,
     loadMoreRequest,
     execute,
     loadMore,
-    markRead,
+    readAllRequest,
     markAllRead,
-    isBusy,
-    isReadingAll,
   };
 };
 

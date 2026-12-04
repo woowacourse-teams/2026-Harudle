@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router';
 import type { Notification } from '../../domain/notifications/notifications';
 import bellIcon from '../../assets/icons/notification-bell.svg';
 import BottomSheet, { type BottomSheetHandle } from '../../shared/BottomSheet';
-import { useToastContext } from '../../shared/ToastContext';
 import { theme } from '../../styles/theme';
 import NotificationList from './NotificationList';
 import useNotifications from './useNotifications';
@@ -15,43 +14,26 @@ const MAX_BADGE_COUNT = 99;
 const FeedNotifications = () => {
   const sheetRef = useRef<BottomSheetHandle>(null);
   const navigate = useNavigate();
-  const { addToast } = useToastContext();
-  const { request, loadMoreRequest, execute, loadMore, markRead, isBusy } =
+  const { request, loadMoreRequest, execute, loadMore, markAllRead } =
     useNotifications();
   const unreadCount =
     request.status === 'success' ? request.data.unreadCount : 0;
   const hasUnread = unreadCount > 0;
 
-  const refresh = async (): Promise<void> => {
+  // 목록을 받은 뒤에 읽어야 이번에 연 시트에서 새 알림을 구분할 수 있다.
+  const loadAndReadAll = async (): Promise<void> => {
     const data = await execute();
-    if (data === null && request.status === 'success') {
-      addToast(
-        { type: 'error', message: FEED_COPY.notificationsLoadError },
-        3000,
-      );
-      return;
-    }
+    if (data === null || data.unreadCount === 0) return;
+    void markAllRead();
   };
 
   const handleOpen = (): void => {
-    if (isBusy) return;
     sheetRef.current?.open();
-    void refresh();
+    void loadAndReadAll();
   };
 
-  const handleSelect = async (notification: Notification): Promise<void> => {
-    try {
-      await markRead(notification);
-    } catch {
-      addToast(
-        { type: 'error', message: FEED_COPY.notificationsReadError },
-        3000,
-      );
-      return;
-    }
-    const sheet = sheetRef.current;
-    if (!sheet?.isOpen()) return;
-    sheet.close();
+  const handleSelect = (notification: Notification): void => {
+    sheetRef.current?.close();
     void navigate(`/feeds/${encodeURIComponent(notification.feedId)}`);
   };
 
@@ -62,7 +44,6 @@ const FeedNotifications = () => {
         css={bellButtonStyle}
         onClick={handleOpen}
         aria-haspopup="dialog"
-        aria-disabled={isBusy}
         aria-label={
           hasUnread
             ? FEED_COPY.unreadNotificationsAction
@@ -82,16 +63,13 @@ const FeedNotifications = () => {
         <NotificationList
           request={request}
           loadMoreRequest={loadMoreRequest}
-          isBusy={isBusy}
           onRetry={(): void => {
-            void refresh();
+            void loadAndReadAll();
           }}
           onLoadMore={(): void => {
             void loadMore();
           }}
-          onSelect={(notification): void => {
-            void handleSelect(notification);
-          }}
+          onSelect={handleSelect}
         />
       </BottomSheet>
     </>

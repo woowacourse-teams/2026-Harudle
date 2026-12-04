@@ -32,6 +32,7 @@ export interface NotificationsResponse {
 interface NotificationsRequest {
   readonly size?: number;
   readonly cursor?: string;
+  readonly signal?: AbortSignal;
 }
 
 const isDate = (value: unknown): value is string =>
@@ -80,10 +81,13 @@ const throwResponseError = async (
 export const getNotifications = async ({
   size = 20,
   cursor,
+  signal,
 }: NotificationsRequest = {}): Promise<NotificationsResponse> => {
   const params = new URLSearchParams({ size: String(size) });
   if (cursor !== undefined) params.set('cursor', cursor);
-  const response = await authFetch(`${API_BASE_URL}/notifications?${params}`);
+  const response = await authFetch(`${API_BASE_URL}/notifications?${params}`, {
+    signal,
+  });
   if (!response.ok)
     return throwResponseError(
       response,
@@ -95,18 +99,12 @@ export const getNotifications = async ({
   return data;
 };
 
-const patchNotificationRead = async (
-  path: string,
-  body?: string,
-): Promise<void> => {
+const patchNotificationRead = async (path: string): Promise<void> => {
   const send = async (): Promise<Response> => {
     const csrfToken = await requestCsrfToken();
-    const headers = new Headers({ 'X-XSRF-TOKEN': csrfToken });
-    if (body !== undefined) headers.set('Content-Type', 'application/json');
     return authFetch(`${API_BASE_URL}/notifications/${path}`, {
       method: 'PATCH',
-      headers,
-      body,
+      headers: { 'X-XSRF-TOKEN': csrfToken },
     });
   };
 
@@ -126,9 +124,6 @@ const patchNotificationRead = async (
       ERROR_MESSAGES.NOTIFICATION_READ_FAILED,
     );
 };
-
-export const markNotificationRead = (id: string): Promise<void> =>
-  patchNotificationRead(encodeURIComponent(id), JSON.stringify({ read: true }));
 
 export const markAllNotificationsRead = (): Promise<void> =>
   patchNotificationRead('read-all');

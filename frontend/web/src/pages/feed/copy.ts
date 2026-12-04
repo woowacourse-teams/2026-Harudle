@@ -27,7 +27,5 @@ export const FEED_COPY = {
   notificationsLoadError: '알림을 불러오지 못했어요. 다시 시도해 주세요.',
   notificationsReadError:
     '알림을 읽음으로 표시하지 못했어요. 다시 시도해 주세요.',
-  notificationsRefreshAfterReadError:
-    '전체 읽기는 완료했어요. 최신 알림은 알림창을 다시 열어 확인해 주세요.',
   loadMoreError: '피드를 더 불러오지 못했어요. 다시 시도해 주세요.',
 } as const;

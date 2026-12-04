@@ -9,7 +9,7 @@ import { FEED_COPY } from './copy';
 
 interface NotificationListProps extends Pick<
   NotificationsState,
-  'request' | 'loadMoreRequest' | 'isBusy'
+  'request' | 'loadMoreRequest'
 > {
   readonly onRetry: () => void;
   readonly onLoadMore: () => void;
@@ -22,7 +22,6 @@ const NotificationList = ({
   onRetry,
   onLoadMore,
   onSelect,
-  isBusy,
 }: NotificationListProps) => {
   if (request.status === 'idle' || request.status === 'loading')
     return <div css={feedbackStyle} aria-busy="true" />;
@@ -55,7 +54,6 @@ const NotificationList = ({
                 key={notification.id}
                 notification={notification}
                 onSelect={onSelect}
-                disabled={isBusy}
               />
             ))}
           </ul>
@@ -77,7 +75,7 @@ const NotificationList = ({
                   : FEED_COPY.loadMoreAction
             }
             variant="secondary"
-            disabled={isBusy}
+            disabled={isLoadingMore}
             onClick={onLoadMore}
           />
         </div>

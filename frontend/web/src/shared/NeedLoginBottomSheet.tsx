@@ -22,7 +22,6 @@ const NeedLoginBottomSheet = ({
     () => ({
       open: (): void => sheetRef.current?.open(),
       close: (): void => sheetRef.current?.close(),
-      isOpen: (): boolean => sheetRef.current?.isOpen() ?? false,
     }),
     [],
   );

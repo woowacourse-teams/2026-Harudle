@@ -8,10 +8,7 @@ import {
   jest,
 } from '@jest/globals';
 import { setAccessToken } from '../../shared/auth';
-import {
-  markAllNotificationsRead,
-  markNotificationRead,
-} from './notifications';
+import { markAllNotificationsRead } from './notifications';
 
 const originalFetch = globalThis.fetch;
 const originalStorage = Object.getOwnPropertyDescriptor(
@@ -51,13 +48,6 @@ afterEach((): void => {
 });
 
 describe.each([
-  {
-    name: '단건 읽기',
-    send: (): Promise<void> => markNotificationRead('id/1'),
-    url: '/api/v1/notifications/id%2F1',
-    body: '{"read":true}',
-    mediaType: 'application/json',
-  },
   {
     name: '전체 읽기',
     send: markAllNotificationsRead,
