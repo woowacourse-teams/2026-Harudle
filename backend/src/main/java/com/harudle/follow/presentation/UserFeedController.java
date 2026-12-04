@@ -1,9 +1,11 @@
-package com.harudle.feed.presentation;
+package com.harudle.follow.presentation;
 
 import com.harudle.auth.presentation.AuthenticatedUserIdResolver;
 import com.harudle.common.error.ApiErrorResponses;
 import com.harudle.common.error.ErrorType;
 import com.harudle.common.validation.CanonicalUuidParser;
+import com.harudle.feed.presentation.FeedPageResponse;
+import com.harudle.feed.presentation.FeedResponseAssembler;
 import com.harudle.follow.service.FollowReadService;
 import com.harudle.observability.RequestOperationTimings;
 import io.swagger.v3.oas.annotations.Operation;

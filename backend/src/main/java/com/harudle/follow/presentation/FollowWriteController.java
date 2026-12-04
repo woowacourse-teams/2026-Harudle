@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/users/{userId}/follow")
-@Tag(name = "Follow", description = "회원 팔로우와 팔로우 관계 조회")
+@Tag(name = "Follow", description = "회원 프로필과 팔로우 관계")
 @SecurityRequirement(name = "bearerAuth")
 class FollowWriteController {
     private final FollowWriteService service;

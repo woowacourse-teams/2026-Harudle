@@ -23,7 +23,6 @@ const pushFirstLiker = pushFirstCommenter + pushCommentsPerBurst;
 const pushReactionInterval = 2;
 const pushMaxLikeDigestSeconds = 60;
 const smokeMembers = [0, 40, 160, 190];
-const expectedRequests = smoke ? 28 : 1420;
 const expectedVisits = smoke ? 4 : mixed ? 1200 : 200;
 const businessRequests = new Counter('business_requests');
 const businessFailures = new Rate('business_failures');
@@ -46,6 +45,14 @@ const feedReadDuration = new Trend('feed_read_duration', true);
 const expectedJourneys = smoke
   ? { create_publish: 1, browse: 2, react: 2, records: 2 }
   : { create_publish: 20, browse: 160, react: 60, records: 100 };
+const profileReadName = 'GET users/:id/profile';
+const expectedProfileReads = mixed ? 960 : expectedJourneys.browse;
+const expectedRequests = (smoke ? 28 : 1420) + expectedProfileReads;
+const profileReadMetrics = {
+  [`business_requests{api:${profileReadName}}`]: [`count==${expectedProfileReads}`],
+  [`business_failures{api:${profileReadName}}`]: [],
+  [`http_req_duration{kind:business,name:${profileReadName}}`]: [],
+};
 const apiNames = [
   'GET generation-usage', 'POST load-test diaries', 'POST feeds', 'GET feeds/:id',
   'GET categories', 'GET feeds latest', 'GET feeds next', 'GET feeds popular',
@@ -135,6 +142,7 @@ export const options = push ? {
   },
   setupTimeout: mixed ? '30m' : '10m',
   thresholds: mixed ? {
+    ...profileReadMetrics,
     member_visits: ['count==1200'],
     business_failures: [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '30s' }],
     journey_success: ['rate==1'],
@@ -149,6 +157,7 @@ export const options = push ? {
     'feed_read_duration{stage:10}': [],
     'feed_read_duration{stage:20}': [],
   } : {
+    ...profileReadMetrics,
     business_requests: [`count==${expectedRequests}`],
     member_visits: [`count==${expectedVisits}`],
     business_failures: [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '30s' }],
@@ -442,6 +451,15 @@ export function memberVisit(data) {
     const chosen = popular.items[index % popular.items.length];
     const detail = request(session, 'GET', `/api/v1/feeds/${chosen.id}`, null, 'GET feeds/:id');
     requireValue(detail.id === chosen.id, 'selected feed detail matches');
+    const authorId = detail.author?.id;
+    requireValue(typeof authorId === 'string' && authorId.length > 0, 'selected feed has an author');
+    const profile = request(session, 'GET', `/api/v1/users/${authorId}/profile`, null, profileReadName);
+    requireValue(
+      profile?.id === authorId
+        && Number.isSafeInteger(profile.followerCount) && profile.followerCount >= 0
+        && Number.isSafeInteger(profile.followingCount) && profile.followingCount >= 0,
+      'profile matches the author and includes follow counts',
+    );
   });
 
   if (roleIndex >= 140) journey('react', () => {
