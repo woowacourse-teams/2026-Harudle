@@ -112,15 +112,17 @@ src/
         ↓
 develop-frontend
         ↓
-dev ── CI/CD → dev.harudle.com
+dev
+        ↓
+stage ── CI/CD → dev.harudle.com
         ↓
 main ── CI/CD → harudle.com
 ```
 
 1. `develop-frontend`에서 `feat/<작업명>` 또는 `fix/<작업명>` 형식의 작업 브랜치를 생성합니다.
 2. 작업이 끝나면 `develop-frontend`를 대상으로 PR을 올립니다.
-3. QA가 필요한 변경을 `dev`에 병합하면 `dev.harudle.com`으로 자동 배포됩니다.
-4. 개발 환경에서 QA를 마친 뒤 `main`에 병합하면 프로덕션 환경인 `harudle.com`으로 자동 배포됩니다.
+3. QA가 필요한 변경을 `dev`에 병합한 뒤 `stage`에 반영하면 `dev.harudle.com`으로 자동 배포됩니다. `develop-frontend → dev` PR에서는 웹 버전과 CHANGELOG를 검사합니다([릴리스 가이드](./docs/releases.md#dev-반영-전-버전-검사)).
+4. 개발 환경에서 QA를 마친 뒤 `stage`를 `main`에 병합하면 프로덕션 환경인 `harudle.com`으로 자동 배포됩니다.
 
 ## 릴리스
 

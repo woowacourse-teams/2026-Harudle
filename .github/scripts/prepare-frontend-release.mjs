@@ -2,17 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-
-function compareVersions(left, right) {
-  const a = left.split('.').map(BigInt);
-  const b = right.split('.').map(BigInt);
-  for (let index = 0; index < 3; index += 1) {
-    if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
-  }
-  return 0;
-}
+import {
+  SEMVER,
+  compareVersions,
+  readChangelogSection,
+} from './frontend-release-rules.mjs';
 
 export function prepareRelease(commit, deploymentUrl, cwd = process.cwd()) {
   if (!/^[0-9a-f]{40}$/.test(commit ?? '')) {
@@ -34,7 +28,7 @@ export function prepareRelease(commit, deploymentUrl, cwd = process.cwd()) {
   const { version } = JSON.parse(
     git('show', `${commit}:frontend/web/package.json`),
   );
-  if (typeof version !== 'string' || !semver.test(version)) {
+  if (typeof version !== 'string' || !SEMVER.test(version)) {
     throw new Error(
       '프론트 버전은 정식 릴리스용 MAJOR.MINOR.PATCH 형식이어야 합니다.',
     );
@@ -51,29 +45,17 @@ export function prepareRelease(commit, deploymentUrl, cwd = process.cwd()) {
       continue;
     }
     const previous = existing.slice('frontend-v'.length);
-    if (semver.test(previous) && compareVersions(version, previous) <= 0) {
+    if (SEMVER.test(previous) && compareVersions(version, previous) <= 0) {
       throw new Error(
         `${version}은 기존 릴리스 ${previous}보다 높아야 합니다.`,
       );
     }
   }
 
-  const changelog = git('show', `${commit}:frontend/web/CHANGELOG.md`);
-  const sections = [...changelog.matchAll(/^## (.+)\r?$/gm)];
-  const matches = sections.filter((section) => section[1].trim() === version);
-  if (matches.length !== 1) {
-    throw new Error(
-      `CHANGELOG.md에 '## ${version}' 항목이 정확히 하나 필요합니다.`,
-    );
-  }
-  const section = matches[0];
-  const next = sections.find((candidate) => candidate.index > section.index);
-  const changes = changelog
-    .slice(section.index + section[0].length, next?.index)
-    .trim();
-  if (!/^- \S/m.test(changes)) {
-    throw new Error('해당 버전의 변경 내역을 불릿으로 작성하세요.');
-  }
+  const changes = readChangelogSection(
+    git('show', `${commit}:frontend/web/CHANGELOG.md`),
+    version,
+  );
 
   return {
     version,

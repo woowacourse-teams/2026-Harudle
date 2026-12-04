@@ -16,6 +16,7 @@ export const FEED_COPY = {
   reloadAction: '다시 불러오기',
   loadMoreAction: '더 보기',
   loadingMoreAction: '불러오는 중...',
+  searchAction: '검색',
   notificationsTitle: '알림',
   notificationsAction: '알림 열기',
   unreadNotificationsAction: '새 알림 있음, 알림 열기',

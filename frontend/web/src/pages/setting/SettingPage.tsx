@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Link } from 'react-router';
 import { type ModalHandle } from '../../shared/Modal';
 import ProfileEditModal from './ProfileEditModal';
@@ -9,13 +9,20 @@ import useProfile from './useProfile';
 import { theme } from '../../styles/theme';
 import useLogout from './useLogout';
 import SettingError from './SettingError';
-import callMadeIcon from '../../assets/icons/call_made.svg';
-import logoutIcon from '../../assets/icons/logout.svg';
-import articlePersonIcon from '../../assets/icons/article_person.svg';
 import LoadingSpinner from '../../shared/LoadingSpinner';
-import blockIcon from '../../assets/icons/block.svg';
+import characterIcon from '../../assets/icons/settings-character.svg';
+import blockedIcon from '../../assets/icons/settings-blocked.svg';
+import feedbackIcon from '../../assets/icons/settings-feedback.svg';
+import termsIcon from '../../assets/icons/settings-terms.svg';
+import privacyIcon from '../../assets/icons/settings-privacy.svg';
+import versionIcon from '../../assets/icons/settings-version.svg';
+import logoutIcon from '../../assets/icons/settings-logout.svg';
+import accountIcon from '../../assets/icons/settings-account.svg';
+import chevronIcon from '../../assets/icons/settings-chevron.svg';
+import externalIcon from '../../assets/icons/settings-external.svg';
+import profileChevronIcon from '../../assets/icons/settings-profile-chevron.svg';
+import { LOGIN_PROVIDER_LABELS } from '../login/loginHistory';
 import NotificationToggle from './NotificationToggle';
-import WithdrawalModal from './WithdrawalModal';
 import type { NativePushControls } from '../../domain/push/NativePushRegistration';
 
 interface Props {
@@ -29,8 +36,9 @@ const SettingPage = ({ push }: Props) => {
     <BottomNavigationLayout>
       <main css={contentStyle}>
         <div css={pageTitleStyle}>설정</div>
-        <SettingPageContent push={push} />
-        <p css={versionStyle}>버전 {__APP_VERSION__}</p>
+        <div css={scrollAreaStyle}>
+          <SettingPageContent push={push} />
+        </div>
       </main>
     </BottomNavigationLayout>
   );
@@ -43,20 +51,12 @@ const SettingPageContent = ({ push }: Props) => {
   const profileModalRef = useRef<ModalHandle>(null);
   const hasRetriedImage = useRef(false);
   const { request, handleLogout } = useLogout();
-  const [showWithdrawal, setShowWithdrawal] = useState(false);
-  const withdrawalControl = (
-    <>
-      <button
-        type="button"
-        css={logoutButtonStyle}
-        onClick={(): void => setShowWithdrawal(true)}
-      >
-        회원 탈퇴
-      </button>
-      {showWithdrawal && (
-        <WithdrawalModal onClose={(): void => setShowWithdrawal(false)} />
-      )}
-    </>
+  const accountLink = (
+    <Link css={menuRowStyle} to="/setting/account">
+      <img css={rowIconStyle} src={accountIcon} alt="" aria-hidden="true" />
+      <span>계정 정보</span>
+      <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
+    </Link>
   );
 
   if (profileRequest.status === 'idle' || profileRequest.status === 'loading') {
@@ -67,7 +67,7 @@ const SettingPageContent = ({ push }: Props) => {
     return (
       <>
         <SettingError errorMessage={profileRequest.error.message} />
-        {withdrawalControl}
+        {accountLink}
       </>
     );
   }
@@ -78,6 +78,9 @@ const SettingPageContent = ({ push }: Props) => {
     nickname: currentNickname,
     profileImageUrl,
   } = profileRequest.data;
+  const providerLabel = oauthProviders
+    .map((provider) => LOGIN_PROVIDER_LABELS[provider])
+    .join(', ');
 
   return (
     <div css={settingPageContentStyle}>
@@ -105,86 +108,97 @@ const SettingPageContent = ({ push }: Props) => {
             }}
           />
         </button>
-        <div css={nicknameStyle}>
-          <span css={nicknameLabelStyle}>닉네임</span>
-          <strong>{currentNickname}</strong>
+        <div css={profileCopyStyle}>
+          <strong css={nicknameStyle}>{currentNickname}</strong>
+          <span css={providerStyle}>
+            {providerLabel} · {name}
+          </span>
         </div>
         <button
           type="button"
-          css={editNicknameButtonStyle}
+          css={editProfileButtonStyle}
           onClick={() => profileModalRef.current?.open()}
         >
           프로필 수정
+          <img
+            css={editProfileChevronStyle}
+            src={profileChevronIcon}
+            alt=""
+            aria-hidden="true"
+          />
         </button>
       </div>
-      <div css={settingCardStyle}>
-        <div css={settingRowStyle}>
-          <span css={settingLabelStyle}>소셜 계정 이름</span>
-          <span css={settingValueStyle}>
-            <span>{name}</span>
-          </span>
-        </div>
-        <div css={settingRowStyle}>
-          <span css={settingLabelStyle}>소셜 계정</span>
-          <span css={settingValueStyle}>
-            <span>{oauthProviders.join(', ')}</span>
-          </span>
-        </div>
-      </div>
 
-      <div css={settingCardStyle}>
+      <section css={menuGroupStyle}>
+        <h2 css={menuGroupTitleStyle}>내 활동</h2>
+        <Link css={menuRowStyle} to="/setting/characters">
+          <img
+            css={rowIconStyle}
+            src={characterIcon}
+            alt=""
+            aria-hidden="true"
+          />
+          <span>내 캐릭터</span>
+          <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
+        </Link>
+        <Link css={menuRowStyle} to="/setting/blocked-users">
+          <img css={rowIconStyle} src={blockedIcon} alt="" aria-hidden="true" />
+          <span>차단한 사용자</span>
+          <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
+        </Link>
+        <NotificationToggle push={push} />
+      </section>
+
+      <section css={menuGroupStyle}>
+        <h2 css={menuGroupTitleStyle}>도움말 및 정책</h2>
         <a
-          css={[settingRowStyle, settingLinkStyle]}
+          css={menuRowStyle}
           href={GOOGLE_FROM_URL}
-          target="blank"
+          target="_blank"
+          rel="noreferrer"
         >
-          <span css={settingLabelStyle}>피드백 남기기</span>
-          <img css={iconStyle} src={callMadeIcon} alt="" aria-hidden="true" />
+          <img
+            css={rowIconStyle}
+            src={feedbackIcon}
+            alt=""
+            aria-hidden="true"
+          />
+          <span>피드백 남기기</span>
+          <img css={caretStyle} src={externalIcon} alt="" aria-hidden="true" />
         </a>
-
-        <Link css={[settingRowStyle, settingLinkStyle]} to="/legal/terms">
-          <span css={settingLabelStyle}>이용약관</span>
-          <img
-            css={iconStyle}
-            src={articlePersonIcon}
-            alt=""
-            aria-hidden="true"
-          />
+        <Link css={menuRowStyle} to="/legal/terms">
+          <img css={rowIconStyle} src={termsIcon} alt="" aria-hidden="true" />
+          <span>이용약관</span>
+          <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
         </Link>
-
-        <Link css={[settingRowStyle, settingLinkStyle]} to="/legal/privacy">
-          <span css={settingLabelStyle}>개인정보처리방침</span>
-          <img
-            css={iconStyle}
-            src={articlePersonIcon}
-            alt=""
-            aria-hidden="true"
-          />
+        <Link css={menuRowStyle} to="/legal/privacy">
+          <img css={rowIconStyle} src={privacyIcon} alt="" aria-hidden="true" />
+          <span>개인정보처리방침</span>
+          <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
         </Link>
-      </div>
+        <div css={[menuRowStyle, versionRowStyle]}>
+          <img css={rowIconStyle} src={versionIcon} alt="" aria-hidden="true" />
+          <span>버전</span>
+          <span css={versionValueStyle}>{__APP_VERSION__}</span>
+        </div>
+      </section>
 
-      <div css={settingCardStyle}>
-        <Link
-          css={[settingRowStyle, settingLinkStyle]}
-          to="/setting/blocked-users"
+      <section css={menuGroupStyle}>
+        <h2 css={menuGroupTitleStyle}>계정 관리</h2>
+        <button
+          type="button"
+          css={menuRowStyle}
+          disabled={request.status === 'loading'}
+          onClick={() => void handleLogout()}
         >
-          <span css={settingLabelStyle}>차단한 사용자</span>
-          <span css={[iconStyle, blockedUsersIconStyle]} aria-hidden="true" />
-        </Link>
-      </div>
-
-      <NotificationToggle push={push} />
-
-      <button
-        type="button"
-        css={logoutButtonStyle}
-        disabled={request.status === 'loading'}
-        onClick={() => void handleLogout()}
-      >
-        <span>로그아웃</span>
-        <img css={logoutIconStyle} src={logoutIcon} alt="" aria-hidden="true" />
-      </button>
-      {withdrawalControl}
+          <img css={rowIconStyle} src={logoutIcon} alt="" aria-hidden="true" />
+          <span>로그아웃</span>
+        </button>
+        {accountLink}
+        {request.status === 'error' && (
+          <div css={logoutErrorStyle}>{request.error.message}</div>
+        )}
+      </section>
       <ProfileEditModal
         ref={profileModalRef}
         profile={profileRequest.data}
@@ -193,9 +207,6 @@ const SettingPageContent = ({ push }: Props) => {
           updateProfile(profile);
         }}
       />
-      {request.status === 'error' && (
-        <div css={logoutErrorStyle}>{request.error.message}</div>
-      )}
     </div>
   );
 };
@@ -217,128 +228,38 @@ const pageTitleStyle = css`
   line-height: 32px;
 `;
 
-const settingPageContentStyle = css`
-  flex: 1;
+const scrollAreaStyle = css`
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
   overflow-y: auto;
-
-  & > * {
-    flex-shrink: 0;
-  }
 `;
 
-const versionStyle = css`
-  margin: 0;
-  padding: 8px 0;
-  color: ${theme.colors.foreground.neutralMuted};
-  font-size: 13px;
-  line-height: 20px;
-  text-align: center;
+const settingPageContentStyle = css`
+  display: flex;
+  flex-direction: column;
 `;
 
-const settingCardStyle = css`
-  overflow: hidden;
-  border: 1px solid ${theme.colors.stroke.outline};
-  border-radius: 16px;
-`;
-
-const settingLinkStyle = css`
-  color: ${theme.colors.foreground.neutral};
-  text-decoration: none;
+const versionRowStyle = css`
+  cursor: default;
 
   &:active {
-    background-color: #f8f7fa;
+    background-color: transparent;
   }
 `;
 
-const iconStyle = css`
-  width: 24px;
-  height: 24px;
-`;
-
-const settingRowStyle = css`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 60px;
-  padding: 0 16px;
-  font-size: 15px;
-  line-height: 24px;
-
-  &:first-of-type {
-    border-bottom: 1px solid ${theme.colors.stroke.divider};
-  }
-`;
-
-const settingLabelStyle = css`
-  color: ${theme.colors.foreground.neutral};
-`;
-
-const blockedUsersIconStyle = css`
-  background-color: #1c1b1f;
-  -webkit-mask: url(${blockIcon}) center / contain no-repeat;
-  mask: url(${blockIcon}) center / contain no-repeat;
-`;
-
-const settingValueStyle = css`
+const versionValueStyle = css`
   color: ${theme.colors.foreground.neutralMuted};
-  text-transform: capitalize;
-`;
-
-const logoutButtonStyle = css`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  height: 56px;
-  padding: 0 16px;
-  border: 1px solid ${theme.colors.stroke.outline};
-  border-radius: 16px;
-  background-color: transparent;
-  color: ${theme.colors.foreground.critical};
-  font-size: 15px;
   font-weight: 500;
-  line-height: 24px;
-  text-align: left;
-  cursor: pointer;
-
-  &:active {
-    background-color: ${theme.colors.background.criticalWeak};
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-`;
-
-const logoutIconStyle = css`
-  width: 24px;
-  height: 24px;
-`;
-
-const logoutErrorStyle = css`
-  color: ${theme.colors.foreground.critical};
-  font-size: 13px;
-  line-height: 20px;
 `;
 
 const profileStyle = css`
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 0 10px;
-`;
-
-const profileImageStyle = css`
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  object-fit: cover;
-  background-color: ${theme.colors.stroke.brandWeak};
+  min-height: 83px;
+  padding: 7px 0 11px;
 `;
 
 const profileImageButtonStyle = css`
@@ -356,31 +277,126 @@ const profileImageButtonStyle = css`
   }
 `;
 
-const nicknameStyle = css`
+const profileImageStyle = css`
+  width: 49px;
+  height: 49px;
+  border-radius: 50%;
+  object-fit: cover;
+  background-color: ${theme.colors.stroke.brandWeak};
+
+  @media (max-width: 350px) {
+    width: 44px;
+    height: 44px;
+  }
+`;
+
+const profileCopyStyle = css`
   display: flex;
   flex: 1;
-  min-width: 0;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
+`;
+
+const nicknameStyle = css`
   color: ${theme.colors.foreground.neutral};
-  font-size: 18px;
+  font-size: 17.5px;
   font-weight: 700;
-  line-height: 26px;
+  letter-spacing: -0.031em;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 `;
 
-const nicknameLabelStyle = css`
+const providerStyle = css`
   color: ${theme.colors.foreground.neutralMuted};
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 `;
 
-const editNicknameButtonStyle = css`
-  padding: 8px;
+const editProfileButtonStyle = css`
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 0 8px 8px;
   border: 0;
   background: none;
   color: ${theme.colors.foreground.brand};
-  font-size: 14px;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
+`;
+
+const editProfileChevronStyle = css`
+  width: 14px;
+  height: 14px;
+`;
+
+const menuGroupStyle = css`
+  display: flex;
+  flex-direction: column;
+  padding: 15px 0 9px;
+  border-top: 1px solid ${theme.colors.stroke.divider};
+`;
+
+const menuGroupTitleStyle = css`
+  margin-bottom: 5px;
+  color: ${theme.colors.foreground.neutralMuted};
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 18px;
+`;
+
+const menuRowStyle = css`
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 49px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: ${theme.colors.foreground.neutral};
+  font-size: 15.5px;
+  font-weight: 560;
+  letter-spacing: -0.018em;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:active {
+    background-color: ${theme.colors.background.neutralSubtle};
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  @media (max-width: 350px) {
+    gap: 10px;
+  }
+`;
+
+const rowIconStyle = css`
+  display: block;
+  width: 23px;
+  height: 23px;
+`;
+
+const caretStyle = css`
+  display: block;
+  width: 16px;
+  height: 16px;
+`;
+
+const logoutErrorStyle = css`
+  color: ${theme.colors.foreground.critical};
+  font-size: 13px;
+  line-height: 20px;
 `;

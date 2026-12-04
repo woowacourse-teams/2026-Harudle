@@ -4,6 +4,8 @@ import { requestCsrfToken, setAccessToken } from '../../shared/auth';
 import { logout } from '../../domain/user/logout';
 import { useAnalytics } from '../../posthog/useAnalytics';
 import { clearNativePushRegistration } from '../../domain/push/pushRegistration';
+import { removeGenerationId } from '../../domain/diary/diaryGenerationStore';
+import { DIARY_GENERATION_TOAST_ID_KEY } from '../../shared/constants';
 
 const useLogout = () => {
   const { resetUser } = useAnalytics();
@@ -30,6 +32,9 @@ const useLogout = () => {
 
       setAccessToken(null);
       localStorage.removeItem('harudle.has-completed-oauth');
+      // 다음 로그인 회원이 이전 회원의 생성 작업을 조회하지 않게 한다.
+      localStorage.removeItem(DIARY_GENERATION_TOAST_ID_KEY);
+      removeGenerationId();
       window.location.replace('/');
     } catch (error: unknown) {
       if (error instanceof Error) {

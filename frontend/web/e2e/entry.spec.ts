@@ -252,7 +252,9 @@ test.describe('하루들 접속', () => {
     await page.getByRole('button', { name: '카카오로 계속하기' }).click();
     await expect(page.getByRole('combobox')).toBeVisible();
     await page.goto('/setting');
-    await expect(page.getByText('kakao', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('카카오 · 하루들', { exact: true }),
+    ).toBeVisible();
 
     // Mock 서버에는 세션이 없으므로 로그아웃 후 만료 응답을 명시한다.
     await page.setExtraHTTPHeaders({

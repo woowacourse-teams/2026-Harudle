@@ -27,8 +27,8 @@ test('랜딩에서 전체 너비와 모션 감소 포스터를 적용하고 다�
 
   await page.getByRole('link', { name: '하루들 시작하기' }).first().click();
   await expect(page).toHaveURL('/');
-  await expect(root).toHaveCSS('max-width', '430px');
-  await expect(app).toHaveCSS('max-width', '430px');
+  await expect(root).toHaveCSS('max-width', '480px');
+  await expect(app).toHaveCSS('max-width', '480px');
   await page.goBack();
   await expect(root).toHaveCSS('max-width', 'none');
   await expect(app).toHaveCSS('max-width', 'none');

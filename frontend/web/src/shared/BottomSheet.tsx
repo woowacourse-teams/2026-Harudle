@@ -61,7 +61,7 @@ const dialogStyle = css`
   position: fixed;
   inset: auto 0 0;
   margin: 0 auto;
-  width: min(430px, 100%);
+  width: min(var(--app-max-width), 100%);
   max-width: none;
   max-height: 85dvh;
   overflow: auto;
