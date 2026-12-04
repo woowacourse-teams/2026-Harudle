@@ -34,6 +34,32 @@ QA 중 수정이 필요하면 같은 버전을 유지한 채 고쳐서 다시 �
 
 **한 번 릴리스한 버전은 다른 코드에 재사용하지 않습니다. 이미 만든 태그를 지우거나 다른 커밋으로 옮기지도 않습니다.**
 
+## dev 반영 전 버전 검사
+
+`develop-backend → dev` PR에서 [Backend Release Guard](../../.github/workflows/backend-release-guard.yml)가
+[check-backend-release.mjs](../../.github/scripts/check-backend-release.mjs)를 실행합니다. 운영(`main`)에 아직 없는
+백엔드 변경이 있으면 다음을 확인합니다.
+
+- `backend/build.gradle`의 버전이 `main`의 버전보다 높은지
+- `CHANGELOG.md`에 그 버전의 `## X.Y.Z` 항목이 정확히 하나 있고 불릿이 있는지
+
+비교 기준을 `dev`가 아니라 `main`으로 잡으므로, QA 중 수정처럼 이미 올린 버전을 유지하는 PR도 통과합니다.
+백엔드 변경으로 보는 파일은 [backend-release-rules.mjs](../../.github/scripts/backend-release-rules.mjs)가 정합니다.
+운영 이미지에 들어가는 `src/main`, `build.gradle`, `settings.gradle`, `gradle/`, `Dockerfile`, `docker-entrypoint.sh`만
+대상이며 `.md` 문서는 뺍니다. 테스트, 유지보수 도구(`src/maintenance`), 검색 평가(`src/searchEval`), 부하 시험
+(`load-test`), `deploy/` 설정은 버전 대상이 아닙니다. 버전을 유지하는 예외 라벨은 두지 않습니다.
+
+현재는 관찰 기간이라 ruleset의 필수 체크가 아닙니다. 실패해도 병합은 막히지 않으며, 릴리스 1~2회 동안 오탐이 없으면
+ruleset `dev-integration`의 필수 체크에 `Backend Release Guard`를 추가합니다.
+
+로컬에서는 저장소 루트에서 다음 명령으로 같은 검사를 실행합니다.
+
+```bash
+git fetch origin main develop-backend
+node .github/scripts/check-backend-release.mjs origin/develop-backend
+node --test .github/scripts/test_backend_release.mjs
+```
+
 ## 릴리스 담당자가 하는 일
 
 1. 릴리스할 버전을 `backend/build.gradle`의 `version`에 적고, [CHANGELOG.md](../CHANGELOG.md)에 정확히
