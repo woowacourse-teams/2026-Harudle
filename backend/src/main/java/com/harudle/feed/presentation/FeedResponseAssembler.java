@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
-class FeedResponseAssembler {
+public class FeedResponseAssembler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FeedResponseAssembler.class);
 
@@ -67,7 +67,7 @@ class FeedResponseAssembler {
         );
     }
 
-    FeedPageResponse toResponse(FeedPageResult page) {
+    public FeedPageResponse toResponse(FeedPageResult page) {
         ImageUrlProvider responseUrls = imageUrlProvider.forFeedRead();
         Map<DiagnosticType, List<UUID>> failures = new EnumMap<>(DiagnosticType.class);
         FeedPageResponse response = new FeedPageResponse(

@@ -68,7 +68,10 @@ jest.mock('../../assets/icons/dismiss.svg', () => 'dismiss.svg');
 jest.mock('../../assets/icons/search.svg', () => 'search.svg');
 jest.mock('../../assets/icons/home.svg', () => 'home.svg');
 jest.mock('../../assets/icons/four-cut-album.svg', () => 'album.svg');
-jest.mock('../../assets/icons/settings.svg', () => 'settings.svg');
+jest.mock(
+  '../../assets/icons/settings-account.svg',
+  () => 'settings-account.svg',
+);
 jest.mock('../../assets/icons/kakao.svg', () => 'kakao.svg');
 jest.mock(
   '../../assets/icons/bottom-sheet-close.svg',

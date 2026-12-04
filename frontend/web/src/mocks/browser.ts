@@ -7,6 +7,7 @@ import { handlers } from './handlers';
 import { feedHandlers } from './feedHandlers';
 import { blockHandlers } from './blockHandlers';
 import { characterHandlers } from './characterHandlers';
+import { profileHandlers } from './profileHandlers';
 import { notificationHandlers } from './notificationHandlers';
 
 export const worker = setupWorker(
@@ -19,4 +20,5 @@ export const worker = setupWorker(
   ...blockHandlers,
   ...characterHandlers,
   ...notificationHandlers,
+  ...profileHandlers,
 );

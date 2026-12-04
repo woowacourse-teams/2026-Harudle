@@ -34,12 +34,38 @@
 ## 릴리스 담당자가 하는 일
 
 1. 릴리스할 버전을 `frontend/web/package.json`에 적고, [CHANGELOG.md](../CHANGELOG.md)에 정확히 `## 1.0.0` 형식의 제목과 변경 내역을 불릿으로 작성합니다. 초안은 `.agents/skills/frontend-release-draft` 스킬로 만들 수 있으며, `chore/web-version-X.Y.Z → develop-frontend` PR에서 승인자가 등급과 문장을 검토합니다.
+   같은 PR에서 회원에게 알릴 변경이 있으면 [업데이트 소식](#업데이트-소식-작성)도 함께 작성합니다.
 2. `frontend/web`에서 `pnpm check`를 통과시킵니다. 기존 브랜치 흐름대로 `develop-frontend → dev → stage → main`에 변경을 반영합니다. `main`에 머지됐다는 사실만으로는 아직 릴리스 기록을 만들지는 않습니다.
 3. AWS에서 **운영 배포가 성공했고 주요 동작이 정상인지** 확인합니다. 성공한 CodePipeline 또는 CodeDeploy 실행에서 Source revision의 **전체 커밋 SHA 40자리**와 실행 기록 URL을 가져옵니다. 보통 `dev → main` 머지 커밋이지만, 현재 `main`의 최신 커밋을 추측해서 입력하지 않습니다([이곳](https://ap-northeast-2.console.aws.amazon.com/codesuite/codepipeline/pipelines/harudle-prod-pipeline/view?region=ap-northeast-2)에서 직접 확인합니다).
 4. GitHub **Actions → Frontend Release → Run workflow**를 열고 실행 브랜치로 `main`을 선택합니다. `commit`에 AWS의 SHA, `deployment_url`에 성공한 배포 실행 URL을 입력합니다. URL에는 비밀번호나 임시 인증 토큰을 넣지 않습니다. `deployment_verified`를 체크한 뒤 실행합니다.
 5. 실행이 끝나면 Actions 로그와 [Releases](https://github.com/woowacourse-teams/2026-Harudle/releases)에서 `frontend-vX.Y.Z`가 입력한 커밋을 가리키고 변경 내역이 맞는지 확인합니다.
 
 GitHub Actions에 수동 실행 버튼이 나타나려면 [워크플로](../../../.github/workflows/frontend-release.yml)가 기본 브랜치 `main`에 먼저 반영되어 있어야 합니다.
+
+## 업데이트 소식 작성
+
+회원은 앱을 열 때 아직 보지 않은 최신 업데이트 소식을 모달로 한 번 봅니다. 소식은 [patchNotes.ts](../src/domain/patch-notes/patchNotes.ts)의 `PATCH_NOTES`에 버전별로 적습니다. 모달은 `package.json` 버전 이하에서 가장 최근 소식을 고르므로, **버전을 올리는 `chore/web-version-X.Y.Z` PR에서 CHANGELOG와 함께 작성합니다.** 기능 PR에서는 아직 버전이 정해지지 않았으므로 쓰지 않습니다.
+
+```ts
+{
+  version: '2.11.0',
+  items: [
+    {
+      title: '네컷만화 검색',
+      description: '그림 속 내용이나 기분을 담은 말로 공개 네컷만화를 찾을 수 있어요.',
+    },
+  ],
+},
+```
+
+- `version`은 `package.json`의 버전과 같게 씁니다. 더 높게 쓰면 버전을 올리기 전까지 오류 없이 뜨지 않습니다.
+- CHANGELOG에서 회원이 알면 좋은 변경만 고릅니다. 실험, 검색 노출 같은 운영 변경, 관리자 화면은 넣지 않습니다.
+- `title`은 기능 이름처럼 짧게, `description`은 "…어요."로 끝나는 한 문장으로 씁니다. 소식은 3개 이하로 둡니다.
+- 알릴 변경이 없는 Patch 릴리스는 항목을 추가하지 않습니다. 항목을 추가하면 이전 소식을 본 회원도 모두 모달을 다시 봅니다. 아직 이전 소식을 보지 않은 회원에게는 그 소식이 대신 뜹니다.
+- dev QA 중에는 버전을 유지한 채 같은 항목을 고칩니다. 운영 배포 뒤에 고치면 이미 본 회원에게는 다시 뜨지 않습니다.
+- dev에서 확인하려면 브라우저 `localStorage`의 `harudle:patch-note-seen-version`을 지우고 다시 들어갑니다.
+
+Release Guard는 `PATCH_NOTES`를 검사하지 않습니다. 단위 테스트는 버전 형식과 중복, 빈 항목만 확인하므로 항목을 빠뜨린 릴리스도 통과합니다. 릴리스 PR에서 승인자가 직접 확인합니다.
 
 ## dev 반영 전 버전 검사
 

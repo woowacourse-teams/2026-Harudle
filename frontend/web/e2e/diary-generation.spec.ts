@@ -625,7 +625,8 @@ test.describe('일기 생성', (): void => {
     const toast = await startGeneration(page);
     await advanceToPoll(page, 5_000);
     await expect(toast).toContainText(LOADING_MESSAGE);
-    await page.getByRole('button', { name: '설정', exact: true }).click();
+    await page.getByRole('button', { name: '프로필', exact: true }).click();
+    await page.getByRole('link', { name: '설정', exact: true }).click();
     await expect(
       page.getByText('카카오 · 하루들', { exact: true }),
     ).toBeVisible();
@@ -652,12 +653,12 @@ test.describe('일기 생성', (): void => {
     page,
   }): Promise<void> => {
     const toast = await startGeneration(page);
-    await page.getByRole('button', { name: '설정', exact: true }).click();
-    await expect(page).toHaveURL('/setting');
+    await page.getByRole('button', { name: '프로필', exact: true }).click();
+    await expect(page).toHaveURL('/mypage');
     await expect(toast).toContainText(LOADING_MESSAGE);
     await expect(getToasts(page)).toHaveCount(1);
     await advanceToPoll(page, 10_000);
-    await expect(page).toHaveURL('/setting');
+    await expect(page).toHaveURL('/mypage');
     await expect(toast).toContainText(SUCCESS_MESSAGE);
     await page
       .getByRole('button', { name: '네컷 모아보기', exact: true })

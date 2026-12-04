@@ -5,7 +5,7 @@ import OwnFeedOptionsButton from '../../shared/feed/OwnFeedOptionsButton';
 import OtherFeedOptionsButton from '../../shared/content/OtherFeedOptionsButton';
 import profileFallbackImage from '../../assets/images/profile-fallback.svg';
 import type { Feed } from '../../domain/feeds/feedList';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import backIcon from '../../assets/icons/back.svg';
 import harudleLogo from '../../assets/images/harudle-logo.webp';
 import LoadingSpinner from '../../shared/LoadingSpinner';
@@ -18,6 +18,7 @@ import { formatPublishedAt } from '../../shared/feed/formatPublishedAt';
 import DiaryImage from '../../shared/DiaryImage';
 import { theme } from '../../styles/theme';
 import useFeedDetailBack from './useFeedDetailBack';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 
 interface FeedDetailContentProps {
   readonly feedId: Feed['id'];
@@ -83,7 +84,13 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
               />
             </div>
             <div css={authorInformationStyle}>
-              <span css={authorNameStyle}>{feed.author.nickname}</span>
+              <Link
+                css={authorNameStyle}
+                to={`/users/${feed.author.id}`}
+                state={FROM_APP_STATE}
+              >
+                {feed.author.nickname}
+              </Link>
               <span css={categoryStyle}>
                 <img src={categoryChevronIcon} alt="" />
                 {feed.category.name}
@@ -187,6 +194,8 @@ const authorInformationStyle = css`
 `;
 
 const authorNameStyle = css`
+  color: inherit;
+  text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
