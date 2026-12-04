@@ -29,7 +29,7 @@ const CharacterTip = ({
         </span>
         <p css={textStyle}>
           {DIARY_WRITE_COPY.characterTipEmpty}{' '}
-          <Link to="/setting/characters" css={linkStyle}>
+          <Link to="/mypage?tab=characters" css={linkStyle}>
             {DIARY_WRITE_COPY.characterRegister}
           </Link>
         </p>
@@ -58,7 +58,7 @@ const CharacterTip = ({
               ? DIARY_WRITE_COPY.characterTipMentioned
               : DIARY_WRITE_COPY.characterTipRegistered}
           </span>{' '}
-          <Link to="/setting/characters" css={linkStyle}>
+          <Link to="/mypage?tab=characters" css={linkStyle}>
             {DIARY_WRITE_COPY.characterManage}
           </Link>
         </p>

@@ -1,6 +1,6 @@
 import { css } from '@emotion/react';
 import { useState, type ReactElement } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import backIcon from '../../assets/icons/back.svg';
 import type { Character } from '../../domain/character/character';
 import useCharacterBook, {
@@ -11,6 +11,7 @@ import LoadingSpinner from '../../shared/LoadingSpinner';
 import PageHeader from '../../shared/PageHeader';
 import { useToastContext } from '../../shared/ToastContext';
 import { RequestError } from '../../shared/api';
+import { isFromApp } from '../../shared/appNavigation';
 import { theme } from '../../styles/theme';
 import CharacterOptionsButton from './CharacterOptionsButton';
 import CharacterForm from './CharacterForm';
@@ -26,10 +27,17 @@ import {
 import { CHARACTER_EDIT_COPY } from './copy';
 import useCharacterSave from './useCharacterSave';
 
-const LIST_PATH = '/setting/characters';
+const CHARACTERS_TAB_PATH = '/mypage?tab=characters';
 
 const CharacterEditPage = () => {
   const { characterId } = useParams();
+  const location = useLocation();
+  const state: unknown = location.state;
+  const navigate = useNavigate();
+  const returnToCharacters = (): void => {
+    if (isFromApp(state)) void navigate(-1);
+    else void navigate(CHARACTERS_TAB_PATH, { replace: true });
+  };
   const { request, reload } = useCharacterBook();
   const isEdit = characterId !== undefined;
   // 불러온 목록에 있는 캐릭터를 수정할 때만 삭제 메뉴를 둔다.
@@ -43,13 +51,14 @@ const CharacterEditPage = () => {
     <main css={pageStyle}>
       <PageHeader
         left={
-          <Link
-            to={LIST_PATH}
+          <button
+            type="button"
             aria-label={CHARACTER_EDIT_COPY.back}
             css={backButtonStyle}
+            onClick={returnToCharacters}
           >
             <img src={backIcon} alt="" />
-          </Link>
+          </button>
         }
         title={
           isEdit
@@ -60,7 +69,7 @@ const CharacterEditPage = () => {
           canDelete && characterId !== undefined ? (
             <CharacterOptionsButton
               characterId={characterId}
-              listPath={LIST_PATH}
+              onDeleted={returnToCharacters}
             />
           ) : null
         }
@@ -70,6 +79,7 @@ const CharacterEditPage = () => {
           book={request.data}
           characterId={characterId}
           onConflict={reload}
+          onSaved={returnToCharacters}
         />
       ) : request.status === 'error' ? (
         <CharacterLoadError
@@ -89,12 +99,13 @@ const CharacterEditor = ({
   book,
   characterId,
   onConflict,
+  onSaved,
 }: {
   readonly book: CharacterBook;
   readonly characterId: string | undefined;
   readonly onConflict: () => Promise<void>;
+  readonly onSaved: () => void;
 }): ReactElement => {
-  const navigate = useNavigate();
   const { addToast } = useToastContext();
   const current =
     characterId === undefined
@@ -131,7 +142,7 @@ const CharacterEditor = ({
           },
       3000,
     );
-    void navigate(LIST_PATH, { replace: true });
+    onSaved();
   };
 
   const handleSaveError = (caught: Error): void => {
@@ -227,6 +238,10 @@ const backButtonStyle = css`
   justify-content: center;
   width: 32px;
   height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 
   img {
     width: 24px;

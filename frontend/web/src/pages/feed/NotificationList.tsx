@@ -1,8 +1,10 @@
 import { css } from '@emotion/react';
+import type { Notification } from '../../domain/notifications/notifications';
 import ActionButton from '../../shared/ActionButton';
 import { theme } from '../../styles/theme';
 import type { NotificationsState } from './useNotifications';
 import NotificationItem from './NotificationItem';
+import { groupNotifications } from './groupNotifications';
 import { FEED_COPY } from './copy';
 
 interface NotificationListProps extends Pick<
@@ -11,7 +13,7 @@ interface NotificationListProps extends Pick<
 > {
   readonly onRetry: () => void;
   readonly onLoadMore: () => void;
-  readonly onSelect: (feedId: string) => void;
+  readonly onSelect: (notification: Notification) => void;
 }
 
 const NotificationList = ({
@@ -43,15 +45,20 @@ const NotificationList = ({
 
   return (
     <>
-      <ul>
-        {items.map((notification) => (
-          <NotificationItem
-            key={notification.id}
-            notification={notification}
-            onSelect={onSelect}
-          />
-        ))}
-      </ul>
+      {groupNotifications(items).map((group) => (
+        <section key={group.title} css={groupStyle} aria-label={group.title}>
+          <h3 css={groupTitleStyle}>{group.title}</h3>
+          <ul>
+            {group.items.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                onSelect={onSelect}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
       {loadMoreRequest.status === 'error' && (
         <p css={errorStyle} role="alert">
           {FEED_COPY.notificationsLoadError}
@@ -91,6 +98,19 @@ const feedbackStyle = css`
   line-height: 21px;
   text-align: center;
   color: ${theme.colors.foreground.neutralMuted};
+`;
+
+const groupStyle = css`
+  & + & {
+    margin-top: 16px;
+  }
+`;
+
+const groupTitleStyle = css`
+  margin: 8px 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
 `;
 
 const moreStyle = css`

@@ -1,64 +1,88 @@
 import { css } from '@emotion/react';
 import type { Notification } from '../../domain/notifications/notifications';
 import profileFallbackImage from '../../assets/images/profile-fallback.svg';
+import likeIcon from '../../assets/icons/notification-like.svg';
 import { formatPublishedAt } from '../../shared/feed/formatPublishedAt';
 import { theme } from '../../styles/theme';
 
 interface NotificationItemProps {
   readonly notification: Notification;
-  readonly onSelect: (feedId: string) => void;
+  readonly onSelect: (notification: Notification) => void;
 }
+
+// 서버 문구가 행위자 닉네임으로 시작할 때만 닉네임을 굵게 나눈다.
+const splitActorName = (
+  notification: Notification,
+): { readonly name: string; readonly rest: string } | null => {
+  const nickname = notification.actor?.nickname;
+  if (!nickname || !notification.message.startsWith(nickname)) return null;
+  return { name: nickname, rest: notification.message.slice(nickname.length) };
+};
 
 const NotificationItem = ({
   notification,
   onSelect,
-}: NotificationItemProps) => (
-  <li css={rowStyle}>
-    <button
-      type="button"
-      css={buttonStyle}
-      onClick={(): void => onSelect(notification.feedId)}
-    >
-      <img
-        src={notification.actor?.profileImageUrl || profileFallbackImage}
-        alt=""
-        css={avatarStyle}
-        onError={(event): void => {
-          if (event.currentTarget.getAttribute('src') !== profileFallbackImage)
-            event.currentTarget.src = profileFallbackImage;
-        }}
-      />
-      <span css={contentStyle}>
-        <span css={messageStyle}>{notification.message}</span>
-        <time dateTime={notification.createdAt} css={timeStyle}>
-          {formatPublishedAt(notification.createdAt)}
-        </time>
-      </span>
-    </button>
-  </li>
-);
+}: NotificationItemProps) => {
+  const actorName = splitActorName(notification);
+  return (
+    <li>
+      <button
+        type="button"
+        css={buttonStyle}
+        onClick={(): void => onSelect(notification)}
+      >
+        <span css={avatarWrapStyle}>
+          <img
+            src={notification.actor?.profileImageUrl || profileFallbackImage}
+            alt=""
+            css={avatarStyle}
+            onError={(event): void => {
+              if (
+                event.currentTarget.getAttribute('src') !== profileFallbackImage
+              )
+                event.currentTarget.src = profileFallbackImage;
+            }}
+          />
+          {notification.type === 'LIKE' && (
+            <span css={likeBadgeStyle} aria-hidden="true" />
+          )}
+        </span>
+        <span css={messageStyle}>
+          {actorName ? (
+            <>
+              <strong css={nameStyle}>{actorName.name}</strong>
+              {actorName.rest}
+            </>
+          ) : (
+            notification.message
+          )}
+          <time dateTime={notification.createdAt} css={timeStyle}>
+            {formatPublishedAt(notification.createdAt)}
+          </time>
+        </span>
+      </button>
+    </li>
+  );
+};
 
 export default NotificationItem;
-
-const rowStyle = css`
-  border-bottom: 1px solid ${theme.colors.stroke.divider};
-`;
 
 const buttonStyle = css`
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  min-height: 60px;
-  padding: 10px 0;
+  min-height: 56px;
+  padding: 6px 8px;
   border: 0;
+  border-radius: 12px;
   background: transparent;
   text-align: left;
   color: inherit;
   font: inherit;
   cursor: pointer;
   &:active {
-    background: ${theme.colors.background.brandWeak};
+    background: ${theme.colors.background.neutralSubtle};
   }
   &:focus-visible {
     outline: 2px solid ${theme.colors.stroke.focusRing};
@@ -66,29 +90,55 @@ const buttonStyle = css`
   }
 `;
 
-const avatarStyle = css`
+const avatarWrapStyle = css`
+  position: relative;
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+`;
+
+const avatarStyle = css`
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   object-fit: cover;
   background: ${theme.colors.stroke.brandWeak};
 `;
 
-const contentStyle = css`
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
+const likeBadgeStyle = css`
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid ${theme.colors.background.surface};
+  border-radius: 50%;
+  background: ${theme.colors.background.criticalSolid};
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    background-color: ${theme.colors.foreground.onBrand};
+    -webkit-mask: url(${likeIcon}) center / contain no-repeat;
+    mask: url(${likeIcon}) center / contain no-repeat;
+  }
 `;
 
 const messageStyle = css`
-  font-size: 13px;
+  min-width: 0;
+  font-size: 14px;
   line-height: 20px;
+  overflow-wrap: anywhere;
+`;
+
+const nameStyle = css`
+  font-weight: 700;
 `;
 
 const timeStyle = css`
+  margin-left: 4px;
   color: ${theme.colors.foreground.neutralMuted};
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 13px;
+  white-space: nowrap;
 `;

@@ -153,6 +153,20 @@ const USER = {
     '프로필 정보를 확인할 수 없어요. 다시 불러와 주세요.',
 } as const;
 
+const PROFILE = {
+  PROFILE_UNAVAILABLE: '이 프로필을 볼 수 없어요.',
+  PROFILE_LINK_COPY_FAILED: '링크를 복사하지 못했어요. 다시 시도해 주세요.',
+  MEMBER_PROFILE_FETCH_FAILED: '프로필을 불러오지 못했어요.',
+  INVALID_MEMBER_PROFILE_RESPONSE:
+    'MemberProfile 응답 형식이 일치하지 않습니다.',
+  USER_FEEDS_FETCH_FAILED: '공개 만화를 불러오지 못했어요.',
+  INVALID_USER_FEEDS_RESPONSE: 'UserFeeds 응답 형식이 일치하지 않습니다.',
+  RELATIONSHIPS_FETCH_FAILED: '목록을 불러오지 못했어요.',
+  INVALID_RELATIONSHIPS_RESPONSE:
+    'Relationships 응답 형식이 일치하지 않습니다.',
+  FOLLOW_UPDATE_FAILED: '팔로우 상태를 바꾸지 못했어요.',
+} as const;
+
 const GUEST = {
   GUEST_ENTRY_PREPARATION_FAILED: '게스트 체험을 준비하지 못했습니다',
   GUEST_DIARY_REQUEST_SAVE_FAILED: '생성 요청을 안전하게 저장하지 못했습니다',
@@ -208,6 +222,7 @@ export const ERROR_MESSAGES = {
   ...GENERATION_USAGE,
   ...AUTH,
   ...USER,
+  ...PROFILE,
   ...GUEST,
   ...ADMIN,
   ...VALIDATION,

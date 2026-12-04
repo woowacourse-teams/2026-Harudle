@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import heartIcon from '../../assets/icons/feed-heart-filled.svg';
 import type { Feed } from '../../domain/feeds/feedList';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import DiaryImage from '../../shared/DiaryImage';
 import VisuallyHidden from '../../shared/VisuallyHidden';
 import { theme } from '../../styles/theme';
@@ -48,7 +49,7 @@ const SearchResultList = ({
           <li key={feed.id}>
             <Link
               to={`/feeds/${feed.id}`}
-              state={{ fromFeed: true }}
+              state={FROM_APP_STATE}
               css={thumbnailStyle}
               onClick={(): void => onResultClick(feed.id, index + 1)}
             >

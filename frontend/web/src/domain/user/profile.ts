@@ -1,6 +1,7 @@
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import { API_BASE_URL, isProblemDetails, RequestError } from '../../shared/api';
 import { authFetch } from '../../shared/auth';
+import { isRecord } from '../../shared/utils';
 
 export const getUserProfile = async (): Promise<ProfileResponse> => {
   const response = await authFetch(`${API_BASE_URL}/me`);
@@ -68,6 +69,48 @@ const isProfileResponse = (value: unknown): value is ProfileResponse => {
     'createdAt' in value &&
     typeof value.createdAt === 'string'
   );
+};
+
+export interface ProfileViewer {
+  readonly id: string;
+  readonly hasPublicProfile: boolean;
+  readonly editableProfile: ProfileResponse | null;
+}
+
+interface ProfileIdentityResponse {
+  readonly id: string;
+  readonly nickname: string | null;
+  readonly profileImageUrl: string | null;
+}
+
+const isProfileIdentityResponse = (
+  value: unknown,
+): value is ProfileIdentityResponse =>
+  isRecord(value) &&
+  typeof value.id === 'string' &&
+  (value.nickname === null || typeof value.nickname === 'string') &&
+  (value.profileImageUrl === null || typeof value.profileImageUrl === 'string');
+
+export const getProfileViewer = async (
+  signal: AbortSignal,
+): Promise<ProfileViewer> => {
+  const response = await authFetch(`${API_BASE_URL}/me`, { signal });
+
+  if (!response.ok) {
+    const errorData: unknown = await response.json().catch((): null => null);
+    if (isProblemDetails(errorData)) throw new RequestError(errorData);
+    throw new Error(ERROR_MESSAGES.PROFILE_FETCH_FAILED);
+  }
+
+  const data: unknown = await response.json();
+  if (!isProfileIdentityResponse(data)) {
+    throw new Error(ERROR_MESSAGES.INVALID_PROFILE_RESPONSE);
+  }
+  return {
+    id: data.id,
+    hasPublicProfile: data.nickname !== null && data.profileImageUrl !== null,
+    editableProfile: isProfileResponse(data) ? data : null,
+  };
 };
 
 export const updateUserNickname = async (nickname: string): Promise<void> => {
