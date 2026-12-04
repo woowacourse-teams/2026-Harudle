@@ -4,24 +4,32 @@ import profileImage from '../assets/images/profile-fallback.svg';
 import { isRecord } from '../shared/utils';
 import { MOCK_SCENARIO_HEADER, MOCK_SCENARIOS } from './mockScenarios';
 
+const ACTOR_NICKNAMES = ['네오', '모모', '하루', '보리', '구름'] as const;
+
 const createNotifications = (): Notification[] =>
-  Array.from({ length: 24 }, (_, index): Notification => ({
-    id: `20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-    type: index % 2 === 0 ? 'COMMENT' : 'LIKE',
-    feedId: '00000000-0000-4000-8000-000000000001',
-    actor: {
-      id: '00000000-0000-4000-8000-000000000100',
-      nickname: index % 2 === 0 ? '네오' : '모모',
-      profileImageUrl: profileImage,
-      profileImageUrlExpiresAt: null,
-    },
-    message:
-      index % 2 === 0
-        ? '네오님이 댓글을 남겼습니다.'
-        : '모모님이 좋아요를 눌렀습니다.',
-    createdAt: new Date(Date.now() - (5 + index * 7) * 60_000).toISOString(),
-    read: false,
-  }));
+  Array.from({ length: 30 }, (_, index): Notification => {
+    const actorIndex = index % ACTOR_NICKNAMES.length;
+    const nickname = ACTOR_NICKNAMES[actorIndex];
+    const isComment = index % 2 === 0;
+    return {
+      id: `20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      type: isComment ? 'COMMENT' : 'LIKE',
+      feedId: '00000000-0000-4000-8000-000000000001',
+      actor: {
+        id: `00000000-0000-4000-8000-${String(100 + actorIndex).padStart(12, '0')}`,
+        nickname,
+        profileImageUrl: profileImage,
+        profileImageUrlExpiresAt: null,
+      },
+      message: isComment
+        ? `${nickname}님이 댓글을 남겼습니다.`
+        : `${nickname}님이 좋아요를 눌렀습니다.`,
+      createdAt: new Date(
+        Date.now() - (5 + index * index * 20) * 60_000,
+      ).toISOString(),
+      read: false,
+    };
+  });
 
 let notifications = createNotifications();
 
@@ -59,12 +67,7 @@ export const notificationHandlers = [
     if (scenario === MOCK_SCENARIOS.notificationsListFailure)
       return failure(request, 503, 'NOTIFICATION_UNAVAILABLE');
     const items =
-      scenario === MOCK_SCENARIOS.notificationsEmpty
-        ? []
-        : notifications.slice(
-            0,
-            scenario === MOCK_SCENARIOS.notificationsMany ? 24 : 6,
-          );
+      scenario === MOCK_SCENARIOS.notificationsEmpty ? [] : notifications;
     const url = new URL(request.url);
     const size = Number(url.searchParams.get('size') ?? '20');
     const cursor = url.searchParams.get('cursor');

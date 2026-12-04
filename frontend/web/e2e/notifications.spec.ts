@@ -34,14 +34,14 @@ test.describe('피드 인앱 알림', (): void => {
     const sheet = page.getByRole('dialog').filter({
       has: page.getByRole('heading', { name: '알림', exact: true }),
     });
-    await expect(sheet.getByRole('listitem')).toHaveCount(6);
+    await expect(sheet.getByRole('listitem')).toHaveCount(20);
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(6);
+    ).toHaveCount(20);
     await expect(
       sheet.getByRole('listitem').first().getByRole('button'),
     ).toHaveCSS('background-color', 'rgb(248, 246, 255)');
-    await expect(sheet.locator('img')).toHaveCount(7);
+    await expect(sheet.locator('img')).toHaveCount(21);
     await expect(
       sheet.getByRole('button', { name: '전체 읽기', exact: true }),
     ).toBeEnabled();
@@ -81,10 +81,10 @@ test.describe('피드 인앱 알림', (): void => {
     await page
       .getByRole('button', { name: '새 알림 있음, 알림 열기', exact: true })
       .click();
-    await expect(sheet.getByRole('listitem')).toHaveCount(6);
+    await expect(sheet.getByRole('listitem')).toHaveCount(20);
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(5);
+    ).toHaveCount(19);
     const selected = sheet.getByRole('listitem').first();
     await expect(
       selected.getByRole('img', { name: '안 읽은 알림', exact: true }),
@@ -149,7 +149,7 @@ test.describe('피드 인앱 알림', (): void => {
     await bell.click();
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(5);
+    ).toHaveCount(19);
   });
 
   test('목록 조회 실패 후 시트 안에서 재시도한다', async ({
@@ -173,7 +173,7 @@ test.describe('피드 인앱 알림', (): void => {
     ).toBeVisible();
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(6);
+    ).toHaveCount(20);
   });
 
   test('알림을 재조회하지 못해도 기존 목록과 안 읽은 표시를 유지하고 토스트로 안내한다', async ({
@@ -197,10 +197,10 @@ test.describe('피드 인앱 알림', (): void => {
         exact: true,
       }),
     ).toBeAttached();
-    await expect(sheet.getByRole('listitem')).toHaveCount(6);
+    await expect(sheet.getByRole('listitem')).toHaveCount(20);
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(6);
+    ).toHaveCount(20);
     await expect(sheet.getByRole('alert')).toHaveCount(0);
     await expect(
       sheet.getByRole('button', { name: '다시 시도', exact: true }),
@@ -235,7 +235,7 @@ test.describe('피드 인앱 알림', (): void => {
     await expect(sheet).toBeVisible();
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(6);
+    ).toHaveCount(20);
     await page.setExtraHTTPHeaders({});
     await selected.click();
     await expect(page).toHaveURL('/feeds/00000000-0000-4000-8000-000000000001');
@@ -245,15 +245,12 @@ test.describe('피드 인앱 알림', (): void => {
       .click();
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(5);
+    ).toHaveCount(19);
   });
 
   test('더 보기로 불러온 알림도 자동으로 읽지 않고 닫으면 알림 버튼으로 초점이 돌아간다', async ({
     page,
   }): Promise<void> => {
-    await page.setExtraHTTPHeaders({
-      [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.notificationsMany,
-    });
     const mutations: string[] = [];
     page.on('request', (request): void => {
       if (
@@ -273,10 +270,10 @@ test.describe('피드 인앱 알림', (): void => {
     });
     await expect(sheet.getByRole('listitem')).toHaveCount(20);
     await sheet.getByRole('button', { name: '더 보기', exact: true }).click();
-    await expect(sheet.getByRole('listitem')).toHaveCount(24);
+    await expect(sheet.getByRole('listitem')).toHaveCount(30);
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(24);
+    ).toHaveCount(30);
     await expect(
       sheet.getByRole('button', { name: '더 보기', exact: true }),
     ).toHaveCount(0);
@@ -289,9 +286,6 @@ test.describe('피드 인앱 알림', (): void => {
   test('전체 읽기는 한 요청으로 아직 불러오지 않은 페이지까지 읽음 처리한다', async ({
     page,
   }): Promise<void> => {
-    await page.setExtraHTTPHeaders({
-      [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.notificationsMany,
-    });
     await page.addInitScript((): void => {
       const browserFetch = window.fetch.bind(window);
       window.fetch = async (
@@ -348,11 +342,11 @@ test.describe('피드 인앱 알림', (): void => {
     const data: unknown = await (await nextPage).json();
     expect(data).toMatchObject({
       unreadCount: 0,
-      items: Array.from({ length: 4 }, (): { read: boolean } => ({
+      items: Array.from({ length: 10 }, (): { read: boolean } => ({
         read: true,
       })),
     });
-    await expect(sheet.getByRole('listitem')).toHaveCount(24);
+    await expect(sheet.getByRole('listitem')).toHaveCount(30);
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
     ).toHaveCount(0);
@@ -382,7 +376,7 @@ test.describe('피드 인앱 알림', (): void => {
     ).toBeAttached();
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
-    ).toHaveCount(6);
+    ).toHaveCount(20);
     await sheet.getByRole('button', { name: '닫기', exact: true }).click();
     await expect(bell).toBeVisible();
     await page.setExtraHTTPHeaders({});
@@ -440,13 +434,13 @@ test.describe('피드 인앱 알림', (): void => {
         { exact: true },
       ),
     ).toBeAttached();
-    await expect(sheet.getByRole('listitem')).toHaveCount(6);
+    await expect(sheet.getByRole('listitem')).toHaveCount(20);
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
     ).toHaveCount(0);
     await sheet.getByRole('button', { name: '닫기', exact: true }).click();
     await page.getByRole('button', { name: '알림 열기', exact: true }).click();
-    await expect(sheet.getByRole('listitem')).toHaveCount(6);
+    await expect(sheet.getByRole('listitem')).toHaveCount(20);
     await expect(
       sheet.getByRole('img', { name: '안 읽은 알림', exact: true }),
     ).toHaveCount(0);
