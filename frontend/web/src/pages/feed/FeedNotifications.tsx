@@ -10,6 +10,8 @@ import NotificationList from './NotificationList';
 import useNotifications from './useNotifications';
 import { FEED_COPY } from './copy';
 
+const MAX_BADGE_COUNT = 99;
+
 const FeedNotifications = () => {
   const sheetRef = useRef<BottomSheetHandle>(null);
   const navigate = useNavigate();
@@ -24,8 +26,9 @@ const FeedNotifications = () => {
     isBusy,
     isReadingAll,
   } = useNotifications();
-  const hasUnread =
-    request.status === 'success' && request.data.unreadCount > 0;
+  const unreadCount =
+    request.status === 'success' ? request.data.unreadCount : 0;
+  const hasUnread = unreadCount > 0;
 
   const refresh = async (): Promise<void> => {
     const data = await execute();
@@ -93,7 +96,13 @@ const FeedNotifications = () => {
         }
       >
         <img src={bellIcon} alt="" />
-        {hasUnread && <span css={badgeStyle} aria-hidden="true" />}
+        {hasUnread && (
+          <span css={badgeStyle} aria-hidden="true">
+            {unreadCount > MAX_BADGE_COUNT
+              ? `${MAX_BADGE_COUNT}+`
+              : unreadCount}
+          </span>
+        )}
       </button>
       <BottomSheet ref={sheetRef} title={FEED_COPY.notificationsTitle}>
         {request.status === 'success' && (
@@ -174,10 +183,19 @@ const bellButtonStyle = css`
 
 const badgeStyle = css`
   position: absolute;
-  top: 8px;
-  right: 7px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: ${theme.colors.background.brandSolid};
+  top: 3px;
+  left: 22px;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid ${theme.colors.background.surface};
+  border-radius: 9px;
+  background: ${theme.colors.background.criticalSolid};
+  color: ${theme.colors.foreground.onBrand};
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 `;
