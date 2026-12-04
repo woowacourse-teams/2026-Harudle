@@ -7,12 +7,18 @@ import NeedLoginBottomSheet from './NeedLoginBottomSheet';
 import { NEED_LOGIN_COPY } from './needLoginCopy';
 import type { NavigationItem } from './BottomNavigation';
 
-const BottomNavigationItem = ({ path, iconSrc, label }: NavigationItem) => {
+const BottomNavigationItem = ({
+  path,
+  iconSrc,
+  label,
+  iconSize,
+  state,
+}: NavigationItem) => {
   const { pathname: nowPath } = useLocation();
   const navigate = useNavigate();
   const loginSheetRef = useRef<BottomSheetHandle>(null);
 
-  const active =
+  const isActive =
     nowPath === path ||
     (path === '/mypage' &&
       (nowPath === '/setting' || nowPath.startsWith('/setting/')));
@@ -25,7 +31,7 @@ const BottomNavigationItem = ({ path, iconSrc, label }: NavigationItem) => {
       loginSheetRef.current?.open();
       return;
     }
-    void navigate(path);
+    void navigate(path, { state });
   };
 
   return (
@@ -33,11 +39,11 @@ const BottomNavigationItem = ({ path, iconSrc, label }: NavigationItem) => {
       <button
         type="button"
         css={buttonStyle}
+        aria-current={isActive ? 'page' : undefined}
         onClick={handleClick}
-        aria-current={active ? 'page' : undefined}
       >
-        <span css={iconStyle(iconSrc, active)} />
-        <span css={labelStyle(active)}>{label}</span>
+        <span css={iconStyle(iconSrc, isActive, iconSize)} />
+        <span css={labelStyle(isActive)}>{label}</span>
       </button>
       <NeedLoginBottomSheet
         ref={loginSheetRef}
@@ -65,14 +71,17 @@ const buttonStyle = css`
   }
 `;
 
-const iconStyle = (icon: string, isActive: boolean) => css`
-  display: block;
-  width: 32px;
-  height: 32px;
-  background-color: ${isActive ? theme.colors.foreground.brand : theme.colors.foreground.neutralMuted};
-  -webkit-mask: url(${icon}) center / contain no-repeat;
-  mask: url(${icon}) center / contain no-repeat;
-`;
+const iconStyle = (icon: string, isActive: boolean, size?: number) => {
+  const maskSize = size === undefined ? 'contain' : `${size}px`;
+  return css`
+    display: block;
+    width: 32px;
+    height: 32px;
+    background-color: ${isActive ? theme.colors.foreground.brand : theme.colors.foreground.neutralMuted};
+    -webkit-mask: url(${icon}) center / ${maskSize} no-repeat;
+    mask: url(${icon}) center / ${maskSize} no-repeat;
+  `;
+};
 
 const labelStyle = (isActive: boolean) => css`
   color: ${isActive ? theme.colors.foreground.brand : theme.colors.foreground.neutralMuted};

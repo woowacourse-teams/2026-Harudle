@@ -25,6 +25,7 @@ import AuthCallbackPage from './pages/login/AuthCallbackPage';
 import LoginPage from './pages/login/LoginPage';
 import NotFoundPage from './pages/not-found/NotFoundPage';
 import ProfilePage from './pages/profile/ProfilePage';
+import SearchPage from './pages/search/SearchPage';
 import SettingPage from './pages/setting/SettingPage';
 import type { NativePushControls } from './domain/push/NativePushRegistration';
 import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
@@ -67,6 +68,7 @@ const App = () => {
           <Route path="/campus/connect" element={<CampusConnectPage />} />
           <Route element={<AgreementRoute />}>
             <Route path="/" element={<FeedPage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/feeds/:feedId" element={<FeedDetailPage />} />
             <Route path="/album" element={<AlbumPage />} />
             <Route path="/diary-write" element={<DiaryWritePage />} />
