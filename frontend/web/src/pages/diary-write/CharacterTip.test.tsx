@@ -50,7 +50,7 @@ describe('일기 작성의 캐릭터 안내', (): void => {
     ).toEqual(['지우', '도윤', '민지']);
     expect(screen.getByRole('link', { name: '캐릭터 관리' })).toHaveAttribute(
       'href',
-      '/setting/characters',
+      '/mypage?tab=characters',
     );
   });
 
@@ -61,7 +61,7 @@ describe('일기 작성의 캐릭터 안내', (): void => {
 
     expect(
       await screen.findByRole('link', { name: '캐릭터 등록' }),
-    ).toHaveAttribute('href', '/setting/characters');
+    ).toHaveAttribute('href', '/mypage?tab=characters');
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 

@@ -64,10 +64,12 @@ const categories: readonly MockCategory[] = [
   { id: 8, name: '취미', sortOrder: 7, active: true },
 ];
 
+const HOME_FEED_COUNT = 24;
+
 const createInitialFeeds = (): MockFeed[] => {
   const now = Date.now();
 
-  return Array.from({ length: 24 }, (_, index): MockFeed => {
+  return Array.from({ length: HOME_FEED_COUNT }, (_, index): MockFeed => {
     const category = categories[index % categories.length];
 
     return {
@@ -90,6 +92,34 @@ const createInitialFeeds = (): MockFeed[] => {
     };
   });
 };
+
+// 홈 피드 테스트가 24개를 전제하므로, 프로필 목록의 더 보기를 확인할 만화는 홈 목록에서 뺀다.
+const createProfileOnlyFeeds = (): MockFeed[] => {
+  const now = Date.now();
+
+  return Array.from({ length: 24 }, (_, index): MockFeed => {
+    const category = categories[index % categories.length];
+    const isMine = index < 16;
+
+    return {
+      id: `00000000-0000-4000-8000-${String(HOME_FEED_COUNT + index + 1).padStart(12, '0')}`,
+      author: {
+        id: isMine ? MOCK_USER_ID : '00000000-0000-4000-8000-000000000100',
+        nickname: isMine ? '하루들' : '네오',
+        profileImageUrl: profileImage,
+      },
+      category: { id: category.id, name: category.name },
+      imageUrl: diaryImage,
+      publishedAt: new Date(now - (24 + index) * 86_400_000).toISOString(),
+      likeCount: 0,
+      commentCount: 0,
+    };
+  });
+};
+
+const profileOnlyFeedIds = new Set(
+  createProfileOnlyFeeds().map((feed): string => feed.id),
+);
 
 interface MockComment {
   readonly id: string;
@@ -123,7 +153,7 @@ const createInitialComments = (
   );
 };
 
-let feeds = createInitialFeeds();
+let feeds = [...createInitialFeeds(), ...createProfileOnlyFeeds()];
 let comments = createInitialComments(feeds);
 const likedFeedIds = new Set<string>();
 
@@ -139,7 +169,7 @@ export const hasMockFeed = (feedId: string): boolean =>
   feeds.some((feed): boolean => feed.id === feedId);
 
 export const resetFeedMockState = (): void => {
-  feeds = createInitialFeeds();
+  feeds = [...createInitialFeeds(), ...createProfileOnlyFeeds()];
   comments = createInitialComments(feeds);
   likedFeedIds.clear();
 };
@@ -393,6 +423,7 @@ export const feedHandlers = [
       return problem(request, 400, 'INVALID_CURSOR');
 
     const sortedFeeds = feeds
+      .filter((feed): boolean => !profileOnlyFeedIds.has(feed.id))
       .filter((feed): boolean => !isMockAuthorBlocked(request, feed.author.id))
       .filter(
         (feed): boolean =>

@@ -279,9 +279,9 @@ test('동의를 확인한 회원은 회원 화면 사이를 이동할 때 동의
 
   await page.goto('/album');
   await expect(
-    page.getByRole('button', { name: '마이페이지', exact: true }),
+    page.getByRole('button', { name: '프로필', exact: true }),
   ).toBeVisible();
-  await page.getByRole('button', { name: '마이페이지', exact: true }).click();
+  await page.getByRole('button', { name: '프로필', exact: true }).click();
   await page.getByRole('link', { name: '설정', exact: true }).click();
   await expect(page).toHaveURL('/setting');
   await expect(

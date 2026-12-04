@@ -26,7 +26,7 @@ const BottomNavigation = () => {
     {
       path: '/mypage',
       iconSrc: profileIcon,
-      label: '마이페이지',
+      label: '프로필',
     },
   ];
 

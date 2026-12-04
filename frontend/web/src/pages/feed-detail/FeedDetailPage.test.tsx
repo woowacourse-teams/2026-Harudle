@@ -9,6 +9,7 @@ import {
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Feed } from '../../domain/feeds/feedList';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import type { getFeedDetail } from '../../domain/feeds/feedDetail';
 import type {
   FeedComment,
@@ -141,7 +142,7 @@ describe('피드 상세 뒤로가기', (): void => {
   it.each([false, true])(
     '목록에서 진입하면 이전 화면으로 돌아간다 (조회 실패: %s)',
     async (isError): Promise<void> => {
-      mockLocationState = { fromFeed: true };
+      mockLocationState = FROM_APP_STATE;
       if (isError)
         mockGetFeedDetail.mockRejectedValueOnce(new Error('조회 실패'));
       const user = userEvent.setup();

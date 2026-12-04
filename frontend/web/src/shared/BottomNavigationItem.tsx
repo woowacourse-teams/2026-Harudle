@@ -67,8 +67,8 @@ const buttonStyle = css`
 
 const iconStyle = (icon: string, isActive: boolean) => css`
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   background-color: ${isActive ? theme.colors.foreground.brand : theme.colors.foreground.neutralMuted};
   -webkit-mask: url(${icon}) center / contain no-repeat;
   mask: url(${icon}) center / contain no-repeat;

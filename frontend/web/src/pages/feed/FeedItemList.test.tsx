@@ -15,6 +15,7 @@ import type {
   getFeedList,
 } from '../../domain/feeds/feedList';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import FeedItemListView from './FeedItemList';
 import type { setFeedLike } from '../../domain/feeds/feedLike';
 import type { deleteFeed } from '../../domain/feeds/feedDelete';
@@ -211,7 +212,7 @@ describe('피드 카드 액션', (): void => {
     await user.click(await screen.findByRole('button', { name: '댓글 3개' }));
 
     expect(mockNavigate).toHaveBeenCalledWith(`/feeds/${feed.id}`, {
-      state: { fromFeed: true },
+      state: FROM_APP_STATE,
     });
   });
 

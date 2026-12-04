@@ -6,7 +6,7 @@ test.use({
   viewport: { width: 430, height: 840 },
 });
 
-const destinations = ['피드 상세', '네컷 모아보기', '마이페이지'] as const;
+const destinations = ['피드 상세', '네컷 모아보기', '프로필'] as const;
 type Destination = (typeof destinations)[number];
 
 const getFeedScrollContainer = (page: Page): Locator =>
@@ -75,7 +75,7 @@ const visitOtherScreen = async (
   } else {
     await expect(page).toHaveURL('/mypage');
     await expect(
-      page.getByRole('heading', { name: '마이페이지' }),
+      page.getByRole('heading', { name: '프로필', exact: true }),
     ).toBeVisible();
   }
 };

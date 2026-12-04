@@ -16,7 +16,7 @@ import { theme } from '../../styles/theme';
 import useProfileUpdate, { type SavedProfile } from './useProfileUpdate';
 import ProfilePhotoField, { type SelectedPhoto } from './ProfilePhotoField';
 import { PROFILE_IMAGES } from './profileImages';
-import { PROFILE_COPY } from './copy';
+import { PROFILE_EDIT_COPY } from './copy';
 
 interface ProfileEditModalProps {
   readonly profile: ProfileResponse;
@@ -54,9 +54,9 @@ const ProfileEditModal = ({ profile, onSaved, ref }: ProfileEditModalProps) => {
   const changed = nickname !== profile.nickname || photoChanged;
   const formMessage = needsReload
     ? {
-        saved: PROFILE_COPY.refreshError,
-        unknown: PROFILE_COPY.unknownResult,
-        unavailable: PROFILE_COPY.unavailable,
+        saved: PROFILE_EDIT_COPY.refreshError,
+        unknown: PROFILE_EDIT_COPY.unknownResult,
+        unavailable: PROFILE_EDIT_COPY.unavailable,
       }[request.reason]
     : errors.form;
 
@@ -83,7 +83,7 @@ const ProfileEditModal = ({ profile, onSaved, ref }: ProfileEditModalProps) => {
     onSaved(result.profile);
     modalRef.current?.close();
     if (result.saved)
-      addToast({ type: 'success', message: PROFILE_COPY.success }, 2000);
+      addToast({ type: 'success', message: PROFILE_EDIT_COPY.success }, 2000);
   };
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>,
@@ -94,7 +94,7 @@ const ProfileEditModal = ({ profile, onSaved, ref }: ProfileEditModalProps) => {
       nickname !== profile.nickname &&
       (!nickname.trim() || Array.from(nickname).length > 10)
     ) {
-      setFieldError('nickname', PROFILE_COPY.nicknameLengthError);
+      setFieldError('nickname', PROFILE_EDIT_COPY.nicknameLengthError);
       return;
     }
     const changes: ProfileChanges = {
@@ -109,7 +109,7 @@ const ProfileEditModal = ({ profile, onSaved, ref }: ProfileEditModalProps) => {
   return (
     <Modal
       ref={modalRef}
-      title={PROFILE_COPY.title}
+      title={PROFILE_EDIT_COPY.title}
       dismissible={!isBusy}
       footer={
         <>
@@ -139,7 +139,7 @@ const ProfileEditModal = ({ profile, onSaved, ref }: ProfileEditModalProps) => {
               : request.status === 'refreshing'
                 ? '불러오는 중...'
                 : needsReload
-                  ? PROFILE_COPY.reload
+                  ? PROFILE_EDIT_COPY.reload
                   : '저장'}
           </button>
         </>

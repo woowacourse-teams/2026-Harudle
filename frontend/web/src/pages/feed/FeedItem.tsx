@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router';
 import OwnFeedOptionsButton from '../../shared/feed/OwnFeedOptionsButton';
 import OtherFeedOptionsButton from '../../shared/content/OtherFeedOptionsButton';
 import VisuallyHidden from '../../shared/VisuallyHidden';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import React from 'react';
 
 interface FeedItemProps {
@@ -58,8 +59,8 @@ const FeedItem = ({
           <div css={authorInformationStyle}>
             <Link
               css={authorNameStyle}
-              to={isMine ? '/mypage' : `/users/${author.id}`}
-              state={{ fromApp: true }}
+              to={`/users/${author.id}`}
+              state={FROM_APP_STATE}
             >
               {author.nickname}
             </Link>
@@ -96,7 +97,7 @@ const FeedItem = ({
         <FeedActions
           onCommentClick={() => {
             void navigate(`/feeds/${feed.id}`, {
-              state: { fromFeed: true },
+              state: FROM_APP_STATE,
             });
           }}
           shareUrl={feed.shareUrl}

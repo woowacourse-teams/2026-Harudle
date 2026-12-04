@@ -21,7 +21,7 @@ test.describe('로그인 화면', () => {
     await expect(page.getByRole('combobox')).toBeVisible();
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: '마이페이지' })
+      .getByRole('button', { name: '프로필' })
       .click();
     await page
       .getByRole('dialog')

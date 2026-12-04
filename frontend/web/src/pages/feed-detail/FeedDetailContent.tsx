@@ -18,6 +18,7 @@ import { formatPublishedAt } from '../../shared/feed/formatPublishedAt';
 import DiaryImage from '../../shared/DiaryImage';
 import { theme } from '../../styles/theme';
 import useFeedDetailBack from './useFeedDetailBack';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 
 interface FeedDetailContentProps {
   readonly feedId: Feed['id'];
@@ -85,8 +86,8 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
             <div css={authorInformationStyle}>
               <Link
                 css={authorNameStyle}
-                to={feed.isMine ? '/mypage' : `/users/${feed.author.id}`}
-                state={{ fromApp: true }}
+                to={`/users/${feed.author.id}`}
+                state={FROM_APP_STATE}
               >
                 {feed.author.nickname}
               </Link>

@@ -1,12 +1,11 @@
-import { isFeedListResponse, type Feed } from '../../domain/feeds/feedList';
 import {
-  isProfileResponse,
-  type ProfileResponse,
-} from '../../domain/user/profile';
+  isFeedListResponse,
+  type FeedListResponse,
+} from '../../domain/feeds/feedList';
 import { API_BASE_URL, isProblemDetails, RequestError } from '../../shared/api';
 import { authFetch } from '../../shared/auth';
+import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import { isNonNegativeInteger, isRecord } from '../../shared/utils';
-import { PROFILE_PAGE_COPY } from './copy';
 
 export interface ProfileMember {
   readonly id: string;
@@ -23,7 +22,7 @@ export interface MemberProfile extends ProfileMember {
 
 export type RelationshipList = 'followers' | 'following';
 
-export interface ProfileListPage<T> {
+export interface CursorPage<T> {
   readonly items: readonly T[];
   readonly nextCursor: string | null;
   readonly hasNext: boolean;
@@ -48,7 +47,7 @@ const isMemberProfile = (value: unknown): value is MemberProfile =>
 
 const isRelationshipPage = (
   value: unknown,
-): value is ProfileListPage<ProfileMember> =>
+): value is CursorPage<ProfileMember> =>
   isRecord(value) &&
   Array.isArray(value.items) &&
   value.items.every(isProfileMember) &&
@@ -58,7 +57,7 @@ const isRelationshipPage = (
 
 export class ProfileUnavailableError extends Error {
   constructor() {
-    super(PROFILE_PAGE_COPY.unavailable);
+    super(ERROR_MESSAGES.PROFILE_UNAVAILABLE);
     this.name = 'ProfileUnavailableError';
   }
 }
@@ -66,102 +65,115 @@ export class ProfileUnavailableError extends Error {
 const userUrl = (userId: string): string =>
   `${API_BASE_URL}/users/${encodeURIComponent(userId)}`;
 
-const read = async <T>(
-  url: string,
+export const getMemberProfile = async (
+  userId: string,
   signal: AbortSignal,
-  validate: (value: unknown) => value is T,
-): Promise<T> => {
-  const response = await authFetch(url, { signal });
+): Promise<MemberProfile> => {
+  const response = await authFetch(`${userUrl(userId)}/profile`, { signal });
+
   if (response.status === 404) throw new ProfileUnavailableError();
-  const data: unknown = await response.json().catch((): null => null);
   if (!response.ok) {
-    if (isProblemDetails(data)) throw new RequestError(data);
-    throw new Error('정보를 불러오지 못했어요.');
+    const errorData: unknown = await response.json().catch((): null => null);
+    if (isProblemDetails(errorData)) throw new RequestError(errorData);
+    throw new Error(ERROR_MESSAGES.MEMBER_PROFILE_FETCH_FAILED);
   }
-  if (!validate(data)) throw new Error('응답 형식이 올바르지 않아요.');
+
+  const data: unknown = await response.json();
+  if (!isMemberProfile(data)) {
+    throw new Error(ERROR_MESSAGES.INVALID_MEMBER_PROFILE_RESPONSE);
+  }
   return data;
 };
 
-export interface ProfileViewer {
-  readonly id: string;
-  readonly hasPublicProfile: boolean;
-  readonly editableProfile: ProfileResponse | null;
+export interface UserFeedsRequest {
+  readonly userId: string;
+  readonly cursor?: string | null;
+  readonly size?: number;
+  readonly signal?: AbortSignal;
 }
 
-interface ProfileIdentityResponse {
-  readonly id: string;
-  readonly nickname: string | null;
-  readonly profileImageUrl: string | null;
+export const getUserFeeds = async ({
+  userId,
+  cursor,
+  size,
+  signal,
+}: UserFeedsRequest): Promise<FeedListResponse> => {
+  const params = new URLSearchParams();
+  if (cursor !== undefined && cursor !== null) params.set('cursor', cursor);
+  if (size !== undefined) params.set('size', String(size));
+  const query = params.toString();
+
+  const response = await authFetch(
+    `${userUrl(userId)}/feeds${query ? `?${query}` : ''}`,
+    { signal },
+  );
+
+  if (response.status === 404) throw new ProfileUnavailableError();
+  if (!response.ok) {
+    const errorData: unknown = await response.json().catch((): null => null);
+    if (isProblemDetails(errorData)) throw new RequestError(errorData);
+    throw new Error(ERROR_MESSAGES.USER_FEEDS_FETCH_FAILED);
+  }
+
+  const data: unknown = await response.json();
+  if (!isFeedListResponse(data)) {
+    throw new Error(ERROR_MESSAGES.INVALID_USER_FEEDS_RESPONSE);
+  }
+  return data;
+};
+
+export interface RelationshipsRequest {
+  readonly userId: string;
+  readonly list: RelationshipList;
+  readonly cursor?: string | null;
+  readonly size?: number;
+  readonly signal?: AbortSignal;
 }
 
-const isProfileIdentityResponse = (
-  value: unknown,
-): value is ProfileIdentityResponse =>
-  isRecord(value) &&
-  typeof value.id === 'string' &&
-  (value.nickname === null || typeof value.nickname === 'string') &&
-  (value.profileImageUrl === null || typeof value.profileImageUrl === 'string');
+export const getRelationships = async ({
+  userId,
+  list,
+  cursor,
+  size,
+  signal,
+}: RelationshipsRequest): Promise<CursorPage<ProfileMember>> => {
+  const params = new URLSearchParams();
+  if (cursor !== undefined && cursor !== null) params.set('cursor', cursor);
+  if (size !== undefined) params.set('size', String(size));
+  const query = params.toString();
 
-export const getProfileViewer = async (
-  signal: AbortSignal,
-): Promise<ProfileViewer> => {
-  const data = await read(
-    `${API_BASE_URL}/me`,
-    signal,
-    isProfileIdentityResponse,
+  const response = await authFetch(
+    `${userUrl(userId)}/${list}${query ? `?${query}` : ''}`,
+    { signal },
   );
-  return {
-    id: data.id,
-    hasPublicProfile: data.nickname !== null && data.profileImageUrl !== null,
-    editableProfile: isProfileResponse(data) ? data : null,
-  };
+
+  if (response.status === 404) throw new ProfileUnavailableError();
+  if (!response.ok) {
+    const errorData: unknown = await response.json().catch((): null => null);
+    if (isProblemDetails(errorData)) throw new RequestError(errorData);
+    throw new Error(ERROR_MESSAGES.RELATIONSHIPS_FETCH_FAILED);
+  }
+
+  const data: unknown = await response.json();
+  if (!isRelationshipPage(data)) {
+    throw new Error(ERROR_MESSAGES.INVALID_RELATIONSHIPS_RESPONSE);
+  }
+  return data;
 };
-
-export const getMemberProfile = (
-  userId: string,
-  signal: AbortSignal,
-): Promise<MemberProfile> =>
-  read(`${userUrl(userId)}/profile`, signal, isMemberProfile);
-
-const listParams = (cursor: string | null): string => {
-  const params = new URLSearchParams({ size: '20' });
-  if (cursor !== null) params.set('cursor', cursor);
-  return params.toString();
-};
-
-export const getMemberFeeds = (
-  userId: string,
-  cursor: string | null,
-  signal: AbortSignal,
-): Promise<ProfileListPage<Feed>> =>
-  read(
-    `${userUrl(userId)}/feeds?${listParams(cursor)}`,
-    signal,
-    isFeedListResponse,
-  );
-
-export const getRelationships = (
-  userId: string,
-  list: RelationshipList,
-  cursor: string | null,
-  signal: AbortSignal,
-): Promise<ProfileListPage<ProfileMember>> =>
-  read(
-    `${userUrl(userId)}/${list}?${listParams(cursor)}`,
-    signal,
-    isRelationshipPage,
-  );
 
 export const setFollowing = async (
   userId: string,
   following: boolean,
+  signal?: AbortSignal,
 ): Promise<void> => {
   const response = await authFetch(`${userUrl(userId)}/follow`, {
     method: following ? 'PUT' : 'DELETE',
+    signal,
   });
-  if (response.status === 204) return;
+
+  if (response.ok) return;
   if (response.status === 404) throw new ProfileUnavailableError();
-  const problem: unknown = await response.json().catch((): null => null);
-  if (isProblemDetails(problem)) throw new RequestError(problem);
-  throw new Error('팔로우 상태를 바꾸지 못했어요.');
+  const errorData: unknown = await response.json().catch((): null => null);
+  if (isProblemDetails(errorData)) throw new RequestError(errorData);
+  throw new Error(ERROR_MESSAGES.FOLLOW_UPDATE_FAILED);
 };

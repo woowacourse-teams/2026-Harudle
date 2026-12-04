@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RequestError, type ApiRequest } from '../../shared/api';
+import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import {
   getMemberProfile,
   ProfileUnavailableError,
@@ -11,104 +12,78 @@ import { PROFILE_PAGE_COPY } from './copy';
 type FollowAction =
   | { readonly status: 'idle' }
   | { readonly status: 'pending' }
-  | { readonly status: 'error'; readonly message: string }
-  | { readonly status: 'refreshError' };
-
-type ProfileLoad =
-  | { readonly kind: 'initial' }
-  | { readonly kind: 'follow'; readonly previouslyFollowing: boolean };
+  | { readonly status: 'error'; readonly message: string };
 
 interface MemberProfileState {
   readonly request: ApiRequest<MemberProfile>;
   readonly follow: FollowAction;
-  readonly followersRevision: number;
-  readonly reload: () => Promise<void>;
-  readonly retryFollowRefresh: () => Promise<void>;
+  readonly execute: () => Promise<void>;
   readonly toggleFollowing: () => Promise<void>;
 }
 
 const useMemberProfile = (userId: string): MemberProfileState => {
   const [request, setRequest] = useState<ApiRequest<MemberProfile>>({
-    status: 'loading',
+    status: 'idle',
   });
   const [follow, setFollow] = useState<FollowAction>({ status: 'idle' });
-  const [followersRevision, setFollowersRevision] = useState(0);
-  const reader = useRef<AbortController | null>(null);
-  const pending = useRef(false);
-  const mounted = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(
-    async (mode: ProfileLoad): Promise<void> => {
-      reader.current?.abort();
-      const controller = new AbortController();
-      reader.current = controller;
-      if (mode.kind === 'initial') setRequest({ status: 'loading' });
-      try {
-        const data = await getMemberProfile(userId, controller.signal);
-        if (controller.signal.aborted) return;
-        setRequest({ status: 'success', data });
-        setFollow({ status: 'idle' });
-        if (
-          mode.kind === 'follow' &&
-          mode.previouslyFollowing !== data.isFollowing
-        ) {
-          setFollowersRevision((previous): number => previous + 1);
-        }
-      } catch (error: unknown) {
-        if (controller.signal.aborted) return;
-        const accessLost =
-          error instanceof ProfileUnavailableError ||
-          (error instanceof RequestError &&
-            (error.problem.status === 401 || error.problem.status === 403));
-        if (mode.kind === 'follow' && !accessLost) {
-          setFollow({ status: 'refreshError' });
-          return;
-        }
-        setRequest({
-          status: 'error',
-          error:
-            error instanceof Error
-              ? error
-              : new Error(PROFILE_PAGE_COPY.profileError),
-        });
-        setFollow({ status: 'idle' });
-      } finally {
-        if (reader.current === controller) reader.current = null;
+  const execute = useCallback(async (): Promise<void> => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const { signal } = controller;
+
+    setRequest((previous): ApiRequest<MemberProfile> =>
+      previous.status === 'success' ? previous : { status: 'loading' },
+    );
+    try {
+      const data = await getMemberProfile(userId, signal);
+      if (signal.aborted) return;
+      setRequest({ status: 'success', data });
+    } catch (error: unknown) {
+      if (signal.aborted) return;
+      const accessLost =
+        error instanceof ProfileUnavailableError ||
+        (error instanceof RequestError &&
+          (error.problem.status === 401 || error.problem.status === 403));
+      // 이미 보여 준 프로필이 있으면 다시 조회 실패는 무시하고 화면을 유지한다.
+      setRequest((previous): ApiRequest<MemberProfile> =>
+        previous.status === 'success' && !accessLost
+          ? previous
+          : {
+              status: 'error',
+              error:
+                error instanceof Error
+                  ? error
+                  : new Error(ERROR_MESSAGES.MEMBER_PROFILE_FETCH_FAILED),
+            },
+      );
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
       }
-    },
-    [userId],
-  );
-
-  const reload = useCallback(
-    (): Promise<void> => load({ kind: 'initial' }),
-    [load],
-  );
+    }
+  }, [userId]);
 
   useEffect((): (() => void) => {
-    mounted.current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void reload();
-    return (): void => {
-      mounted.current = false;
-      reader.current?.abort();
-    };
-  }, [reload]);
+    void execute();
+    return (): void => abortControllerRef.current?.abort();
+  }, [execute]);
 
   const toggleFollowing = async (): Promise<void> => {
-    if (
-      pending.current ||
-      follow.status === 'refreshError' ||
-      request.status !== 'success'
-    )
-      return;
+    if (follow.status === 'pending' || request.status !== 'success') return;
     const previouslyFollowing = request.data.isFollowing;
-    pending.current = true;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setFollow({ status: 'pending' });
     try {
-      await setFollowing(userId, !previouslyFollowing);
-      if (mounted.current) await load({ kind: 'follow', previouslyFollowing });
+      await setFollowing(userId, !previouslyFollowing, controller.signal);
+      if (controller.signal.aborted) return;
+      await execute();
+      setFollow({ status: 'idle' });
     } catch (error: unknown) {
-      if (!mounted.current) return;
+      if (controller.signal.aborted) return;
       if (error instanceof ProfileUnavailableError) {
         setRequest({ status: 'error', error });
         setFollow({ status: 'idle' });
@@ -123,35 +98,16 @@ const useMemberProfile = (userId: string): MemberProfileState => {
         });
       }
     } finally {
-      pending.current = false;
-    }
-  };
-
-  const retryFollowRefresh = async (): Promise<void> => {
-    if (
-      pending.current ||
-      follow.status !== 'refreshError' ||
-      request.status !== 'success'
-    )
-      return;
-    pending.current = true;
-    setFollow({ status: 'pending' });
-    try {
-      await load({
-        kind: 'follow',
-        previouslyFollowing: request.data.isFollowing,
-      });
-    } finally {
-      pending.current = false;
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     }
   };
 
   return {
     request,
     follow,
-    followersRevision,
-    reload,
-    retryFollowRefresh,
+    execute,
     toggleFollowing,
   };
 };

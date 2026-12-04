@@ -42,7 +42,7 @@ const prepareDialogs = (): void => {
 };
 
 describe('하단 메뉴의 로그인 안내', () => {
-  it.each(['네컷 모아보기', '마이페이지'])(
+  it.each(['네컷 모아보기', '프로필'])(
     '비로그인 사용자가 %s을 누르면 이동 없이 안내하고 둘러보기로 닫는다',
     async (label) => {
       const user = userEvent.setup();
@@ -63,7 +63,7 @@ describe('하단 메뉴의 로그인 안내', () => {
     const user = userEvent.setup();
     render(<BottomNavigation />);
     prepareDialogs();
-    await user.click(screen.getByRole('button', { name: '마이페이지' }));
+    await user.click(screen.getByRole('button', { name: '프로필' }));
     const dialog = screen.getByRole('dialog');
     await user.click(screen.getByRole('button', { name: '로그인하기' }));
     expect(dialog).not.toHaveAttribute('open');
@@ -79,7 +79,7 @@ describe('하단 메뉴의 로그인 안내', () => {
 
   it.each([
     { label: '네컷 모아보기', path: '/album' },
-    { label: '마이페이지', path: '/mypage' },
+    { label: '프로필', path: '/mypage' },
   ])('로그인 완료 표시가 있으면 $label로 이동한다', async ({ label, path }) => {
     localStorage.setItem('harudle.has-completed-oauth', 'true');
     const user = userEvent.setup();

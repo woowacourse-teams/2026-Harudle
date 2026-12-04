@@ -1,6 +1,5 @@
 import { css } from '@emotion/react';
 import { useRef } from 'react';
-import { useNavigate } from 'react-router';
 import moreIcon from '../../assets/icons/feed-more.svg';
 import deleteIcon from '../../assets/icons/delete.svg';
 import type { Character } from '../../domain/character/character';
@@ -14,14 +13,13 @@ import useCharacterDelete from './useCharacterDelete';
 
 interface CharacterOptionsButtonProps {
   readonly characterId: Character['id'];
-  readonly listPath: string;
+  readonly onDeleted: () => void;
 }
 
 const CharacterOptionsButton = ({
   characterId,
-  listPath,
+  onDeleted,
 }: CharacterOptionsButtonProps) => {
-  const navigate = useNavigate();
   const { addToast } = useToastContext();
   const menuRef = useRef<BottomSheetHandle>(null);
   const confirmRef = useRef<ModalHandle>(null);
@@ -41,7 +39,7 @@ const CharacterOptionsButton = ({
           { type: 'success', message: CHARACTER_EDIT_COPY.deleted },
           2000,
         );
-        void navigate(listPath, { replace: true });
+        onDeleted();
       },
     });
   };
