@@ -19,6 +19,8 @@ import com.harudle.block.repository.BlockRepository;
 import com.harudle.block.repository.BlockSnapshot;
 import com.harudle.block.service.exception.BlockTargetNotFoundException;
 import com.harudle.block.service.exception.BlockUnavailableException;
+import com.harudle.common.persistence.DeadlockRetryProperties;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.common.persistence.PostgresTransactionLockTimeout;
 import com.harudle.follow.service.port.FollowRelationshipRemover;
 import com.harudle.profile.service.port.PublicProfileReader;
@@ -41,6 +43,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class BlockServiceTest {
@@ -61,6 +64,7 @@ class BlockServiceTest {
     void setUp() {
         service = new BlockService(repository, policy, lockTimeout, publicationGuard, pushOutbox, followRelationships,
                 readers, new BlockCursorCodec(),
+                new DeadlockRetryingTransactions(mock(PlatformTransactionManager.class), DeadlockRetryProperties.defaults()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

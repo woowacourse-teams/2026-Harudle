@@ -33,6 +33,7 @@ import com.harudle.generation.diary.service.port.ImageUrlProvider;
 import com.harudle.generation.diary.service.port.dto.ImageAccessUrl;
 import com.harudle.generation.usage.domain.GenerationUsage;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -143,7 +144,23 @@ class LoadTestDiaryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.delayMs").value(30000))
                 .andExpect(jsonPath("$.output").value("test-image"))
-                .andExpect(jsonPath("$.execution").value("db-queue"));
+                .andExpect(jsonPath("$.execution").value("db-queue"))
+                .andExpect(jsonPath("$.pushSender").value("fcm"))
+                .andExpect(jsonPath("$.pushEnabled").value(false))
+                .andExpect(jsonPath("$.likeDigestWindowSeconds").value(600));
+    }
+
+    @Test
+    void reportsFakePushSenderForPushLoadTests() {
+        var controller = new LoadTestDiaryController(mock(LoadTestDiaryCreationService.class),
+                mock(AuthenticatedUserIdResolver.class), mock(DiaryResponseAssembler.class),
+                mock(UserRepository.class), " FAKE ", true, Duration.ofMinutes(1));
+
+        var status = controller.status().getBody();
+
+        assertThat(status.pushSender()).isEqualTo("fake");
+        assertThat(status.pushEnabled()).isTrue();
+        assertThat(status.likeDigestWindowSeconds()).isEqualTo(60);
     }
 
     @ParameterizedTest

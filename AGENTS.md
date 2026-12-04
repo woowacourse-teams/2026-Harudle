@@ -72,6 +72,14 @@ flowchart TB
 - 피드 `shareUrl`의 `/feeds/{feedId}` 형식은 유지한다. Nginx가 알려진 공유 수집기만 공개 OG HTML로 연결한다.
   고정 JPEG는 매 요청 익명 공개 여부를 검사한다. CDN과 배포 조건은 [피드 공유 미리보기](backend/docs/feed-open-graph.md)를 따른다.
 
+- 좋아요와 댓글 알림은 인앱 기록과 함께 기존 `notification_outbox`와 푸시 워커로 보낸다(V49). 좋아요는 피드마다
+  첫 좋아요부터 `HARUDLE_PUSH_LIKE_DIGEST_WINDOW`(기본 `10m`) 동안 `like_push_digests`에 모아 한 번 보내고,
+  댓글은 피드 작성자와 댓글 참여자 모두에게 인원 제한 없이 댓글마다 보낸다. 끝난 작업과 닫힌 묶음은 매일 05:00(KST)에
+  보관 기간 `HARUDLE_PUSH_CLEANUP_RETENTION`(기본 `7d`)이 지난 것만 지운다(V50 인덱스).
+  재시도 기한 기준은 `deadline_base_at`이다. V49는 한 트랜잭션이라 전체가 `notification_outbox`의 `ACCESS EXCLUSIVE`
+  잠금 아래에서 실행되므로 배포 전 행 수를 확인한다. 잠금 순서, 교착 상태 재시도, 이전 배포본으로 되돌릴 때의 미발송 작업 취소는
+  [백엔드 안내](backend/README.md#좋아요와-댓글-푸시)와 [배포 안내](deploy/README.md#좋아요와-댓글-푸시)를 따른다.
+
 ## 실행 자원과 설정 위치
 
 만료된 Refresh Token은 전용 스케줄러가 매일 한국 시간 새벽 4시에 삭제한다.
@@ -106,6 +114,13 @@ DB 구조 정보로 확인한다. 사용자 테이블의 전체 COUNT나 JOIN은
 
 두 컨테이너의 재시작 정책은 `unless-stopped`다. 이미지 처리·동시 실행 수·
 임시 파일 사용량을 바꿀 때는 위 메모리 제한을 함께 고려한다.
+
+FCM 푸시 워커 수는 `HARUDLE_PUSH_WORKER_COUNT`(기본 `4`)로 정하며 푸시 스케줄러 스레드 수도 같은 값을 쓴다.
+1 미만이면 앱 시작에 실패한다. 바꾸면 백엔드 컨테이너를 재생성한다. 2026-12-03 prod 발송 기록 측정으로
+600건을 60초 안에 보내는 기준의 적정값을 6으로 계산했지만, dev 부하 테스트 전이라 서버 `.env`에는 적용하지 않았다.
+dev 부하 테스트는 `HARUDLE_PUSH_SENDER=fake`로 FCM 대신 400~600ms를 기다리는 가짜 발송기를 쓴다.
+Firebase를 초기화하지 않으며 `DEPLOY_ENV=dev`가 아니면 앱 시작에 실패한다. 서버 `.env`에는 적용하지 않았다.
+근거와 절차는 [deploy/README.md](deploy/README.md#푸시-발송-워커-설정)를 따른다.
 
 이미지 비동기 작업 처리기는 같은 백엔드 앱 안에서 앱 시작 시 항상 등록된다.
 `GENERATION_WORKER_CONCURRENCY`로 백엔드 한 대의 동시 실행 수를 정한다.
@@ -247,8 +262,11 @@ S3 prefix 변경은 기존 DB의 이미지·참조 이미지 Object Key를 자�
   Node.js는 24, pnpm은 11.20.0이다. 실제 앱은 배포 이미지 안의 런타임을 사용한다.
   현재 프론트엔드는 React 정적 파일을 제공하는 Nginx이며 Node.js SSR 전환은 적용하지 않았다.
 - `/opt/harudle/.env`는 기존 Dev 값을 복사한 뒤 DB 주소를 사설 IP로 변경했다.
-  소유자는 `root:root`, 권한은 `600`이다. `HARUDLE_PUSH_FCM_ENABLED=false`와
-  `FIREBASE_PROJECT_ID=harudle-2ef80`도 설정했다. 환경 변수 변경은 컨테이너 재생성 후 적용된다.
+  소유자는 `root:root`, 권한은 `600`이다. 구축 당시 `HARUDLE_PUSH_FCM_ENABLED=false`와
+  `FIREBASE_PROJECT_ID=harudle-2ef80`을 설정했다. 2026-12-03 확인 기준 dev와 prod 모두
+  `HARUDLE_PUSH_FCM_ENABLED=true`이며 실행 중인 백엔드 컨테이너에도 같은 값이 적용돼 있다.
+  두 환경은 같은 Firebase 프로젝트를 쓴다. `HARUDLE_PUSH_SENDER`와 `HARUDLE_PUSH_WORKER_COUNT`는 두 서버 모두
+  설정하지 않아 기본값(`fcm`, `4`)을 쓴다. 환경 변수 변경은 컨테이너 재생성 후 적용된다.
 - WIF 파일은 기존 Dev에서 `/etc/harudle/gcp/gcp-wif.json`으로 복사했다.
   소유자는 `root:10001`, 권한은 `640`이다. 백엔드 사용자 `10001:10001`이 읽을 수 있고,
   컨테이너의 `/var/run/harudle/gcp-wif.json`에 읽기 전용으로 마운트된다.

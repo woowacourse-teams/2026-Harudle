@@ -9,6 +9,7 @@ import com.harudle.feed.service.dto.FeedPageResult;
 import com.harudle.feed.service.dto.FeedResult;
 import com.harudle.profile.service.port.PublicProfileReader;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -107,5 +108,42 @@ public class FeedListService {
                 liked.contains(feed.id()), feed.authorId().equals(viewerId)
         )).toList();
         return new FeedPageResult(items, nextCursor, nextCursor != null);
+    }
+
+    /** 피드 ID들 중 이 사람에게 보여도 되는 것. 기준은 getByIds와 같다. 검색이 글을 밖으로 보내기 전에 거를 때 쓴다. */
+    public Set<UUID> visibleIds(@Nullable UUID viewerId, Collection<UUID> feedIds) {
+        List<FeedSnapshot> visible = feeds.findVisibleByIds(feedIds, viewerId);
+        Set<UUID> authors = visible.stream().map(FeedSnapshot::authorId).collect(Collectors.toSet());
+        Map<UUID, PublicProfileReader.Profile> profiles = authors.isEmpty() ? Map.of()
+                : collaborators.profiles().readAll(authors);
+        return visible.stream().filter(feed -> profiles.containsKey(feed.authorId()))
+                .map(FeedSnapshot::id).collect(Collectors.toSet());
+    }
+
+    /** 검색이 정한 순서대로, 이 사람에게 보여도 되는 피드만 최대 size개 돌려준다. 다음 페이지는 없다. */
+    public FeedPageResult getByIds(@Nullable UUID viewerId, List<UUID> orderedFeedIds, int size) {
+        if (size < 1 || size > 50) {
+            throw new IllegalArgumentException("목록 조회 조건이 올바르지 않습니다.");
+        }
+        Map<UUID, FeedSnapshot> visible = feeds.findVisibleByIds(orderedFeedIds, viewerId).stream()
+                .collect(Collectors.toMap(FeedSnapshot::id, feed -> feed));
+        List<FeedSnapshot> candidates = orderedFeedIds.stream().distinct()
+                .map(visible::get).filter(Objects::nonNull).toList();
+        Set<UUID> authors = candidates.stream().map(FeedSnapshot::authorId).collect(Collectors.toSet());
+        Map<UUID, PublicProfileReader.Profile> profiles = authors.isEmpty() ? Map.of()
+                : collaborators.profiles().readAll(authors);
+        List<FeedSnapshot> page = candidates.stream()
+                .filter(feed -> profiles.containsKey(feed.authorId())).limit(size).toList();
+        Set<UUID> feedIds = page.stream().map(FeedSnapshot::id).collect(Collectors.toSet());
+        Set<UUID> liked = viewerId == null || page.isEmpty() ? Set.of()
+                : collaborators.likes().findLikedFeedIds(viewerId, feedIds);
+        Map<Long, CategoryReader.Category> categories = new HashMap<>();
+        List<FeedResult> items = page.stream().map(feed -> new FeedResult(
+                feed.id(), profiles.get(feed.authorId()),
+                categories.computeIfAbsent(feed.categoryId(), id -> collaborators.categories().get(id)),
+                feed.imageObjectKey(), feed.publishedAt(), feed.likeCount(), feed.commentCount(),
+                liked.contains(feed.id()), feed.authorId().equals(viewerId)
+        )).toList();
+        return new FeedPageResult(items, null, false);
     }
 }

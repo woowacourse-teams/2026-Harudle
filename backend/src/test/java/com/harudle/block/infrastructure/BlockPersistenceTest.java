@@ -14,6 +14,7 @@ import com.harudle.block.service.BlockCursorCodec;
 import com.harudle.block.service.BlockInteractionPolicy;
 import com.harudle.block.service.BlockService;
 import com.harudle.block.service.exception.BlockTargetNotFoundException;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.common.persistence.PostgresTransactionLockTimeout;
 import com.harudle.common.testdata.DevTestDataVisibility;
 import com.harudle.follow.repository.FollowWriteRepository;
@@ -68,8 +69,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({JpaBlockRepository.class, BlockService.class, BlockInteractionPolicy.class, BlockCursorCodec.class,
         PostgresTransactionLockTimeout.class, PostgresFeedPushPublicationGuard.class, JpaFeedPushOutbox.class,
-        DevTestDataVisibility.class, FollowWriteRepository.class, FollowWriteService.class,
-        BlockPersistenceTest.ClockConfiguration.class})
+        DeadlockRetryingTransactions.class, DevTestDataVisibility.class, FollowWriteRepository.class,
+        FollowWriteService.class, BlockPersistenceTest.ClockConfiguration.class})
 class BlockPersistenceTest extends BlockDatabaseTestSupport {
     private static final Instant NOW = Instant.parse("2026-10-22T00:00:00Z");
     @Autowired private BlockService service;

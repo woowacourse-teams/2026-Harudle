@@ -92,7 +92,7 @@ class MemberTransferTest(unittest.TestCase):
     def test_command_line_export_and_receive_work_without_local_aws_cli(self):
         source = Path(__file__).resolve().parent
         for machine in [self.local.parent, self.remote.parent]:
-            for name in ['ec2.py', 'transfer.py', 'assets.py', 'cleanup.py', 'prepare.py']:
+            for name in ['ec2.py', 'transfer.py', 'assets.py', 'cleanup.py', 'prepare.py', 'push.py']:
                 (machine / name).write_bytes((source / name).read_bytes())
             (machine / 'runs').mkdir()
         remote = self.remote.parent / 'runs' / 'smoke1'

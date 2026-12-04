@@ -6,6 +6,7 @@ import com.harudle.feed.query.FeedSort;
 import com.harudle.generation.diary.domain.GenerationStatus;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -101,5 +102,22 @@ public class FeedListRepository {
             }
         }
         return query.getResultList();
+    }
+
+    /** 검색 결과 피드 ID들 중 이 사람에게 보여도 되는 피드. 공개 기준은 목록과 같고, 순서는 호출자가 정한다. */
+    public List<FeedSnapshot> findVisibleByIds(Collection<UUID> feedIds, @Nullable UUID viewerId) {
+        if (feedIds.isEmpty()) {
+            return List.of();
+        }
+        var hql = new StringBuilder(SELECT_ACTIVE);
+        if (visibility.enabled()) {
+            hql.append(DevTestDataVisibility.VISIBLE_AUTHOR_HQL);
+        }
+        hql.append(" AND feed.id IN :feedIds");
+        return entityManager.createQuery(hql.toString(), FeedSnapshot.class)
+                .setParameter("succeeded", GenerationStatus.SUCCEEDED)
+                .setParameter("viewerId", viewerId)
+                .setParameter("feedIds", feedIds)
+                .getResultList();
     }
 }

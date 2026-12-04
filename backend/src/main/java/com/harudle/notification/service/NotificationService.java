@@ -118,7 +118,7 @@ public class NotificationService {
         String prefix = actor == null ? "탈퇴한 회원이 " : actor.nickname() + "님이 ";
         String action = switch (notification.type()) {
             case LIKE -> "좋아요를 눌렀습니다.";
-            case COMMENT -> "댓글을 남겼습니다.";
+            case COMMENT -> notification.recipientIsFeedAuthor() ? "댓글을 남겼습니다." : "참여한 피드에 댓글을 남겼습니다.";
         };
         return new NotificationResult(notification.id(), notification.type(), notification.feedId(), actor,
                 prefix + action, notification.createdAt(), notification.readAt() != null);

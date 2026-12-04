@@ -9,9 +9,9 @@ import org.junit.jupiter.api.Test;
 
 class DatabaseLockPropertiesTest {
     @Test
-    @DisplayName("설정이 없으면 잠금 대기 상한은 1초다")
-    void defaultsToOneSecond() {
-        assertThat(new DatabaseLockProperties(null).interactionLockTimeout()).isEqualTo(Duration.ofSeconds(1));
+    @DisplayName("설정이 없으면 잠금 대기 상한은 2초다")
+    void defaultsToTwoSeconds() {
+        assertThat(new DatabaseLockProperties(null).interactionLockTimeout()).isEqualTo(Duration.ofSeconds(2));
     }
 
     @Test
