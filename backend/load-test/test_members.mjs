@@ -53,7 +53,7 @@ function runner(mode = 'peak', env = {}) {
   });
   vm.runInContext(source, context);
   // Verify visit routing independently of the HTTP actions inside each journey.
-  vm.runInContext('journey = (name) => journeys.push(name)', context);
+  vm.runInContext('const executeJourney = journey; journey = (name) => journeys.push(name)', context);
   return {
     metrics, selected, warnings, context,
     visit(iteration) {
@@ -71,7 +71,8 @@ test('200 peak visits retain all members, action counts and strict thresholds', 
   const counts = {};
   for (const name of r.context.journeys) counts[name] = (counts[name] || 0) + 1;
   assert.deepEqual(counts, { create_publish: 20, records: 100, browse: 160, react: 60 });
-  assert.equal(vm.runInContext('options.thresholds.business_requests[0]', r.context), 'count==1420');
+  assert.equal(vm.runInContext('options.thresholds.business_requests[0]', r.context), 'count==1580');
+  assert.equal(vm.runInContext('options.thresholds["business_requests{api:GET users/:id/profile}"][0]', r.context), 'count==160');
   assert.equal(vm.runInContext('options.thresholds.member_visits[0]', r.context), 'count==200');
   assert.equal(vm.runInContext('options.thresholds.dropped_iterations[0]', r.context), 'count==0');
 });
@@ -88,6 +89,7 @@ test('mixed visits use all 1200 members with the original action proportions', (
   assert.equal(vm.runInContext('options.scenarios.feed_read_20.rate', r.context), 20);
   assert.equal(vm.runInContext('options.scenarios.feed_read_20.startTime', r.context), '5m');
   assert.equal(vm.runInContext('options.thresholds["feed_read_requests{stage:20}"][0]', r.context), 'count==12000');
+  assert.equal(vm.runInContext('options.thresholds["business_requests{api:GET users/:id/profile}"][0]', r.context), 'count==960');
   r.context.data = undefined;
   r.visit(1200);
   assert.throws(() => r.visit(1201), /Unexpected extra visit/);
@@ -174,7 +176,51 @@ test('smoke keeps four selected members and rejects an extra visit', () => {
   for (let i = 0; i < 4; i++) r.visit(i);
   assert.deepEqual(r.selected, [0, 40, 160, 190]);
   assert.equal(r.metrics.member_visits.length, 4);
+  assert.equal(vm.runInContext('options.thresholds.business_requests[0]', r.context), 'count==30');
+  assert.equal(vm.runInContext('options.thresholds["business_requests{api:GET users/:id/profile}"][0]', r.context), 'count==2');
   assert.throws(() => r.visit(4), /Unexpected extra visit/);
+});
+
+test('browsing measures the selected feed author profile and checks both follow counts', () => {
+  const authorId = '00000000-0000-0000-0000-000000000001';
+  const profile = { id: authorId, followerCount: 3, followingCount: 0 };
+  for (const [body, success] of [
+    [profile, true],
+    [{ ...profile, id: 'another-member' }, false],
+    [{ ...profile, followerCount: -1 }, false],
+    [{ ...profile, followingCount: undefined }, false],
+  ]) {
+    const r = runner('smoke');
+    const session = { accessToken: 'test-access', csrfToken: 'test-csrf' };
+    r.context.data = { categoryId: 10, sessions: { 40: session } };
+    const responses = {
+      'GET categories': [{ id: 10 }],
+      'GET feeds latest': {
+        items: Array.from({ length: 20 }, (_, id) => ({ id })), hasNext: true, nextCursor: 'cursor',
+      },
+      'GET feeds next': { items: [{ id: 20 }] },
+      'GET feeds popular': { items: [{ id: 7 }] },
+      'GET feeds/:id': { id: 7, author: { id: authorId } },
+      'GET users/:id/profile': body,
+    };
+    const profileCalls = [];
+    r.context.http.request = (method, url, payload, options) => {
+      const name = options.tags.name;
+      if (name === 'GET users/:id/profile') {
+        profileCalls.push({ method, url, payload, auth: options.headers.Authorization, kind: options.tags.kind });
+      }
+      return { status: 200, timings: { duration: 10 }, json: () => responses[name] };
+    };
+    vm.runInContext("journey = (name, action) => { if (name === 'browse') executeJourney(name, action); }", r.context);
+    r.visit(1);
+    assert.deepEqual(profileCalls, [{
+      method: 'GET', url: `http://127.0.0.1/api/v1/users/${authorId}/profile`, payload: null,
+      auth: 'Bearer test-access', kind: 'business',
+    }]);
+    assert.equal(r.metrics.business_requests.length, 6);
+    assert.equal(r.metrics.business_requests.tags.at(-1).api, 'GET users/:id/profile');
+    assert.deepEqual(r.metrics.journey_success, [success]);
+  }
 });
 
 test('slow ordinary requests log API timing without secrets or response bodies', () => {

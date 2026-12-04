@@ -103,6 +103,8 @@ Idempotency-Key: 7e5cc251-fdde-4cc0-a54e-2c8142750609
 
 ### 3.1 인증 및 사용자
 
+회원 프로필, 작성자별 게시물과 팔로우 관계 API는 [회원 프로필과 팔로우 API 명세](<회원 프로필과 팔로우 API 명세.md>)를 따른다.
+
 | Method | Endpoint | 인증 | 설명 |
 | --- | --- | ---: | --- |
 | `GET` | `/oauth2/authorization/kakao` | 불필요 | Kakao OAuth 로그인 시작 |
