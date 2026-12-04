@@ -2,7 +2,6 @@ import { css } from '@emotion/react';
 import type { Notification } from '../../domain/notifications/notifications';
 import profileFallbackImage from '../../assets/images/profile-fallback.svg';
 import likeIcon from '../../assets/icons/notification-like.svg';
-import commentIcon from '../../assets/icons/notification-comment.svg';
 import { formatPublishedAt } from '../../shared/feed/formatPublishedAt';
 import { theme } from '../../styles/theme';
 
@@ -47,13 +46,9 @@ const NotificationItem = ({
                 event.currentTarget.src = profileFallbackImage;
             }}
           />
-          <span
-            css={[
-              kindStyle,
-              notification.type === 'LIKE' ? likeKindStyle : commentKindStyle,
-            ]}
-            aria-hidden="true"
-          />
+          {notification.type === 'LIKE' && (
+            <span css={likeBadgeStyle} aria-hidden="true" />
+          )}
         </span>
         <span css={messageStyle}>
           {actorName ? (
@@ -116,7 +111,7 @@ const avatarStyle = css`
   background: ${theme.colors.stroke.brandWeak};
 `;
 
-const kindStyle = css`
+const likeBadgeStyle = css`
   position: absolute;
   right: -3px;
   bottom: -2px;
@@ -125,6 +120,7 @@ const kindStyle = css`
   height: 20px;
   border: 2px solid ${theme.colors.background.surface};
   border-radius: 50%;
+  background: ${theme.colors.background.criticalSolid};
   &::before {
     content: '';
     position: absolute;
@@ -132,18 +128,6 @@ const kindStyle = css`
     background-color: ${theme.colors.foreground.onBrand};
     -webkit-mask: url(${likeIcon}) center / contain no-repeat;
     mask: url(${likeIcon}) center / contain no-repeat;
-  }
-`;
-
-const likeKindStyle = css`
-  background: ${theme.colors.background.criticalSolid};
-`;
-
-const commentKindStyle = css`
-  background: ${theme.colors.background.brandStrong};
-  &::before {
-    -webkit-mask-image: url(${commentIcon});
-    mask-image: url(${commentIcon});
   }
 `;
 
