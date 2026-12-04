@@ -94,6 +94,12 @@ const FEED_LIST = {
   INVALID_FEED_LIST_RESPONSE: 'FeedList 응답 형식이 일치하지 않습니다.',
 } as const;
 
+const FEED_SEARCH = {
+  FEED_SEARCH_FETCH_FAILED:
+    '검색 결과를 불러오지 못했어요. 다시 시도해 주세요.',
+  INVALID_FEED_SEARCH_RESPONSE: 'FeedSearch 응답 형식이 일치하지 않습니다.',
+} as const;
+
 const FEED_ACTIONS = {
   FEED_PUBLISH_FAILED: '피드에 올리지 못했어요. 다시 시도해 주세요.',
   INVALID_FEED_PUBLISH_RESPONSE: 'FeedPublish 응답 형식이 일치하지 않습니다.',
@@ -206,6 +212,7 @@ export const ERROR_MESSAGES = {
   ...DIARY_DETAIL,
   ...MONTHLY_DIARIES,
   ...FEED_LIST,
+  ...FEED_SEARCH,
   ...FEED_DETAIL,
   ...FEED_COMMENTS,
   ...FEED_ACTIONS,
