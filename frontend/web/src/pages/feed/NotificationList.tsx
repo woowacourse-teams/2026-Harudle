@@ -1,9 +1,11 @@
 import { css } from '@emotion/react';
+import { useId } from 'react';
 import type { Notification } from '../../domain/notifications/notifications';
 import ActionButton from '../../shared/ActionButton';
 import { theme } from '../../styles/theme';
 import type { NotificationsState } from './useNotifications';
 import NotificationItem from './NotificationItem';
+import { groupNotifications } from './groupNotifications';
 import { FEED_COPY } from './copy';
 
 interface NotificationListProps extends Pick<
@@ -23,6 +25,7 @@ const NotificationList = ({
   onSelect,
   isBusy,
 }: NotificationListProps) => {
+  const groupIdPrefix = useId();
   if (request.status === 'idle' || request.status === 'loading')
     return <div css={feedbackStyle} aria-busy="true" />;
 
@@ -45,16 +48,27 @@ const NotificationList = ({
 
   return (
     <>
-      <ul>
-        {items.map((notification) => (
-          <NotificationItem
-            key={notification.id}
-            notification={notification}
-            onSelect={onSelect}
-            disabled={isBusy}
-          />
-        ))}
-      </ul>
+      {groupNotifications(items).map((group) => (
+        <section
+          key={group.title}
+          css={groupStyle}
+          aria-labelledby={`${groupIdPrefix}-${group.title}`}
+        >
+          <h3 id={`${groupIdPrefix}-${group.title}`} css={groupTitleStyle}>
+            {group.title}
+          </h3>
+          <ul>
+            {group.items.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                onSelect={onSelect}
+                disabled={isBusy}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
       {loadMoreRequest.status === 'error' && (
         <p css={errorStyle} role="alert">
           {FEED_COPY.notificationsLoadError}
@@ -94,6 +108,19 @@ const feedbackStyle = css`
   line-height: 21px;
   text-align: center;
   color: ${theme.colors.foreground.neutralMuted};
+`;
+
+const groupStyle = css`
+  & + & {
+    margin-top: 16px;
+  }
+`;
+
+const groupTitleStyle = css`
+  margin: 8px 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
 `;
 
 const moreStyle = css`
