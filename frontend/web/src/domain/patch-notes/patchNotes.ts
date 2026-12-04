@@ -14,8 +14,19 @@ export const PATCH_NOTES: readonly PatchNote[] = [
     version: '2.11.0',
     items: [
       {
-        title: '업데이트 소식',
-        description: '새 버전이 나오면 앱을 열 때 바뀐 점을 한 번 알려드려요.',
+        title: '프로필',
+        description:
+          '하단 설정 탭이 프로필로 바뀌고, 설정은 프로필 화면에서 열 수 있어요.',
+      },
+      {
+        title: '팔로우',
+        description:
+          '다른 회원을 팔로우하고 팔로워와 팔로잉 목록을 볼 수 있어요.',
+      },
+      {
+        title: '읽지 않은 알림 수',
+        description:
+          '종 아이콘에서 읽지 않은 알림이 몇 개인지 바로 볼 수 있어요.',
       },
     ],
   },
