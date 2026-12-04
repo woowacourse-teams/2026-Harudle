@@ -29,6 +29,7 @@ jest.mock('./domain/legal/agreements', () => ({
   ): Promise<AgreementStatus> => mockGetStatus(...args),
 }));
 jest.mock('./pages/feed/guest-trial/GuestTrialNotice', () => () => null);
+jest.mock('./shared/PatchNoteModal', () => () => null);
 jest.mock('./shared/LoadingSpinner', () => () => <p>확인 중</p>);
 const allowed: AgreementStatus = {
   minimumAge: 14,
