@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.harudle.auth.application.NicknameChangeService;
+import com.harudle.auth.application.ProfileImageStorageException;
 import com.harudle.auth.domain.OAuthAccount;
 import com.harudle.auth.domain.OAuthProvider;
 import com.harudle.auth.domain.User;
@@ -256,6 +257,60 @@ class DefaultPublicProfileReaderTest extends AuthJpaTestSupport {
         PublicProfileReader.Profile defaultProfile = reader.readAll(Set.of(user.getId())).get(user.getId());
         assertThat(defaultProfile.profileImageUrl()).isEqualTo(imageUrl(7));
         assertThat(defaultProfile.profileImageUrlExpiresAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("대체 이미지 허용 일괄 조회는 서명에 실패한 회원만 저장된 기본 이미지로 표시한다")
+    void fallsBackOnlyForFailedProfileInOneQuery() {
+        User failed = saveProfile("신나는 토끼", 3);
+        User signed = saveProfile("배고픈 판다", 5);
+        String failedKey = saveUploadedImage(failed);
+        String signedKey = saveUploadedImage(signed);
+        when(storage.createAccessUrl(failedKey))
+                .thenThrow(new ProfileImageStorageException("서명 실패", failedKey, null));
+        URI signedUrl = URI.create("https://s3.example/profile.webp?signature=ok");
+        Instant expiresAt = CREATED_AT.plusSeconds(900);
+        when(storage.createAccessUrl(signedKey)).thenReturn(new ImageAccessUrl(signedUrl, expiresAt));
+        entityManager.clear();
+        statistics.clear();
+
+        var profiles = reader.readAllWithDefaultImageFallback(Set.of(failed.getId(), signed.getId()));
+
+        assertThat(profiles).containsOnlyKeys(failed.getId(), signed.getId())
+                .containsEntry(failed.getId(), new PublicProfileReader.Profile(
+                        failed.getId(), "신나는 토끼", imageUrl(3), null))
+                .containsEntry(signed.getId(), new PublicProfileReader.Profile(
+                        signed.getId(), "배고픈 판다", signedUrl, expiresAt));
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("기존 공개 프로필 조회는 사진 주소 발급 오류를 그대로 전달한다")
+    void propagatesStorageErrorForExistingRead() {
+        User user = saveProfile("신나는 토끼", 3);
+        String key = saveUploadedImage(user);
+        var error = new ProfileImageStorageException("서명 실패", key, null);
+        when(storage.createAccessUrl(key)).thenThrow(error);
+
+        assertThatThrownBy(() -> reader.readAll(Set.of(user.getId()))).isSameAs(error);
+    }
+
+    @Test
+    @DisplayName("대체 이미지 허용 조회도 저장소 장애가 아닌 잘못된 이미지 경로 오류는 그대로 전달한다")
+    void propagatesInvalidImageKeyEvenWithFallbackEnabled() {
+        User user = saveProfile("신나는 토끼", 3);
+        String key = "harudle/profile-images/prod/" + user.getId() + "/" + UUID.randomUUID() + ".webp";
+        jdbcTemplate.update("UPDATE users SET profile_image_object_key = ? WHERE id = ?", key, user.getId());
+        var error = new IllegalArgumentException("다른 환경의 이미지 경로");
+        when(storage.createAccessUrl(key)).thenThrow(error);
+
+        assertThatThrownBy(() -> reader.readAllWithDefaultImageFallback(Set.of(user.getId()))).isSameAs(error);
+    }
+
+    private String saveUploadedImage(User user) {
+        String key = "harudle/profile-images/dev/" + user.getId() + "/" + UUID.randomUUID() + ".webp";
+        jdbcTemplate.update("UPDATE users SET profile_image_object_key = ? WHERE id = ?", key, user.getId());
+        return key;
     }
 
     private User saveProfile(String nickname, int imageCode) {

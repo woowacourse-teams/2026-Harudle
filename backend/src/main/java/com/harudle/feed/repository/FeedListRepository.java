@@ -54,12 +54,24 @@ public class FeedListRepository {
             FeedSort sort, @Nullable Long categoryId, @Nullable FeedCursor cursor, int limit,
             @Nullable UUID viewerId
     ) {
+        return findAfter(sort, categoryId, cursor, limit, viewerId, null);
+    }
+
+    public List<FeedSnapshot> findAuthorAfter(UUID authorId, @Nullable FeedCursor cursor, int limit, UUID viewerId) {
+        return findAfter(FeedSort.LATEST, null, cursor, limit, viewerId, authorId);
+    }
+
+    private List<FeedSnapshot> findAfter(FeedSort sort, @Nullable Long categoryId, @Nullable FeedCursor cursor,
+            int limit, @Nullable UUID viewerId, @Nullable UUID authorId) {
         var hql = new StringBuilder(SELECT_ACTIVE);
         if (visibility.enabled()) {
             hql.append(DevTestDataVisibility.VISIBLE_AUTHOR_HQL);
         }
         if (categoryId != null) {
             hql.append(" AND feed.categoryId = :categoryId");
+        }
+        if (authorId != null) {
+            hql.append(" AND diary.userId = :authorId");
         }
         if (cursor != null) {
             hql.append(" AND ");
@@ -78,6 +90,9 @@ public class FeedListRepository {
         query.setParameter("viewerId", viewerId);
         if (categoryId != null) {
             query.setParameter("categoryId", categoryId);
+        }
+        if (authorId != null) {
+            query.setParameter("authorId", authorId);
         }
         if (cursor != null) {
             query.setParameter("cursorPublishedAt", cursor.publishedAt());

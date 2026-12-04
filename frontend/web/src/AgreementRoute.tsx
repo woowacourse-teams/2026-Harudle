@@ -9,6 +9,7 @@ import { RequestError, type ApiRequest } from './shared/api';
 import ActionButton from './shared/ActionButton';
 import GuestTrialNotice from './pages/feed/guest-trial/GuestTrialNotice';
 import LoadingSpinner from './shared/LoadingSpinner';
+import PatchNoteModal from './shared/PatchNoteModal';
 import { theme } from './styles/theme';
 import { CONSENT_COPY } from './pages/consent/copy';
 import { LOGIN_COPY } from './pages/login/copy';
@@ -88,6 +89,7 @@ const AgreementRoute = () => {
   return (
     <>
       <GuestTrialNotice />
+      {request.data && <PatchNoteModal />}
       <Outlet />
     </>
   );

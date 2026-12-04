@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from 'react-router';
+import { isFromApp } from '../../shared/appNavigation';
 
 const useFeedDetailBack = (): (() => void) => {
   const navigate = useNavigate();
@@ -6,12 +7,7 @@ const useFeedDetailBack = (): (() => void) => {
   const state: unknown = location.state;
 
   return (): void => {
-    if (
-      typeof state === 'object' &&
-      state !== null &&
-      'fromFeed' in state &&
-      state.fromFeed === true
-    ) {
+    if (isFromApp(state)) {
       void navigate(-1);
       return;
     }

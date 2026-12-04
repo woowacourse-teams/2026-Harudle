@@ -1,7 +1,5 @@
 import { useRef } from 'react';
 import { Link } from 'react-router';
-import { type ModalHandle } from '../../shared/Modal';
-import ProfileEditModal from './ProfileEditModal';
 import profileFallbackImage from '../../assets/images/profile-fallback.svg';
 import { css } from '@emotion/react';
 import BottomNavigationLayout from '../../shared/BottomNavigationLayout';
@@ -10,7 +8,6 @@ import { theme } from '../../styles/theme';
 import useLogout from './useLogout';
 import SettingError from './SettingError';
 import LoadingSpinner from '../../shared/LoadingSpinner';
-import characterIcon from '../../assets/icons/settings-character.svg';
 import blockedIcon from '../../assets/icons/settings-blocked.svg';
 import feedbackIcon from '../../assets/icons/settings-feedback.svg';
 import termsIcon from '../../assets/icons/settings-terms.svg';
@@ -20,7 +17,6 @@ import logoutIcon from '../../assets/icons/settings-logout.svg';
 import accountIcon from '../../assets/icons/settings-account.svg';
 import chevronIcon from '../../assets/icons/settings-chevron.svg';
 import externalIcon from '../../assets/icons/settings-external.svg';
-import profileChevronIcon from '../../assets/icons/settings-profile-chevron.svg';
 import { LOGIN_PROVIDER_LABELS } from '../login/loginHistory';
 import NotificationToggle from './NotificationToggle';
 import type { NativePushControls } from '../../domain/push/NativePushRegistration';
@@ -47,8 +43,7 @@ const SettingPage = ({ push }: Props) => {
 export default SettingPage;
 
 const SettingPageContent = ({ push }: Props) => {
-  const { profileRequest, updateProfile, refreshProfile } = useProfile();
-  const profileModalRef = useRef<ModalHandle>(null);
+  const { profileRequest, refreshProfile } = useProfile();
   const hasRetriedImage = useRef(false);
   const { request, handleLogout } = useLogout();
   const accountLink = (
@@ -85,62 +80,32 @@ const SettingPageContent = ({ push }: Props) => {
   return (
     <div css={settingPageContentStyle}>
       <div css={profileStyle}>
-        <button
-          type="button"
-          css={profileImageButtonStyle}
-          aria-label="프로필 사진 수정"
-          onClick={() => profileModalRef.current?.open()}
-        >
-          <img
-            css={profileImageStyle}
-            src={profileImageUrl || profileFallbackImage}
-            alt=""
-            onError={(event) => {
-              if (
-                event.currentTarget.getAttribute('src') !== profileFallbackImage
-              ) {
-                event.currentTarget.src = profileFallbackImage;
-                if (!hasRetriedImage.current) {
-                  hasRetriedImage.current = true;
-                  void refreshProfile();
-                }
+        <img
+          css={profileImageStyle}
+          src={profileImageUrl || profileFallbackImage}
+          alt=""
+          onError={(event) => {
+            if (
+              event.currentTarget.getAttribute('src') !== profileFallbackImage
+            ) {
+              event.currentTarget.src = profileFallbackImage;
+              if (!hasRetriedImage.current) {
+                hasRetriedImage.current = true;
+                void refreshProfile();
               }
-            }}
-          />
-        </button>
+            }
+          }}
+        />
         <div css={profileCopyStyle}>
           <strong css={nicknameStyle}>{currentNickname}</strong>
           <span css={providerStyle}>
             {providerLabel} · {name}
           </span>
         </div>
-        <button
-          type="button"
-          css={editProfileButtonStyle}
-          onClick={() => profileModalRef.current?.open()}
-        >
-          프로필 수정
-          <img
-            css={editProfileChevronStyle}
-            src={profileChevronIcon}
-            alt=""
-            aria-hidden="true"
-          />
-        </button>
       </div>
 
       <section css={menuGroupStyle}>
         <h2 css={menuGroupTitleStyle}>내 활동</h2>
-        <Link css={menuRowStyle} to="/setting/characters">
-          <img
-            css={rowIconStyle}
-            src={characterIcon}
-            alt=""
-            aria-hidden="true"
-          />
-          <span>내 캐릭터</span>
-          <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
-        </Link>
         <Link css={menuRowStyle} to="/setting/blocked-users">
           <img css={rowIconStyle} src={blockedIcon} alt="" aria-hidden="true" />
           <span>차단한 사용자</span>
@@ -199,14 +164,6 @@ const SettingPageContent = ({ push }: Props) => {
           <div css={logoutErrorStyle}>{request.error.message}</div>
         )}
       </section>
-      <ProfileEditModal
-        ref={profileModalRef}
-        profile={profileRequest.data}
-        onSaved={(profile) => {
-          hasRetriedImage.current = false;
-          updateProfile(profile);
-        }}
-      />
     </div>
   );
 };
@@ -262,22 +219,8 @@ const profileStyle = css`
   padding: 7px 0 11px;
 `;
 
-const profileImageButtonStyle = css`
-  display: flex;
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-`;
-
 const profileImageStyle = css`
+  flex-shrink: 0;
   width: 49px;
   height: 49px;
   border-radius: 50%;
@@ -312,26 +255,6 @@ const providerStyle = css`
   font-size: 12.5px;
   line-height: 1.35;
   overflow-wrap: anywhere;
-`;
-
-const editProfileButtonStyle = css`
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 3px;
-  padding: 8px 0 8px 8px;
-  border: 0;
-  background: none;
-  color: ${theme.colors.foreground.brand};
-  font-size: 12.5px;
-  font-weight: 650;
-  white-space: nowrap;
-  cursor: pointer;
-`;
-
-const editProfileChevronStyle = css`
-  width: 14px;
-  height: 14px;
 `;
 
 const menuGroupStyle = css`

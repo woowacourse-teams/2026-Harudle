@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** 피드, 댓글, 알림에 표시할 작성자 정보를 조회한다. */
+/** 회원 프로필과 피드, 댓글, 알림에 표시할 공개 정보를 조회한다. */
 public interface PublicProfileReader {
 
     /**
@@ -18,6 +18,12 @@ public interface PublicProfileReader {
      * 입력과 반환 Map은 null을 허용하지 않는다.
      */
     Map<UUID, Profile> readAll(Set<UUID> userIds);
+
+    /**
+     * 개인 사진 주소 발급이 저장소 오류로 실패하면 해당 회원만 저장된 기본 이미지를 반환한다.
+     * 나머지 조회 규칙은 {@link #readAll(Set)}과 같다.
+     */
+    Map<UUID, Profile> readAllWithDefaultImageFallback(Set<UUID> userIds);
 
     record Profile(
             UUID id,

@@ -2,6 +2,7 @@ import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { RequestError, type ProblemDetails } from '../../shared/api';
 import {
+  getProfileViewer,
   getUserProfile,
   updateUserNickname,
   updateUserProfile,
@@ -125,6 +126,28 @@ describe('프로필 조회 API', () => {
     await expect(result).rejects.toMatchObject({
       message: problemDetails.detail,
       problem: problemDetails,
+    });
+  });
+});
+
+describe('프로필 뷰어 조회 API', (): void => {
+  it('공개 프로필이 미배정된 /me 응답에서 회원 ID를 읽는다', async (): Promise<void> => {
+    const me = {
+      id: 'member-id',
+      nickname: null,
+      profileImageUrl: null,
+      email: 'owner@example.test',
+    };
+    mockAuthFetch.mockResolvedValueOnce(createJsonResponse(me, 200));
+    const controller = new AbortController();
+
+    await expect(getProfileViewer(controller.signal)).resolves.toEqual({
+      id: 'member-id',
+      hasPublicProfile: false,
+      editableProfile: null,
+    });
+    expect(mockAuthFetch).toHaveBeenCalledWith('/api/v1/me', {
+      signal: controller.signal,
     });
   });
 });

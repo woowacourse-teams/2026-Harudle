@@ -1,8 +1,8 @@
 import { css } from '@emotion/react';
 import fourCutAlbumIcon from '../assets/icons/four-cut-album.svg';
 import homeIcon from '../assets/icons/home.svg';
+import profileIcon from '../assets/icons/settings-account.svg';
 import searchIcon from '../assets/icons/search.svg';
-import settingIcon from '../assets/icons/settings.svg';
 import {
   useSearchEntryAssignment,
   useSearchEntryExposure,
@@ -14,7 +14,7 @@ export interface NavigationItem {
   readonly path: string;
   readonly iconSrc: string;
   readonly label: string;
-  /** 아이콘 칸(32px) 안에 그릴 아이콘 크기. 없으면 칸을 채운다. */
+  /** 아이콘 칸(24px) 안에 그릴 아이콘 크기. 없으면 칸을 채운다. */
   readonly iconSize?: number;
   readonly state?: unknown;
 }
@@ -32,10 +32,10 @@ const searchItem: NavigationItem = {
   iconSize: 24,
   state: { searchEntry: 'tab' },
 };
-const settingItem: NavigationItem = {
-  path: '/setting',
-  iconSrc: settingIcon,
-  label: '설정',
+const myPageItem: NavigationItem = {
+  path: '/mypage',
+  iconSrc: profileIcon,
+  label: '프로필',
 };
 
 const BottomNavigation = () => {
@@ -53,8 +53,8 @@ const BottomNavigation = () => {
 
   const navigationItemList: readonly NavigationItem[] =
     searchEntry.group === 'tab'
-      ? [homeItem, albumItem, searchItem, settingItem]
-      : [homeItem, albumItem, settingItem];
+      ? [homeItem, albumItem, searchItem, myPageItem]
+      : [homeItem, albumItem, myPageItem];
 
   return (
     <nav css={bottomNavigationStyle}>
