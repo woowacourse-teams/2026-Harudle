@@ -105,3 +105,49 @@ test('프로필 사진을 선택하고 되돌려도 아래 입력 요소의 위�
   expect(await uploadButton.boundingBox()).toEqual(uploadPosition);
   expect(await nicknameInput.boundingBox()).toEqual(nicknamePosition);
 });
+
+test('새 팔로워 푸시로 앱을 열면 로그인 복원 뒤 팔로우한 회원의 프로필로 이동한다', async ({
+  page,
+}) => {
+  await page.addInitScript(
+    ({ actorUserId, recipientUserId }) => {
+      const payload = {
+        actorUserId,
+        recipientUserId,
+        eventId: '00000000-0000-4000-8000-000000000001',
+      };
+      Object.defineProperties(window, {
+        isHarudleApp: { configurable: true, value: true },
+        ReactNativeWebView: {
+          configurable: true,
+          value: {
+            postMessage: (raw: string): void => {
+              const message = JSON.parse(raw);
+              if (message.type === 'push.followReady') {
+                window.dispatchEvent(
+                  new CustomEvent('harudle:message', {
+                    detail: { type: 'push.followOpened', payload },
+                  }),
+                );
+              }
+            },
+          },
+        },
+      });
+      localStorage.setItem(
+        'harudle.push.preference',
+        JSON.stringify({ userId: recipientUserId, enabled: true }),
+      );
+    },
+    { actorUserId: MEMBER_ID, recipientUserId: VIEWER_ID },
+  );
+
+  await page.goto('/');
+
+  await expect(page).toHaveURL(`/users/${MEMBER_ID}`);
+  await expect(
+    page.getByRole('heading', { name: '네오', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '뒤로가기', exact: true }).click();
+  await expect(page).toHaveURL('/');
+});

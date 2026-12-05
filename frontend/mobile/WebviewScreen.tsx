@@ -1,8 +1,17 @@
+import {
+  getInitialNotification,
+  getMessaging,
+  onNotificationOpenedApp,
+} from '@react-native-firebase/messaging';
 import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { handleWebViewMessage } from './bridge/handleWebViewMessage';
+import {
+  createFollowNotificationHandoff,
+  type FollowNotificationOpen,
+} from './push/followNotification';
 import {
   refreshPushRegistration,
   stopPushListener,
@@ -45,6 +54,46 @@ export default function WebViewScreen() {
     },
     [],
   );
+
+  const [followNotification] = useState(createFollowNotificationHandoff);
+  const sendFollowNotification = useCallback(
+    (payload: FollowNotificationOpen): void =>
+      sendMessage({ type: 'push.followOpened', payload }),
+    [sendMessage],
+  );
+
+  useEffect((): (() => void) => {
+    let active = true;
+    let openedFromBackground = false;
+    let unsubscribe: (() => void) | undefined;
+    try {
+      const messaging = getMessaging();
+      unsubscribe = onNotificationOpenedApp(messaging, (message): void => {
+        if (
+          active &&
+          followNotification.open(message.data, sendFollowNotification)
+        ) {
+          openedFromBackground = true;
+        }
+      });
+      void getInitialNotification(messaging)
+        .then((message): void => {
+          if (active && !openedFromBackground) {
+            followNotification.open(message?.data, sendFollowNotification);
+          }
+        })
+        .catch((error: unknown): void => {
+          if (__DEV__)
+            console.warn('[push] initial notification failed', error);
+        });
+    } catch (error: unknown) {
+      if (__DEV__) console.warn('[push] notification listener failed', error);
+    }
+    return (): void => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [followNotification, sendFollowNotification]);
 
   useEffect((): (() => void) => {
     const subscription = AppState.addEventListener('change', (state): void => {
@@ -98,10 +147,16 @@ export default function WebViewScreen() {
           (result): void =>
             sendMessage({ type: 'push.registrationResult', payload: result }),
           WEB_ORIGIN,
+          (message): void =>
+            followNotification.receive(message, sendFollowNotification),
         );
       }}
+      onLoadStart={followNotification.webLoading}
       onLoad={handleLoad}
-      onRenderProcessGone={handleRenderProcessGone}
+      onRenderProcessGone={() => {
+        followNotification.webLoading();
+        handleRenderProcessGone();
+      }}
       onNavigationStateChange={(state) => {
         canGoBackRef.current = state.canGoBack;
       }}

@@ -15,5 +15,6 @@
 | ADR-0007 | [Access Token 메모리 저장 및 Single-Flight 패턴 적용](./0007-access-token-single-flight.md) | 2026-08-20 |
 | ADR-0008 | [TypeScript 컨벤션](./0008-typescript-conventions.md)                                       | 2026-09-27 |
 | ADR-0009 | [Expo와 WebView로 모바일 앱 시작](./0009-react-native-webview.md)                           | 2026-10-26 |
+| ADR-0010 | [팔로우 푸시를 눌렀을 때 회원 프로필 열기](./0010-follow-push-navigation.md)                | 2026-12-05 |
 
 새로운 ADR은 [ADR 템플릿](./0000-template.md)을 사용해 작성합니다.

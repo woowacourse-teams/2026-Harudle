@@ -17,6 +17,7 @@ pnpm start
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm test
 ```
 
 ## 릴리스 빌드
