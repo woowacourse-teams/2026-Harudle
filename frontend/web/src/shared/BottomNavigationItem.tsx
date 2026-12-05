@@ -18,10 +18,7 @@ const BottomNavigationItem = ({
   const navigate = useNavigate();
   const loginSheetRef = useRef<BottomSheetHandle>(null);
 
-  const isActive =
-    nowPath === path ||
-    (path === '/mypage' &&
-      (nowPath === '/setting' || nowPath.startsWith('/setting/')));
+  const isActive = nowPath === path;
 
   const handleClick = (): void => {
     if (

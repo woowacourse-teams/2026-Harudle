@@ -628,7 +628,7 @@ test.describe('일기 생성', (): void => {
     await page.getByRole('button', { name: '프로필', exact: true }).click();
     await page.getByRole('link', { name: '설정', exact: true }).click();
     await expect(
-      page.getByText('카카오 · 하루들', { exact: true }),
+      page.getByRole('button', { name: '로그아웃', exact: true }),
     ).toBeVisible();
     // Mock 서버에는 세션이 없으므로 로그아웃 이후의 세션 만료를 명시한다.
     await page.setExtraHTTPHeaders({
