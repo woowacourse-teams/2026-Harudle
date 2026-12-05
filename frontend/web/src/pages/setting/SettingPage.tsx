@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { css } from '@emotion/react';
 import PageHeader from '../../shared/PageHeader';
 import backIcon from '../../assets/icons/back.svg';
@@ -23,6 +23,10 @@ interface Props {
 const GOOGLE_FROM_URL = 'https://forms.gle/8DMM4L835Esxk7BE6';
 
 const SettingPage = ({ push }: Props) => {
+  if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+    return <Navigate to="/" replace />;
+  }
+
   return (
     <main css={contentStyle}>
       <PageHeader

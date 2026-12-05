@@ -248,6 +248,10 @@ test.describe('하루들 접속', () => {
   test('로그아웃 후 다시 접속하면 공개 피드를 보여주고, 다시 로그인할 수 있다', async ({
     page,
   }) => {
+    // 업데이트 소식 모달이 로그아웃 버튼을 가리지 않도록 이미 본 것으로 둔다.
+    await page.addInitScript(() => {
+      localStorage.setItem('harudle:patch-note-seen-version', '999.0.0');
+    });
     await page.goto('/login');
     await page.getByRole('button', { name: '카카오로 계속하기' }).click();
     await expect(page.getByRole('combobox')).toBeVisible();

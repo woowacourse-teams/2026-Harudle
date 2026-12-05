@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import SettingPage from './SettingPage';
 
 jest.mock('react-router', () => ({
+  Navigate: ({ to }: { to: string }) => <div>{`navigate:${to}`}</div>,
   Link: ({
     to,
     children,
@@ -61,6 +62,7 @@ jest.mock(
 jest.mock('../../assets/icons/back.svg', () => 'back.svg');
 
 beforeEach((): void => {
+  localStorage.setItem('harudle.has-completed-oauth', 'true');
   Object.defineProperty(globalThis, '__APP_VERSION__', {
     value: '1.1.0',
     configurable: true,
@@ -68,6 +70,16 @@ beforeEach((): void => {
 });
 
 describe('설정 메뉴', (): void => {
+  it('로그인 이력이 없으면 공개 피드로 보낸다', (): void => {
+    localStorage.removeItem('harudle.has-completed-oauth');
+    render(<SettingPage />);
+
+    expect(screen.getByText('navigate:/')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '로그아웃' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('하단 메뉴 대신 마이페이지로 돌아가는 버튼을 보여준다', async (): Promise<void> => {
     render(<SettingPage />);
 
