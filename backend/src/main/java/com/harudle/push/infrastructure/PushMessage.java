@@ -1,5 +1,6 @@
 package com.harudle.push.infrastructure;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -24,9 +25,10 @@ record PushMessage(String title, String body, UUID eventId, Destination destinat
         }
     }
 
-    record ProfileDestination(UUID userId) implements Destination {
+    record ProfileDestination(UUID userId, Instant expiresAt) implements Destination {
         ProfileDestination {
             Objects.requireNonNull(userId);
+            Objects.requireNonNull(expiresAt);
         }
     }
 }

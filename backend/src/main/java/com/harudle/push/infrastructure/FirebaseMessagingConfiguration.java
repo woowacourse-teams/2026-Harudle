@@ -6,6 +6,7 @@ import com.google.firebase.FirebaseOptions;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.harudle.feed.configuration.FeedUrlProperties;
 import java.io.IOException;
+import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -62,8 +63,9 @@ class FirebaseMessagingConfiguration {
 
     @Bean
     @ConditionalOnProperty(name = SENDER_MODE, havingValue = "fcm", matchIfMissing = true)
-    FcmFeedPushSender feedPushSender(FirebaseMessaging firebaseMessaging, FeedUrlProperties feedUrls) {
-        return new FcmFeedPushSender(firebaseMessaging, feedUrls);
+    FcmFeedPushSender feedPushSender(FirebaseMessaging firebaseMessaging, FeedUrlProperties feedUrls,
+                                     @Qualifier("serviceClock") Clock clock) {
+        return new FcmFeedPushSender(firebaseMessaging, feedUrls, clock);
     }
 
     // 가짜 발송기는 Firebase를 초기화하지 않는다. dev가 아니면 조용히 넘어가지 않고 서버 시작을 거절한다.

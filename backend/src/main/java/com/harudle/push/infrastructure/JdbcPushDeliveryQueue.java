@@ -182,7 +182,7 @@ class JdbcPushDeliveryQueue {
     @Transactional(readOnly = true)
     public Optional<Target> target(Claim claim, Instant now) {
         if (claim.eventType() == PushEventType.FOLLOW_CREATED) {
-            return jdbc.query(FOLLOW_TARGET, (rs, row) -> followTarget(rs),
+            return jdbc.query(FOLLOW_TARGET, (rs, row) -> followTarget(rs, claim.expiresAt()),
                     claim.id(), claim.lockToken(), time(now), time(now)).stream().findFirst();
         }
         return jdbc.query(TARGET, (rs, row) -> feedTarget(rs),
@@ -240,9 +240,9 @@ class JdbcPushDeliveryQueue {
         return new Target(fid, version, content);
     }
 
-    private static Target followTarget(ResultSet rs) throws SQLException {
+    private static Target followTarget(ResultSet rs, Instant expiresAt) throws SQLException {
         FollowContent content = new FollowContent(rs.getObject("actor_id", UUID.class),
-                rs.getObject("recipient_user_id", UUID.class), rs.getString("nickname"));
+                rs.getObject("recipient_user_id", UUID.class), rs.getString("nickname"), expiresAt);
         return new Target(rs.getString("recipient_value"), rs.getLong("version"), content);
     }
 
@@ -252,7 +252,11 @@ class JdbcPushDeliveryQueue {
 
     /** 재시도 기한의 기준은 게시, 댓글, 팔로우 생성 시각 또는 좋아요 묶음 발송 예정 시각이다. */
     record Claim(UUID id, UUID eventId, @Nullable UUID feedId, UUID registrationId, UUID lockToken, Instant lockedUntil,
-                 int attemptCount, Instant deadlineBaseAt, PushEventType eventType) { }
+                 int attemptCount, Instant deadlineBaseAt, PushEventType eventType) {
+        Instant expiresAt() {
+            return deadlineBaseAt.plus(DEADLINE);
+        }
+    }
 
     /** 발송 직전에 다시 읽은 기기 FID와 이벤트별 메시지 재료다. */
     record Target(String fid, long version, Content content) { }
@@ -267,5 +271,6 @@ class JdbcPushDeliveryQueue {
     record LikeDigestContent(int likeCount, @Nullable UUID latestActorUserId, boolean nicknameUsable)
             implements Content { }
 
-    record FollowContent(UUID actorUserId, UUID recipientUserId, String actorNickname) implements Content { }
+    record FollowContent(UUID actorUserId, UUID recipientUserId, String actorNickname, Instant expiresAt)
+            implements Content { }
 }

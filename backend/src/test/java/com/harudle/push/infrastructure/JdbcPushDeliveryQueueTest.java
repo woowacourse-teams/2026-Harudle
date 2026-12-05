@@ -265,7 +265,8 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
         jdbc.update("UPDATE users SET nickname = ? WHERE id = ?", changedNickname, author);
 
         assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target(
-                "F1", 0, new JdbcPushDeliveryQueue.FollowContent(author, recipient, changedNickname)));
+                "F1", 0, new JdbcPushDeliveryQueue.FollowContent(author, recipient, changedNickname,
+                        now.plus(Duration.ofHours(24)))));
         jdbc.update("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?", author, recipient);
         assertThat(queue.target(claim, now)).isEmpty();
         saveFollow(UUID.randomUUID(), now.plusSeconds(1));

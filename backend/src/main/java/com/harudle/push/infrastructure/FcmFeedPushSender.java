@@ -1,5 +1,9 @@
 package com.harudle.push.infrastructure;
 
+import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.ApnsConfig;
+import com.google.firebase.messaging.Aps;
+import com.google.firebase.messaging.ApsAlert;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
@@ -9,11 +13,13 @@ import com.google.firebase.messaging.WebpushFcmOptions;
 import com.google.firebase.messaging.WebpushNotification;
 import com.harudle.feed.configuration.FeedUrlProperties;
 import com.harudle.push.infrastructure.PushMessage.FeedDestination;
+import com.harudle.push.infrastructure.PushMessage.ProfileDestination;
 import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
 
 /**
- * 새 피드, 댓글, 좋아요 묶음 푸시를 같은 구조로 보낸다. 클라이언트는 notification 블록을 그대로 표시하므로
- * 모든 메시지에 제목과 본문을 넣는다(data 전용 메시지 금지).
+ * 피드와 팔로우 푸시에 사용한다. 모든 메시지는 기기가 표시할 제목과 본문을 포함한다.
  */
 class FcmFeedPushSender implements PushSender {
 
@@ -21,10 +27,12 @@ class FcmFeedPushSender implements PushSender {
 
     private final FirebaseMessaging messaging;
     private final FeedUrlProperties feedUrls;
+    private final Clock clock;
 
-    FcmFeedPushSender(FirebaseMessaging messaging, FeedUrlProperties feedUrls) {
+    FcmFeedPushSender(FirebaseMessaging messaging, FeedUrlProperties feedUrls, Clock clock) {
         this.messaging = messaging;
         this.feedUrls = feedUrls;
+        this.clock = clock;
     }
 
     @Override
@@ -36,10 +44,21 @@ class FcmFeedPushSender implements PushSender {
         Message.Builder builder = Message.builder().setFid(fid)
                 .setNotification(Notification.builder().setTitle(message.title()).setBody(message.body()).build())
                 .putAllData(message.data());
-        if (message.destination() instanceof FeedDestination feed) {
-            builder.setWebpushConfig(webpush(message, feed));
+        switch (message.destination()) {
+            case FeedDestination feed -> builder.setWebpushConfig(webpush(message, feed));
+            case ProfileDestination profile -> addFollowExpiration(builder, message, profile);
         }
         return builder.build();
+    }
+
+    private void addFollowExpiration(Message.Builder builder, PushMessage message, ProfileDestination profile) {
+        long ttlMillis = Math.max(0, Duration.between(clock.instant(), profile.expiresAt()).toMillis());
+        builder.setAndroidConfig(AndroidConfig.builder().setTtl(ttlMillis).build());
+        ApsAlert alert = ApsAlert.builder().setTitle(message.title()).setBody(message.body()).build();
+        builder.setApnsConfig(ApnsConfig.builder()
+                .putHeader("apns-expiration", Long.toString(profile.expiresAt().getEpochSecond()))
+                .setAps(Aps.builder().setAlert(alert).build())
+                .build());
     }
 
     private WebpushConfig webpush(PushMessage message, FeedDestination feed) {

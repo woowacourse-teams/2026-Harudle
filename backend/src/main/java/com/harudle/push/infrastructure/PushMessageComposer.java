@@ -34,7 +34,7 @@ final class PushMessageComposer {
             case LikeDigestContent like -> message(type, LIKE_TITLE, likeBody(like, nickname), eventId, feedId,
                     Map.of("likeCount", Integer.toString(like.likeCount())));
             case FollowContent follow -> new PushMessage(FOLLOW_TITLE, follow.actorNickname() + "님이 팔로우했어요.",
-                    eventId, new ProfileDestination(follow.actorUserId()), Map.of(
+                    eventId, new ProfileDestination(follow.actorUserId(), follow.expiresAt()), Map.of(
                             "type", type.name(), "eventId", eventId.toString(),
                             "actorUserId", follow.actorUserId().toString(),
                             "recipientUserId", follow.recipientUserId().toString()));
