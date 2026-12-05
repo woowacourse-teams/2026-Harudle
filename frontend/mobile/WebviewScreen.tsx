@@ -1,8 +1,23 @@
+import {
+  getInitialNotification,
+  getMessaging,
+  onNotificationOpenedApp,
+} from '@react-native-firebase/messaging';
+import {
+  addNotificationResponseReceivedListener,
+  DEFAULT_ACTION_IDENTIFIER,
+  getLastNotificationResponse,
+  type NotificationResponse,
+} from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { handleWebViewMessage } from './bridge/handleWebViewMessage';
+import {
+  createFollowNotificationHandoff,
+  type FollowNotificationOpen,
+} from './push/followNotification';
 import {
   refreshPushRegistration,
   stopPushListener,
@@ -21,7 +36,7 @@ export default function WebViewScreen() {
     SplashScreen.hide();
   };
 
-  const handleRenderProcessGone = (): void => {
+  const resetWebView = (): void => {
     canGoBackRef.current = false;
     setWebViewKey((key) => key + 1);
   };
@@ -45,6 +60,67 @@ export default function WebViewScreen() {
     },
     [],
   );
+
+  const [followNotification] = useState(createFollowNotificationHandoff);
+  const sendFollowNotification = useCallback(
+    (payload: FollowNotificationOpen): void =>
+      sendMessage({ type: 'push.followOpened', payload }),
+    [sendMessage],
+  );
+
+  useEffect((): (() => void) => {
+    let active = true;
+    let openedFromBackground = false;
+    let unsubscribe: (() => void) | undefined;
+    try {
+      // Android는 FCM이 표시한 알림과 Expo가 전경에서 표시한 알림을 모두 받는다.
+      if (Platform.OS === 'android') {
+        const openResponse = (response: NotificationResponse): void => {
+          const { content, trigger } = response.notification.request;
+          if (
+            active &&
+            response.actionIdentifier === DEFAULT_ACTION_IDENTIFIER &&
+            trigger &&
+            'type' in trigger &&
+            trigger.type === 'push'
+          ) {
+            followNotification.open(content.data, sendFollowNotification);
+          }
+        };
+        const subscription =
+          addNotificationResponseReceivedListener(openResponse);
+        unsubscribe = (): void => subscription.remove();
+        const initialResponse = getLastNotificationResponse();
+        if (initialResponse) openResponse(initialResponse);
+      } else {
+        const messaging = getMessaging();
+        unsubscribe = onNotificationOpenedApp(messaging, (message): void => {
+          if (
+            active &&
+            followNotification.open(message.data, sendFollowNotification)
+          ) {
+            openedFromBackground = true;
+          }
+        });
+        void getInitialNotification(messaging)
+          .then((message): void => {
+            if (active && !openedFromBackground) {
+              followNotification.open(message?.data, sendFollowNotification);
+            }
+          })
+          .catch((error: unknown): void => {
+            if (__DEV__)
+              console.warn('[push] initial notification failed', error);
+          });
+      }
+    } catch (error: unknown) {
+      if (__DEV__) console.warn('[push] notification listener failed', error);
+    }
+    return (): void => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [followNotification, sendFollowNotification]);
 
   useEffect((): (() => void) => {
     const subscription = AppState.addEventListener('change', (state): void => {
@@ -98,10 +174,13 @@ export default function WebViewScreen() {
           (result): void =>
             sendMessage({ type: 'push.registrationResult', payload: result }),
           WEB_ORIGIN,
+          (message): void =>
+            followNotification.receive(message, sendFollowNotification),
         );
       }}
       onLoad={handleLoad}
-      onRenderProcessGone={handleRenderProcessGone}
+      onRenderProcessGone={resetWebView}
+      onContentProcessDidTerminate={resetWebView}
       onNavigationStateChange={(state) => {
         canGoBackRef.current = state.canGoBack;
       }}
