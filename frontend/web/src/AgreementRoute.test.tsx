@@ -29,6 +29,9 @@ jest.mock('./domain/legal/agreements', () => ({
   ): Promise<AgreementStatus> => mockGetStatus(...args),
 }));
 jest.mock('./pages/feed/guest-trial/GuestTrialNotice', () => () => null);
+jest.mock('./domain/push/NativeFollowNotification', () => () => (
+  <p>팔로우 알림 수신 준비</p>
+));
 jest.mock('./shared/PatchNoteModal', () => () => null);
 jest.mock('./shared/LoadingSpinner', () => () => <p>확인 중</p>);
 const allowed: AgreementStatus = {
@@ -58,10 +61,12 @@ describe('회원 약관 동의 가드', (): void => {
     render(<AgreementRoute />);
     expect(screen.getByText('확인 중')).toBeInTheDocument();
     expect(screen.queryByText('회원 화면')).not.toBeInTheDocument();
+    expect(screen.queryByText('팔로우 알림 수신 준비')).not.toBeInTheDocument();
     await act(async (): Promise<void> => {
       resolveStatus?.(allowed);
     });
     expect(screen.getByText('회원 화면')).toBeInTheDocument();
+    expect(screen.getByText('팔로우 알림 수신 준비')).toBeInTheDocument();
   });
   it('미동의면 동의 화면으로 이동하고 회원 콘텐츠는 렌더링하지 않는다', async (): Promise<void> => {
     mockGetStatus.mockResolvedValueOnce({
@@ -76,6 +81,7 @@ describe('회원 약관 동의 가드', (): void => {
       replace: true,
     });
     expect(screen.queryByText('회원 화면')).not.toBeInTheDocument();
+    expect(screen.queryByText('팔로우 알림 수신 준비')).not.toBeInTheDocument();
   });
   it('비로그인은 동의 상태 API 없이 공개 화면을 허용한다', async (): Promise<void> => {
     localStorage.clear();

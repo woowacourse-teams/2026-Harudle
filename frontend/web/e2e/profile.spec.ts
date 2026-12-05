@@ -1,6 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { AUTHENTICATED_STORAGE_STATE } from './auth';
 import { setSearchEntryGroup } from './searchEntry';
+import {
+  MOCK_SCENARIO_HEADER,
+  MOCK_SCENARIOS,
+} from '../src/mocks/mockScenarios';
 
 const MEMBER_ID = '00000000-0000-4000-8000-000000000100';
 const VIEWER_ID = '08d69a34-6d70-4d42-a158-671bc67733c9';
@@ -106,9 +110,7 @@ test('프로필 사진을 선택하고 되돌려도 아래 입력 요소의 위�
   expect(await nicknameInput.boundingBox()).toEqual(nicknamePosition);
 });
 
-test('새 팔로워 푸시로 앱을 열면 로그인 복원 뒤 팔로우한 회원의 프로필로 이동한다', async ({
-  page,
-}) => {
+const openFromFollowPush = async (page: Page): Promise<void> => {
   await page.addInitScript(
     ({ actorUserId, recipientUserId }) => {
       const payload = {
@@ -116,6 +118,7 @@ test('새 팔로워 푸시로 앱을 열면 로그인 복원 뒤 팔로우한 �
         recipientUserId,
         eventId: '00000000-0000-4000-8000-000000000001',
       };
+      let pending = true;
       Object.defineProperties(window, {
         isHarudleApp: { configurable: true, value: true },
         ReactNativeWebView: {
@@ -123,7 +126,15 @@ test('새 팔로워 푸시로 앱을 열면 로그인 복원 뒤 팔로우한 �
           value: {
             postMessage: (raw: string): void => {
               const message = JSON.parse(raw);
-              if (message.type === 'push.followReady') {
+              if (
+                message.type === 'push.followHandled' &&
+                message.eventId === payload.eventId
+              ) {
+                pending = false;
+              }
+              if (message.type !== 'push.followReady') return;
+              sessionStorage.setItem('test:follow-bridge-ready', 'true');
+              if (pending) {
                 window.dispatchEvent(
                   new CustomEvent('harudle:message', {
                     detail: { type: 'push.followOpened', payload },
@@ -143,6 +154,12 @@ test('새 팔로워 푸시로 앱을 열면 로그인 복원 뒤 팔로우한 �
   );
 
   await page.goto('/');
+};
+
+test('새 팔로워 푸시로 앱을 열면 로그인 복원 뒤 팔로우한 회원의 프로필로 이동한다', async ({
+  page,
+}) => {
+  await openFromFollowPush(page);
 
   await expect(page).toHaveURL(`/users/${MEMBER_ID}`);
   await expect(
@@ -150,4 +167,29 @@ test('새 팔로워 푸시로 앱을 열면 로그인 복원 뒤 팔로우한 �
   ).toBeVisible();
   await page.getByRole('button', { name: '뒤로가기', exact: true }).click();
   await expect(page).toHaveURL('/');
+});
+
+test('필수 동의를 마친 뒤 대기 중인 팔로우 푸시가 프로필을 연다', async ({
+  page,
+}) => {
+  await page.setExtraHTTPHeaders({
+    [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.agreementRequired,
+  });
+  await openFromFollowPush(page);
+
+  await expect(page).toHaveURL('/consent');
+  const agree = page.getByRole('checkbox', { name: '모두 확인하고 동의하기' });
+  await expect(agree).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      sessionStorage.getItem('test:follow-bridge-ready'),
+    ),
+  ).toBeNull();
+  await agree.check();
+  await page.getByRole('button', { name: '동의하고 시작하기' }).click();
+
+  await expect(page).toHaveURL(`/users/${MEMBER_ID}`);
+  await expect(
+    page.getByRole('heading', { name: '네오', exact: true }),
+  ).toBeVisible();
 });

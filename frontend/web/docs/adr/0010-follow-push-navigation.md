@@ -8,9 +8,9 @@
 
 ## 결정
 
-- Android와 iOS가 전달한 종료 상태·백그라운드 알림 클릭을 기존 Firebase SDK로 읽는다. `FOLLOW_CREATED`의 세 UUID(`eventId`, `actorUserId`, `recipientUserId`)를 확인한다.
-- 앱은 웹이 준비될 때까지 최신 클릭을 보관하고, 하루들 서비스의 WebView 브리지에 전달한다. 같은 이벤트가 두 실행 경로에서 전달돼도 앱 실행 중 한 번만 접수한다. 웹이 해당 이벤트를 처리했다고 응답하면 보관한 클릭을 지운다.
-- 웹은 기존 세션 복원 뒤에 브리지 수신을 시작한다. 현재 회원을 `/api/v1/me`에서 확인하고 수신자 ID가 일치하면 기존 `/users/{actorUserId}`로 이동한다. 프로필은 기존 API에서 조회 권한을 확인한다.
+- Android는 기존 Expo Notifications에서 FCM 알림과 앱이 전경에서 표시한 알림의 클릭을 읽는다. iOS는 기존 Firebase SDK에서 APNs로 전달된 FCM 데이터를 읽는다. 두 경로 모두 `FOLLOW_CREATED`와 세 UUID(`eventId`, `actorUserId`, `recipientUserId`)를 확인한다.
+- 앱은 최신 클릭을 하루들 WebView에 전달하고 응답까지 보관한다. 웹의 수신기가 새로 준비되면 확인받지 못한 클릭을 다시 전달한다. 같은 이벤트를 여러 번 받아도 앱 실행 중 한 번만 접수한다.
+- 웹은 세션 복원과 약관 확인을 마친 뒤 수신기를 등록한다. 현재 회원을 `/api/v1/me`에서 확인하고 수신자 ID가 일치하면 기존 `/users/{actorUserId}`로 이동한다. 프로필의 조회 권한은 기존 API에서 확인한다.
 
 ## 결과
 

@@ -13,6 +13,7 @@ import PatchNoteModal from './shared/PatchNoteModal';
 import { theme } from './styles/theme';
 import { CONSENT_COPY } from './pages/consent/copy';
 import { LOGIN_COPY } from './pages/login/copy';
+import NativeFollowNotification from './domain/push/NativeFollowNotification';
 
 // 레이아웃 라우트로 유지되므로 회원 화면 사이를 이동할 때는 동의 상태를 다시 조회하지 않는다.
 const AgreementRoute = () => {
@@ -88,6 +89,7 @@ const AgreementRoute = () => {
     return <Navigate to="/consent" replace />;
   return (
     <>
+      <NativeFollowNotification />
       <GuestTrialNotice />
       {request.data && <PatchNoteModal />}
       <Outlet />

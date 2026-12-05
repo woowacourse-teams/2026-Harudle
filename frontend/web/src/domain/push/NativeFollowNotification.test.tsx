@@ -3,7 +3,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import NativeFollowNotification from './NativeFollowNotification';
 
 const mockViewer = jest.fn<(signal: AbortSignal) => Promise<{ id: string }>>();
-const mockNavigate = jest.fn();
+let mockNavigate = jest.fn();
 const mockPostMessage = jest.fn<(message: string) => void>();
 jest.mock('react-router', () => ({ useNavigate: () => mockNavigate }));
 jest.mock('../user/profile', () => ({
@@ -30,6 +30,7 @@ const expectAcknowledged = (eventId: string): void => {
 };
 
 beforeEach((): void => {
+  mockNavigate = jest.fn();
   localStorage.setItem('harudle.has-completed-oauth', 'true');
   mockViewer
     .mockReset()
@@ -51,6 +52,7 @@ afterEach((): void => {
 });
 
 it('웹 준비를 알리고 수신자가 로그인했으면 기존 프로필을 한 번만 연다', async (): Promise<void> => {
+  Reflect.deleteProperty(window, 'isHarudleApp');
   render(<NativeFollowNotification />);
   expect(mockPostMessage).toHaveBeenCalledWith(
     JSON.stringify({ type: 'push.followReady' }),
@@ -144,7 +146,7 @@ it('나중에 누른 알림이 먼저 눌렀던 알림의 지연된 응답으로
 });
 
 it('일반 웹에서는 모바일 브리지의 알림을 받아도 화면을 이동하지 않는다', async (): Promise<void> => {
-  Reflect.deleteProperty(window, 'isHarudleApp');
+  Reflect.deleteProperty(window, 'ReactNativeWebView');
   render(<NativeFollowNotification />);
 
   await act(async (): Promise<void> => emit());
@@ -152,4 +154,33 @@ it('일반 웹에서는 모바일 브리지의 알림을 받아도 화면을 이
   expect(mockPostMessage).not.toHaveBeenCalled();
   expect(mockViewer).not.toHaveBeenCalled();
   expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('페이지를 이동하는 동안에도 확인 중인 알림을 다시 조회하지 않는다', async (): Promise<void> => {
+  let finishLookup: ((result: { id: string }) => void) | undefined;
+  mockViewer.mockImplementationOnce(
+    () =>
+      new Promise((resolve): void => {
+        finishLookup = resolve;
+      }),
+  );
+  const { rerender } = render(<NativeFollowNotification />);
+  await act(async (): Promise<void> => emit());
+
+  const previousNavigate = mockNavigate;
+  mockNavigate = jest.fn();
+  rerender(<NativeFollowNotification />);
+  await act(async (): Promise<void> => {
+    finishLookup?.({ id: notification.recipientUserId });
+  });
+
+  expect(mockViewer).toHaveBeenCalledTimes(1);
+  expect(previousNavigate).not.toHaveBeenCalled();
+  expect(mockNavigate).toHaveBeenCalledWith(
+    `/users/${notification.actorUserId}`,
+    {
+      state: { fromApp: true },
+    },
+  );
+  expectAcknowledged(notification.eventId);
 });

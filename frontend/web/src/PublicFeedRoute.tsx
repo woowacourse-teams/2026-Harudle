@@ -1,7 +1,6 @@
 import { Outlet } from 'react-router';
 import LoadingSpinner from './shared/LoadingSpinner';
 import useSessionRestore from './useSessionRestore';
-import NativeFollowNotification from './domain/push/NativeFollowNotification';
 import NativePushRegistration, {
   type NativePushControls,
 } from './domain/push/NativePushRegistration';
@@ -18,7 +17,6 @@ const PublicFeedRoute = ({
   return (
     <>
       <NativePushRegistration onChange={onPushChange} />
-      <NativeFollowNotification />
       <Outlet />
     </>
   );

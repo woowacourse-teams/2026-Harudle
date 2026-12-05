@@ -8,7 +8,6 @@ type SendNotification = (notification: FollowNotificationOpen) => void;
 
 interface FollowNotificationHandoff {
   readonly open: (data: unknown, send: SendNotification) => boolean;
-  readonly webLoading: () => void;
   readonly receive: (message: unknown, send: SendNotification) => void;
 }
 
@@ -41,13 +40,8 @@ const readFollowNotification = (
 
 export const createFollowNotificationHandoff =
   (): FollowNotificationHandoff => {
-    let webReady = false;
     let pending: FollowNotificationOpen | null = null;
     const openedEvents = new Set<string>();
-
-    const sendPending = (send: SendNotification): void => {
-      if (webReady && pending) send(pending);
-    };
 
     return {
       open: (data, send): boolean => {
@@ -56,11 +50,8 @@ export const createFollowNotificationHandoff =
           return false;
         openedEvents.add(notification.eventId);
         pending = notification;
-        sendPending(send);
+        send(notification);
         return true;
-      },
-      webLoading: (): void => {
-        webReady = false;
       },
       receive: (message, send): void => {
         if (
@@ -69,9 +60,8 @@ export const createFollowNotificationHandoff =
           !('type' in message)
         )
           return;
-        if (message.type === 'push.followReady') {
-          webReady = true;
-          sendPending(send);
+        if (message.type === 'push.followReady' && pending) {
+          send(pending);
         }
         if (
           message.type === 'push.followHandled' &&

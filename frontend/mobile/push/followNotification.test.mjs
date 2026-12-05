@@ -21,19 +21,20 @@ const device = (send) => {
   return {
     open: (data) => handoff.open(data, send),
     receive: (event) => handoff.receive(event, send),
-    webLoading: handoff.webLoading,
   };
 };
 
-test('종료 상태에서 받은 알림은 웹 준비를 기다리고 같은 이벤트를 한 번만 받는다', () => {
+test('종료 상태에서 받은 알림은 수신기가 준비되면 다시 전달하고 확인 뒤 지운다', () => {
   const sent = [];
+  let mounted = false;
   const handoff = device((notification) => {
-    sent.push(notification);
+    if (mounted) sent.push(notification);
   });
 
   assert.equal(handoff.open(first), true);
   assert.equal(handoff.open(first), false);
   assert.deepEqual(sent, []);
+  mounted = true;
   handoff.receive(ready);
   handoff.receive(handled(first.eventId));
   handoff.receive(ready);
@@ -57,7 +58,6 @@ test('준비된 웹에서 여러 알림을 누르면 각각 전달하며 이전 
   handoff.open(first);
   handoff.open(second);
   handoff.receive(handled(first.eventId));
-  handoff.webLoading();
   handoff.receive(ready);
   handoff.receive(handled(second.eventId));
   handoff.receive(ready);
@@ -65,18 +65,32 @@ test('준비된 웹에서 여러 알림을 누르면 각각 전달하며 이전 
   assert.deepEqual(sent, [first.eventId, second.eventId, second.eventId]);
 });
 
-test('새 웹 문서를 불러오는 동안 들어온 알림은 새 문서가 준비되면 전달한다', () => {
+test('웹 수신기가 사라져도 확인되지 않은 새 클릭을 새 화면에 다시 전달한다', () => {
   const sent = [];
+  let mounted = true;
   const handoff = device(({ eventId }) => {
-    sent.push(eventId);
+    if (mounted) sent.push(eventId);
   });
 
   handoff.receive(ready);
-  handoff.webLoading();
+  mounted = false;
   handoff.open(first);
   assert.deepEqual(sent, []);
+  mounted = true;
   handoff.receive(ready);
   assert.deepEqual(sent, [first.eventId]);
+});
+
+test('같은 웹 문서의 주소가 바뀐 뒤에는 준비 신호를 다시 기다리지 않는다', () => {
+  const sent = [];
+  const handoff = device(({ eventId }) => sent.push(eventId));
+
+  handoff.receive(ready);
+  handoff.open(first);
+  handoff.receive(handled(first.eventId));
+  handoff.open(second);
+
+  assert.deepEqual(sent, [first.eventId, second.eventId]);
 });
 
 test('기존 푸시, 잘못된 ID, 자기 자신을 가리키는 데이터는 프로필을 열지 않는다', () => {

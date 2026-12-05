@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { isNativeApp } from '../../shared/bridge';
 import { isRecord } from '../../shared/utils';
 import { getProfileViewer } from '../user/profile';
 
@@ -32,10 +31,13 @@ const hasLogin = (): boolean => {
 const NativeFollowNotification = () => {
   const navigate = useNavigate();
   const handledEvents = useRef(new Set<string>());
+  const navigateToProfile = useEffectEvent((actorUserId: string): void => {
+    void navigate(`/users/${actorUserId}`, { state: { fromApp: true } });
+  });
 
   useEffect((): (() => void) | undefined => {
     const bridge = window.ReactNativeWebView;
-    if (!isNativeApp() || !bridge) return;
+    if (!bridge) return;
 
     let current: { eventId: string; controller: AbortController } | undefined;
     const acknowledge = (eventId: string): void => {
@@ -62,7 +64,7 @@ const NativeFollowNotification = () => {
       current = undefined;
       acknowledge(eventId);
       if (viewerId === recipientUserId && hasLogin()) {
-        void navigate(`/users/${actorUserId}`, { state: { fromApp: true } });
+        navigateToProfile(actorUserId);
       }
     };
 
@@ -93,7 +95,7 @@ const NativeFollowNotification = () => {
       current?.controller.abort();
       window.removeEventListener('harudle:message', handleNativeMessage);
     };
-  }, [navigate]);
+  }, []);
 
   return null;
 };
