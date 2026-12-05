@@ -6,7 +6,6 @@ import com.harudle.profile.service.port.PublicNicknameReader;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.CommentContent;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.LikeDigestContent;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,13 +21,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/** 새 피드, 댓글, 좋아요 묶음 작업을 같은 큐와 워커 4개로 처리한다. */
+/** 피드, 댓글, 좋아요 묶음, 팔로우 작업을 같은 큐에서 처리한다. */
 @Component
 @ConditionalOnProperty(prefix = "harudle.push.fcm", name = "enabled", havingValue = "true")
 class FeedPushDeliveryWorker {
 
     private static final Logger log = LoggerFactory.getLogger(FeedPushDeliveryWorker.class);
-    private static final Duration DEADLINE = Duration.ofHours(24);
     private static final int BATCH_SIZE = 100;
 
     private final JdbcPushDeliveryQueue queue;
@@ -123,7 +121,7 @@ class FeedPushDeliveryWorker {
 
     private void deliver(JdbcPushDeliveryQueue.Claim claim) {
         Instant now = clock.instant();
-        if (!now.isBefore(claim.deadlineBaseAt().plus(DEADLINE))) {
+        if (!now.isBefore(claim.expiresAt())) {
             queue.expireClaimed(claim, now);
             return;
         }
@@ -136,7 +134,7 @@ class FeedPushDeliveryWorker {
             }
             // 고정 트랜잭션이 걸린 시간만큼 기한을 넘겼을 수 있으므로 시각을 다시 읽는다.
             now = clock.instant();
-            if (!now.isBefore(claim.deadlineBaseAt().plus(DEADLINE))) {
+            if (!now.isBefore(claim.expiresAt())) {
                 queue.expireClaimed(claim, now);
                 return;
             }
@@ -160,6 +158,16 @@ class FeedPushDeliveryWorker {
         if (target.isEmpty()) {
             queue.cancel(claim, now);
             return;
+        }
+        if (claim.eventType() == PushEventType.FOLLOW_CREATED) {
+            Instant dispatchAt = clock.instant();
+            if (!dispatchAt.isBefore(claim.expiresAt())) {
+                queue.expireClaimed(claim, dispatchAt);
+                return;
+            }
+            if (!dispatchAt.isBefore(claim.lockedUntil())) {
+                return;
+            }
         }
         send(claim, target.orElseThrow());
     }
@@ -232,7 +240,7 @@ class FeedPushDeliveryWorker {
     private void retry(JdbcPushDeliveryQueue.Claim claim, String code, FirebaseMessagingException exception) {
         Instant now = clock.instant();
         Instant next = retryPolicy.nextRetry(claim.attemptCount(), exception, now);
-        if (!next.isBefore(claim.deadlineBaseAt().plus(DEADLINE))) {
+        if (!next.isBefore(claim.expiresAt())) {
             queue.expireClaimed(claim, now);
             return;
         }

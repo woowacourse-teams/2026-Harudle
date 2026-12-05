@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.harudle.support.ServiceIntegrationTestSupport;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -248,6 +250,138 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
         assertThat(status()).isEqualTo("PROCESSING");
         assertThat(queue.expire(now.plus(Duration.ofMinutes(6)))).isEqualTo(1);
         assertThat(status()).isEqualTo("FAILED");
+    }
+
+    @Test
+    @DisplayName("팔로우 대상은 최신 공개 닉네임을 읽고 재팔로우 뒤에는 이전 이벤트의 작업을 거절한다")
+    void requiresCurrentFollowEventAndReadsLatestNickname() {
+        UUID eventId = prepareFollow();
+        JdbcPushDeliveryQueue.Claim claim = queue.claim(now).orElseThrow();
+        assertThat(claim.eventType()).isEqualTo(PushEventType.FOLLOW_CREATED);
+        assertThat(claim.eventId()).isEqualTo(eventId);
+        assertThat(claim.feedId()).isNull();
+
+        String changedNickname = "변경" + author.toString().substring(0, 8);
+        jdbc.update("UPDATE users SET nickname = ? WHERE id = ?", changedNickname, author);
+
+        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target(
+                "F1", 0, new JdbcPushDeliveryQueue.FollowContent(author, recipient, changedNickname,
+                        now.plus(Duration.ofHours(24)))));
+        jdbc.update("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?", author, recipient);
+        assertThat(queue.target(claim, now)).isEmpty();
+        saveFollow(UUID.randomUUID(), now.plusSeconds(1));
+        assertThat(queue.target(claim, now.plusSeconds(1))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("점유 이후 어느 방향으로든 차단되거나 세션이 만료되면 팔로우 푸시를 보내지 않는다")
+    void rechecksBothBlockDirectionsAndExpiredSessionAfterClaim() {
+        prepareFollow();
+        JdbcPushDeliveryQueue.Claim claim = queue.claim(now).orElseThrow();
+
+        for (boolean followerBlocked : new boolean[]{true, false}) {
+            UUID blockId = UUID.randomUUID();
+            UUID blocker = followerBlocked ? author : recipient;
+            UUID blocked = followerBlocked ? recipient : author;
+            jdbc.update("INSERT INTO user_blocks (id, blocker_id, blocked_id) VALUES (?, ?, ?)",
+                    blockId, blocker, blocked);
+
+            assertThat(queue.target(claim, now)).isEmpty();
+            jdbc.update("DELETE FROM user_blocks WHERE id = ?", blockId);
+            assertThat(queue.target(claim, now)).isPresent();
+        }
+
+        jdbc.update("UPDATE refresh_tokens SET expires_at = ? WHERE session_id = ?", time(now), session);
+        assertThat(queue.target(claim, now)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("팔로우 발송 중 FID가 바뀌면 이전 FID 오류는 새 등록을 해제하지 않는다")
+    void usesCurrentFollowFidAndHonorsRevocation() {
+        prepareFollow();
+        JdbcPushDeliveryQueue.Claim claim = queue.claim(now).orElseThrow();
+        JdbcPushDeliveryQueue.Target original = queue.target(claim, now).orElseThrow();
+        jdbc.update("UPDATE push_registrations SET recipient_value = 'F2', version = 1 WHERE id = ?", registration);
+
+        assertThat(queue.revokeUnregistered(claim, original, now)).isFalse();
+        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target("F2", 1, original.content()));
+        jdbc.update("UPDATE push_registrations SET revoked_at = ? WHERE id = ?", time(now), registration);
+        assertThat(queue.target(claim, now)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("팔로우 푸시나 공통 푸시를 끄면 신규 예약을 막고 미발송 취소를 유지한다")
+    void preventsEnqueueWhenEitherFlagIsOffAndKeepsCancellation() {
+        prepareFollow();
+        Clock clock = Clock.fixed(now, ZoneOffset.UTC);
+        var fcmOff = new JdbcFollowPushOutbox(jdbc, ignored -> { }, clock, false, true);
+        var followOff = new JdbcFollowPushOutbox(jdbc, ignored -> { }, clock, true, false);
+
+        assertThat(transactions.<Integer>execute(ignored ->
+                fcmOff.enqueueFollow(UUID.randomUUID(), author, recipient, now))).isZero();
+        assertThat(transactions.<Integer>execute(ignored ->
+                followOff.enqueueFollow(UUID.randomUUID(), author, recipient, now))).isZero();
+        assertThat(transactions.<Integer>execute(ignored ->
+                followOff.cancelUnsentDirection(author, recipient))).isEqualTo(1);
+        assertThat(queue.claim(now)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("발송 점유 전 해제는 재팔로우를 알리고 점유한 작업이 있으면 10분간 새 예약을 제한한다")
+    void appliesRefollowCooldownOnlyAfterAClaim() {
+        UUID initial = prepareFollow();
+        JdbcFollowPushOutbox outbox = followOutbox();
+        assertThat(transactions.<Integer>execute(ignored -> outbox.enqueueFollow(initial, author, recipient, now)))
+                .isZero();
+        assertThat(transactions.<Integer>execute(ignored -> outbox.cancelUnsentDirection(author, recipient)))
+                .isEqualTo(1);
+
+        UUID second = UUID.randomUUID();
+        jdbc.update("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?", author, recipient);
+        saveFollow(second, now);
+        assertThat(transactions.<Integer>execute(ignored -> outbox.enqueueFollow(second, author, recipient, now)))
+                .isEqualTo(1);
+        assertThat(queue.claim(now).orElseThrow().eventId()).isEqualTo(second);
+        assertThat(transactions.<Integer>execute(ignored -> outbox.cancelUnsentDirection(author, recipient)))
+                .isEqualTo(1);
+
+        Instant boundary = now.plus(Duration.ofMinutes(10));
+        Instant justBefore = boundary.minusMillis(1);
+        UUID third = UUID.randomUUID();
+        jdbc.update("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?", author, recipient);
+        saveFollow(third, justBefore);
+        int suppressed = transactions.execute(ignored -> outbox.enqueueFollow(third, author, recipient, justBefore));
+
+        UUID fourth = UUID.randomUUID();
+        jdbc.update("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?", author, recipient);
+        saveFollow(fourth, boundary);
+        int allowed = transactions.execute(ignored -> outbox.enqueueFollow(fourth, author, recipient, boundary));
+        assertThat(suppressed).isZero();
+        assertThat(allowed).isEqualTo(1);
+    }
+
+    private UUID prepareFollow() {
+        jdbc.update("DELETE FROM notification_outbox WHERE id = ?", job);
+        for (UUID member : new UUID[]{author, recipient}) {
+            jdbc.update("UPDATE users SET nickname = ?, profile_image_code = 1 WHERE id = ?",
+                    "푸시" + member.toString().substring(0, 8), member);
+            jdbc.update("INSERT INTO oauth_accounts (user_id, provider, provider_subject) VALUES (?, 'KAKAO', ?)",
+                    member, member.toString());
+        }
+        UUID eventId = UUID.randomUUID();
+        saveFollow(eventId, now);
+        assertThat(transactions.<Integer>execute(ignored -> followOutbox().enqueueFollow(eventId, author, recipient, now)))
+                .isEqualTo(1);
+        return eventId;
+    }
+
+    private void saveFollow(UUID eventId, Instant occurredAt) {
+        jdbc.update("INSERT INTO user_follows (follower_id, following_id, event_id, created_at) VALUES (?, ?, ?, ?)",
+                author, recipient, eventId, time(occurredAt));
+    }
+
+    private JdbcFollowPushOutbox followOutbox() {
+        return new JdbcFollowPushOutbox(jdbc, ignored -> { }, Clock.fixed(now, ZoneOffset.UTC), true, true);
     }
 
     // 새 피드 작업의 기한 기준 시각은 예약 때 피드 게시 시각을 복사한 값이다.

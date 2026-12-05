@@ -164,6 +164,8 @@ harudle:
     fcm:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
+    follow:
+      enabled: ${HARUDLE_PUSH_FOLLOW_ENABLED:false}
     worker:
       count: ${HARUDLE_PUSH_WORKER_COUNT:4}
     sender:
