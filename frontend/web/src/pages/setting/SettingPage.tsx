@@ -1,13 +1,9 @@
-import { useRef } from 'react';
-import { Link } from 'react-router';
-import profileFallbackImage from '../../assets/images/profile-fallback.svg';
+import { Link, Navigate } from 'react-router';
 import { css } from '@emotion/react';
-import BottomNavigationLayout from '../../shared/BottomNavigationLayout';
-import useProfile from './useProfile';
+import PageHeader from '../../shared/PageHeader';
+import backIcon from '../../assets/icons/back.svg';
 import { theme } from '../../styles/theme';
 import useLogout from './useLogout';
-import SettingError from './SettingError';
-import LoadingSpinner from '../../shared/LoadingSpinner';
 import blockedIcon from '../../assets/icons/settings-blocked.svg';
 import feedbackIcon from '../../assets/icons/settings-feedback.svg';
 import termsIcon from '../../assets/icons/settings-terms.svg';
@@ -17,7 +13,6 @@ import logoutIcon from '../../assets/icons/settings-logout.svg';
 import accountIcon from '../../assets/icons/settings-account.svg';
 import chevronIcon from '../../assets/icons/settings-chevron.svg';
 import externalIcon from '../../assets/icons/settings-external.svg';
-import { LOGIN_PROVIDER_LABELS } from '../login/loginHistory';
 import NotificationToggle from './NotificationToggle';
 import type { NativePushControls } from '../../domain/push/NativePushRegistration';
 
@@ -28,82 +23,39 @@ interface Props {
 const GOOGLE_FROM_URL = 'https://forms.gle/8DMM4L835Esxk7BE6';
 
 const SettingPage = ({ push }: Props) => {
+  if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+    return <Navigate to="/" replace />;
+  }
+
   return (
-    <BottomNavigationLayout>
-      <main css={contentStyle}>
-        <div css={pageTitleStyle}>설정</div>
-        <div css={scrollAreaStyle}>
-          <SettingPageContent push={push} />
-        </div>
-      </main>
-    </BottomNavigationLayout>
+    <main css={contentStyle}>
+      <PageHeader
+        left={
+          <Link
+            to="/mypage"
+            aria-label="마이페이지로 돌아가기"
+            css={backButtonStyle}
+          >
+            <img src={backIcon} alt="" />
+          </Link>
+        }
+        title="설정"
+        right={null}
+      />
+      <div css={scrollAreaStyle}>
+        <SettingPageContent push={push} />
+      </div>
+    </main>
   );
 };
 
 export default SettingPage;
 
 const SettingPageContent = ({ push }: Props) => {
-  const { profileRequest, refreshProfile } = useProfile();
-  const hasRetriedImage = useRef(false);
   const { request, handleLogout } = useLogout();
-  const accountLink = (
-    <Link css={menuRowStyle} to="/setting/account">
-      <img css={rowIconStyle} src={accountIcon} alt="" aria-hidden="true" />
-      <span>계정 정보</span>
-      <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
-    </Link>
-  );
-
-  if (profileRequest.status === 'idle' || profileRequest.status === 'loading') {
-    return <LoadingSpinner />;
-  }
-
-  if (profileRequest.status === 'error') {
-    return (
-      <>
-        <SettingError errorMessage={profileRequest.error.message} />
-        {accountLink}
-      </>
-    );
-  }
-
-  const {
-    name,
-    oauthProviders,
-    nickname: currentNickname,
-    profileImageUrl,
-  } = profileRequest.data;
-  const providerLabel = oauthProviders
-    .map((provider) => LOGIN_PROVIDER_LABELS[provider])
-    .join(', ');
 
   return (
     <div css={settingPageContentStyle}>
-      <div css={profileStyle}>
-        <img
-          css={profileImageStyle}
-          src={profileImageUrl || profileFallbackImage}
-          alt=""
-          onError={(event) => {
-            if (
-              event.currentTarget.getAttribute('src') !== profileFallbackImage
-            ) {
-              event.currentTarget.src = profileFallbackImage;
-              if (!hasRetriedImage.current) {
-                hasRetriedImage.current = true;
-                void refreshProfile();
-              }
-            }
-          }}
-        />
-        <div css={profileCopyStyle}>
-          <strong css={nicknameStyle}>{currentNickname}</strong>
-          <span css={providerStyle}>
-            {providerLabel} · {name}
-          </span>
-        </div>
-      </div>
-
       <section css={menuGroupStyle}>
         <h2 css={menuGroupTitleStyle}>내 활동</h2>
         <Link css={menuRowStyle} to="/setting/blocked-users">
@@ -159,7 +111,11 @@ const SettingPageContent = ({ push }: Props) => {
           <img css={rowIconStyle} src={logoutIcon} alt="" aria-hidden="true" />
           <span>로그아웃</span>
         </button>
-        {accountLink}
+        <Link css={menuRowStyle} to="/setting/account">
+          <img css={rowIconStyle} src={accountIcon} alt="" aria-hidden="true" />
+          <span>계정 정보</span>
+          <img css={caretStyle} src={chevronIcon} alt="" aria-hidden="true" />
+        </Link>
         {request.status === 'error' && (
           <div css={logoutErrorStyle}>{request.error.message}</div>
         )}
@@ -174,15 +130,26 @@ const contentStyle = css`
   flex: 1;
   flex-direction: column;
   gap: 8px;
+  height: 100%;
   min-height: 0px;
   padding: 4px 20px 0 20px;
+
+  & > header {
+    flex-shrink: 0;
+  }
 `;
 
-const pageTitleStyle = css`
-  color: ${theme.colors.foreground.neutral};
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 32px;
+const backButtonStyle = css`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+
+  img {
+    width: 24px;
+    height: 24px;
+  }
 `;
 
 const scrollAreaStyle = css`
@@ -211,57 +178,15 @@ const versionValueStyle = css`
   font-weight: 500;
 `;
 
-const profileStyle = css`
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 83px;
-  padding: 7px 0 11px;
-`;
-
-const profileImageStyle = css`
-  flex-shrink: 0;
-  width: 49px;
-  height: 49px;
-  border-radius: 50%;
-  object-fit: cover;
-  background-color: ${theme.colors.stroke.brandWeak};
-
-  @media (max-width: 350px) {
-    width: 44px;
-    height: 44px;
-  }
-`;
-
-const profileCopyStyle = css`
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-`;
-
-const nicknameStyle = css`
-  color: ${theme.colors.foreground.neutral};
-  font-size: 17.5px;
-  font-weight: 700;
-  letter-spacing: -0.031em;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-`;
-
-const providerStyle = css`
-  color: ${theme.colors.foreground.neutralMuted};
-  font-size: 12.5px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-`;
-
 const menuGroupStyle = css`
   display: flex;
   flex-direction: column;
   padding: 15px 0 9px;
   border-top: 1px solid ${theme.colors.stroke.divider};
+
+  &:first-of-type {
+    border-top: 0;
+  }
 `;
 
 const menuGroupTitleStyle = css`
