@@ -253,7 +253,7 @@ test.describe('하루들 접속', () => {
     await expect(page.getByRole('combobox')).toBeVisible();
     await page.goto('/setting');
     await expect(
-      page.getByText('카카오 · 하루들', { exact: true }),
+      page.getByRole('button', { name: '로그아웃', exact: true }),
     ).toBeVisible();
 
     // Mock 서버에는 세션이 없으므로 로그아웃 후 만료 응답을 명시한다.
