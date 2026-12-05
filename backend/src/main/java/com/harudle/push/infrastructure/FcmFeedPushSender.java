@@ -8,6 +8,7 @@ import com.google.firebase.messaging.WebpushConfig;
 import com.google.firebase.messaging.WebpushFcmOptions;
 import com.google.firebase.messaging.WebpushNotification;
 import com.harudle.feed.configuration.FeedUrlProperties;
+import com.harudle.push.infrastructure.PushMessage.FeedDestination;
 import java.net.URI;
 
 /**
@@ -32,17 +33,20 @@ class FcmFeedPushSender implements PushSender {
     }
 
     private Message build(String fid, PushMessage message) {
-        return Message.builder().setFid(fid)
+        Message.Builder builder = Message.builder().setFid(fid)
                 .setNotification(Notification.builder().setTitle(message.title()).setBody(message.body()).build())
-                .putAllData(message.data())
-                .setWebpushConfig(webpush(message)).build();
+                .putAllData(message.data());
+        if (message.destination() instanceof FeedDestination feed) {
+            builder.setWebpushConfig(webpush(message, feed));
+        }
+        return builder.build();
     }
 
-    private WebpushConfig webpush(PushMessage message) {
+    private WebpushConfig webpush(PushMessage message, FeedDestination feed) {
         WebpushConfig.Builder builder = WebpushConfig.builder().putHeader("TTL", WEB_TTL_SECONDS)
                 .setNotification(WebpushNotification.builder().setTitle(message.title()).setBody(message.body())
                         .setTag(message.eventId().toString()).build());
-        URI link = feedUrls.shareUrl(message.feedId());
+        URI link = feedUrls.shareUrl(feed.feedId());
         if ("https".equalsIgnoreCase(link.getScheme())) {
             builder.setFcmOptions(WebpushFcmOptions.builder().setLink(link.toString()).build());
         }

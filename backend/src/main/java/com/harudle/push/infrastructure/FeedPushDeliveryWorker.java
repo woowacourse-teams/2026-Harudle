@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/** 새 피드, 댓글, 좋아요 묶음 작업을 같은 큐와 워커 4개로 처리한다. */
+/** 피드, 댓글, 좋아요 묶음, 팔로우 작업을 같은 큐에서 처리한다. */
 @Component
 @ConditionalOnProperty(prefix = "harudle.push.fcm", name = "enabled", havingValue = "true")
 class FeedPushDeliveryWorker {

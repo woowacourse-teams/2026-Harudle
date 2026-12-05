@@ -90,6 +90,27 @@ class JdbcPushDeliveryQueue {
                            OR (cb.blocker_id = r.user_id AND cb.blocked_id = c.author_id)))
                 OR (o.event_type = 'LIKE_DIGEST' AND g.status = 'SENT'))
             """;
+    private static final String FOLLOW_TARGET = """
+            SELECT r.recipient_value, r.version, actor.id AS actor_id, actor.nickname, o.recipient_user_id
+            FROM notification_outbox o
+            JOIN push_registrations r ON r.id = o.push_registration_id AND r.user_id = o.recipient_user_id
+            """ + ValidPushRegistrationSql.JOINS + """
+            JOIN user_follows relation ON relation.follower_id = o.follow_actor_user_id
+                AND relation.following_id = o.recipient_user_id AND relation.event_id = o.event_id
+            JOIN users actor ON actor.id = relation.follower_id AND actor.deleted_at IS NULL
+            WHERE o.id = ? AND o.event_type = 'FOLLOW_CREATED' AND o.status = 'PROCESSING'
+              AND o.lock_token = ? AND o.locked_until > ?
+              AND actor.nickname IS NOT NULL AND actor.profile_image_code IS NOT NULL
+              AND push_user.nickname IS NOT NULL AND push_user.profile_image_code IS NOT NULL
+              AND EXISTS (SELECT 1 FROM oauth_accounts a WHERE a.user_id = actor.id)
+              AND EXISTS (SELECT 1 FROM oauth_accounts a WHERE a.user_id = push_user.id)
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_blocks b
+                  WHERE (b.blocker_id = actor.id AND b.blocked_id = push_user.id)
+                     OR (b.blocker_id = push_user.id AND b.blocked_id = actor.id)
+              )
+              AND
+            """ + ValidPushRegistrationSql.CONDITION_AT_PARAMETER;
     private static final String EXPIRING = """
             o.deadline_base_at <= :deadline
               AND (o.status = 'PENDING' OR (o.status = 'PROCESSING' AND o.locked_until <= :now))
@@ -160,7 +181,11 @@ class JdbcPushDeliveryQueue {
 
     @Transactional(readOnly = true)
     public Optional<Target> target(Claim claim, Instant now) {
-        return jdbc.query(TARGET, (rs, row) -> target(rs),
+        if (claim.eventType() == PushEventType.FOLLOW_CREATED) {
+            return jdbc.query(FOLLOW_TARGET, (rs, row) -> followTarget(rs),
+                    claim.id(), claim.lockToken(), time(now), time(now)).stream().findFirst();
+        }
+        return jdbc.query(TARGET, (rs, row) -> feedTarget(rs),
                 claim.id(), claim.lockToken(), time(now), time(now)).stream().findFirst();
     }
 
@@ -201,7 +226,7 @@ class JdbcPushDeliveryQueue {
         return jdbc.update(STOP, status, errorCode, time(now), claim.id(), claim.lockToken()) == 1;
     }
 
-    private static Target target(ResultSet rs) throws SQLException {
+    private static Target feedTarget(ResultSet rs) throws SQLException {
         String fid = rs.getString("recipient_value");
         long version = rs.getLong("version");
         Content content = switch (PushEventType.valueOf(rs.getString("event_type"))) {
@@ -210,22 +235,29 @@ class JdbcPushDeliveryQueue {
                     rs.getBoolean("recipient_is_feed_author"));
             case LIKE_DIGEST -> new LikeDigestContent(rs.getInt("like_count"),
                     rs.getObject("latest_actor_user_id", UUID.class), rs.getBoolean("nickname_usable"));
+            case FOLLOW_CREATED -> throw new IllegalStateException("팔로우 푸시는 회원 대상으로 조회해야 합니다.");
         };
         return new Target(fid, version, content);
+    }
+
+    private static Target followTarget(ResultSet rs) throws SQLException {
+        FollowContent content = new FollowContent(rs.getObject("actor_id", UUID.class),
+                rs.getObject("recipient_user_id", UUID.class), rs.getString("nickname"));
+        return new Target(rs.getString("recipient_value"), rs.getLong("version"), content);
     }
 
     private static Timestamp time(Instant instant) {
         return Timestamp.from(instant);
     }
 
-    /** deadlineBaseAt은 재시도 기한의 기준 시각이다. 새 피드는 게시 시각, 댓글은 댓글 시각, 좋아요는 묶음 발송 예정 시각이다. */
-    record Claim(UUID id, UUID eventId, UUID feedId, UUID registrationId, UUID lockToken, Instant lockedUntil,
+    /** 재시도 기한의 기준은 게시, 댓글, 팔로우 생성 시각 또는 좋아요 묶음 발송 예정 시각이다. */
+    record Claim(UUID id, UUID eventId, @Nullable UUID feedId, UUID registrationId, UUID lockToken, Instant lockedUntil,
                  int attemptCount, Instant deadlineBaseAt, PushEventType eventType) { }
 
     /** 발송 직전에 다시 읽은 기기 FID와 이벤트별 메시지 재료다. */
     record Target(String fid, long version, Content content) { }
 
-    sealed interface Content permits FeedPublishedContent, CommentContent, LikeDigestContent { }
+    sealed interface Content permits FeedPublishedContent, CommentContent, LikeDigestContent, FollowContent { }
 
     record FeedPublishedContent() implements Content { }
 
@@ -234,4 +266,6 @@ class JdbcPushDeliveryQueue {
     /** nicknameUsable이 false면 닉네임 없이 보낸다. 고정된 개수는 그대로 쓴다. */
     record LikeDigestContent(int likeCount, @Nullable UUID latestActorUserId, boolean nicknameUsable)
             implements Content { }
+
+    record FollowContent(UUID actorUserId, UUID recipientUserId, String actorNickname) implements Content { }
 }

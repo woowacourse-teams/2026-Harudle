@@ -338,6 +338,16 @@ dev 부하 테스트 전용이며 `DEPLOY_ENV=dev`가 아니면 앱 시작에 �
 
 배포 전 확인과 이전 배포본으로 되돌리는 절차는 [배포 안내](../deploy/README.md#좋아요와-댓글-푸시)를 따릅니다.
 
+### 팔로우 푸시
+
+`HARUDLE_PUSH_FCM_ENABLED=true`와 `HARUDLE_PUSH_FOLLOW_ENABLED=true`일 때 새 팔로우의 수신 기기에
+`FOLLOW_CREATED` 작업을 예약합니다. `HARUDLE_PUSH_FOLLOW_ENABLED`의 기본값은 `false`입니다.
+이미 처리에 들어간 같은 방향의 작업이 최근 10분 안에 갱신됐다면 새 관계만 저장합니다. 기존 푸시 워커는 팔로우
+시각을 기준으로 24시간까지 재시도합니다. 모바일에서 알림을 누르면 팔로우한 회원의 프로필을 엽니다.
+
+자세한 동작은 [팔로우 알림 ADR](<docs/adr/푸시 알림/2026-12-05-팔로우 알림을 어떻게 푸시로 보낼 것인가-아이큐.md>)과
+[배포 안내](../deploy/README.md#팔로우-푸시)를 따릅니다.
+
 ## Qwen 스토리보드 어댑터
 
 `QwenStoryboardGenerator`는 기존 `StoryboardGenerator`를 구현합니다. Gemini와 Qwen 모두

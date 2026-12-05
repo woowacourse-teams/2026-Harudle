@@ -47,7 +47,7 @@ public class JpaFeedPushOutbox implements FeedPushOutbox {
     // 피드 삭제는 그 피드의 OPEN 묶음을 모두 닫으므로 작업이 남지 않은 OPEN 묶음도 함께 잠근다.
     private static final String FEED_DIGESTS = "g.feed_id = :feedId";
 
-    // 피드 작성자와 수신자 사이, 그리고 댓글 작성자와 수신자 사이의 미발송 작업이다.
+    // 피드 작성자, 댓글 작성자, 팔로우 요청자와 수신자 사이의 미발송 작업이다.
     // LIKE_DIGEST의 수신자는 피드 작성자 본인이라 첫 조건에 걸리지 않으므로 묶음을 잠그지 않는다.
     private static final String BETWEEN_USERS = UnsentJobUpdate.UNSENT + """
              AND (
@@ -59,6 +59,9 @@ public class JpaFeedPushOutbox implements FeedPushOutbox {
                     WHERE c.id = o.event_id
                       AND ((c.author_id = :first AND o.recipient_user_id = :second)
                         OR (c.author_id = :second AND o.recipient_user_id = :first))))
+                OR (o.event_type = 'FOLLOW_CREATED'
+                    AND ((o.follow_actor_user_id = :first AND o.recipient_user_id = :second)
+                        OR (o.follow_actor_user_id = :second AND o.recipient_user_id = :first)))
               )
             """;
 

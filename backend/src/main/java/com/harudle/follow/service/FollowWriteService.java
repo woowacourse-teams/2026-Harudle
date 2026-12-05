@@ -9,7 +9,9 @@ import com.harudle.follow.repository.FollowWriteRepository;
 import com.harudle.follow.repository.FollowWriteRepository.ActiveMember;
 import com.harudle.follow.service.exception.FollowTargetNotFoundException;
 import com.harudle.follow.service.exception.InvalidFollowException;
+import com.harudle.push.service.port.FollowPushOutbox;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class FollowWriteService {
     private final FollowWriteRepository repository;
+    private final FollowPushOutbox pushOutbox;
     private final BlockInteractionPolicy blocks;
     private final PostgresTransactionLockTimeout lockTimeout;
     private final DevTestDataVisibility testDataVisibility;
@@ -29,8 +32,9 @@ public class FollowWriteService {
 
     public FollowWriteService(FollowWriteRepository repository, BlockInteractionPolicy blocks,
             PostgresTransactionLockTimeout lockTimeout, DevTestDataVisibility testDataVisibility,
-            @Qualifier("serviceClock") Clock clock) {
+            FollowPushOutbox pushOutbox, @Qualifier("serviceClock") Clock clock) {
         this.repository = repository;
+        this.pushOutbox = pushOutbox;
         this.blocks = blocks;
         this.lockTimeout = lockTimeout;
         this.testDataVisibility = testDataVisibility;
@@ -52,7 +56,11 @@ public class FollowWriteService {
                 || (testDataVisibility.enabled() && actor.devTestAccount() != target.devTestAccount())) {
             throw new FollowTargetNotFoundException();
         }
-        repository.insert(actorId, targetId, clock.instant());
+        Instant occurredAt = clock.instant();
+        UUID eventId = UUID.randomUUID();
+        if (repository.insert(actorId, targetId, occurredAt, eventId)) {
+            pushOutbox.enqueueFollow(eventId, actorId, targetId, occurredAt);
+        }
     }
 
     public void unfollow(UUID actorId, UUID targetId) {
@@ -61,6 +69,7 @@ public class FollowWriteService {
         blocks.lockPair(actorId, targetId);
         requireActor(repository.lockActiveMembers(List.of(actorId)), actorId, targetId);
         repository.remove(actorId, targetId);
+        pushOutbox.cancelUnsentDirection(actorId, targetId);
     }
 
     private static void validateIdentifiers(UUID actorId, UUID targetId) {

@@ -3,7 +3,10 @@ package com.harudle.push.infrastructure;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.CommentContent;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.Content;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.FeedPublishedContent;
+import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.FollowContent;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.LikeDigestContent;
+import com.harudle.push.infrastructure.PushMessage.FeedDestination;
+import com.harudle.push.infrastructure.PushMessage.ProfileDestination;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -16,12 +19,13 @@ final class PushMessageComposer {
     static final String FEED_BODY = "새 피드를 확인해 보세요.";
     static final String COMMENT_TITLE = "새 댓글이 달렸어요";
     static final String LIKE_TITLE = "내 만화에 좋아요가 도착했어요";
+    static final String FOLLOW_TITLE = "새 팔로워가 생겼어요";
     static final String UNKNOWN_ACTOR = "누군가";
 
     private PushMessageComposer() {
     }
 
-    static PushMessage compose(PushEventType type, UUID eventId, UUID feedId, Content content,
+    static PushMessage compose(PushEventType type, UUID eventId, @Nullable UUID feedId, Content content,
                                @Nullable String nickname) {
         return switch (content) {
             case FeedPublishedContent ignored -> message(type, FEED_TITLE, FEED_BODY, eventId, feedId, Map.of());
@@ -29,6 +33,11 @@ final class PushMessageComposer {
                     eventId, feedId, Map.of());
             case LikeDigestContent like -> message(type, LIKE_TITLE, likeBody(like, nickname), eventId, feedId,
                     Map.of("likeCount", Integer.toString(like.likeCount())));
+            case FollowContent follow -> new PushMessage(FOLLOW_TITLE, follow.actorNickname() + "님이 팔로우했어요.",
+                    eventId, new ProfileDestination(follow.actorUserId()), Map.of(
+                            "type", type.name(), "eventId", eventId.toString(),
+                            "actorUserId", follow.actorUserId().toString(),
+                            "recipientUserId", follow.recipientUserId().toString()));
         };
     }
 
@@ -64,6 +73,6 @@ final class PushMessageComposer {
         data.put("type", type.name());
         data.put("eventId", eventId.toString());
         data.put("feedId", feedId.toString());
-        return new PushMessage(title, body, eventId, feedId, data);
+        return new PushMessage(title, body, eventId, new FeedDestination(feedId), data);
     }
 }

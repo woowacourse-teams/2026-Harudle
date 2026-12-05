@@ -74,6 +74,23 @@ class FeedPushDeliveryWorkerTest {
     }
 
     @Test
+    @DisplayName("팔로우 작업은 프로필 내용을 기존 발송기로 보내고 수락되면 SENT로 기록한다")
+    void sendsProfileNotificationThroughExistingWorker() throws Exception {
+        var followClaim = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(), null, claim.registrationId(),
+                claim.lockToken(), claim.lockedUntil(), 1, NOW, PushEventType.FOLLOW_CREATED);
+        var content = new JdbcPushDeliveryQueue.FollowContent(UUID.randomUUID(), UUID.randomUUID(), "하루");
+        when(queue.claim(NOW)).thenReturn(Optional.of(followClaim), Optional.empty());
+        when(queue.target(followClaim, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F1", 0, content)));
+
+        worker.runBatch();
+
+        verify(sender).send("F1", PushMessageComposer.compose(PushEventType.FOLLOW_CREATED, followClaim.eventId(),
+                null, content, null));
+        verify(queue).sent(followClaim, NOW);
+        verify(fixation, never()).prepare(any(), any());
+    }
+
+    @Test
     @DisplayName("새 발송 작업 신호를 받으면 워커를 즉시 실행하도록 예약한다")
     void wakesAfterJobsQueued() {
         worker.onJobsQueued(new JpaFeedPushOutbox.JobsQueued());

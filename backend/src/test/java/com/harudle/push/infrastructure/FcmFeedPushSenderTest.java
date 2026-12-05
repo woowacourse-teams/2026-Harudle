@@ -95,4 +95,33 @@ class FcmFeedPushSenderTest {
         assertThat(webNotification.get("body")).isEqualTo("하루님 외 2명이 좋아요를 눌렀어요.");
         assertThat(webNotification.get("tag")).isEqualTo(digestId.toString());
     }
+
+    @Test
+    @DisplayName("팔로우 푸시는 기존 FID 전송으로 유형과 두 회원 ID를 보내고 피드 링크를 만들지 않는다")
+    void sendsFollowNotificationWithProfileDestination() throws Exception {
+        FirebaseMessaging messaging = mock(FirebaseMessaging.class);
+        FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
+                new FeedUrlProperties(URI.create("https://www.harudle.com/feeds")));
+        UUID eventId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        PushMessage notification = PushMessageComposer.compose(PushEventType.FOLLOW_CREATED, eventId, null,
+                new JdbcPushDeliveryQueue.FollowContent(actorId, recipientId, "하루"), null);
+
+        sender.send("FID-1", notification);
+
+        ArgumentCaptor<Message> captured = ArgumentCaptor.forClass(Message.class);
+        verify(messaging).send(captured.capture());
+        Message message = captured.getValue();
+        assertThat(notification.destination()).isEqualTo(new PushMessage.ProfileDestination(actorId));
+        assertThat(ReflectionTestUtils.getField(message, "fid")).isEqualTo("FID-1");
+        assertThat(ReflectionTestUtils.getField(message, "data")).isEqualTo(Map.of(
+                "type", "FOLLOW_CREATED", "eventId", eventId.toString(),
+                "actorUserId", actorId.toString(), "recipientUserId", recipientId.toString()));
+        assertThat(ReflectionTestUtils.getField(message, "notification")).satisfies(payload -> {
+            assertThat(ReflectionTestUtils.getField(payload, "title")).isEqualTo("새 팔로워가 생겼어요");
+            assertThat(ReflectionTestUtils.getField(payload, "body")).isEqualTo("하루님이 팔로우했어요.");
+        });
+        assertThat(ReflectionTestUtils.getField(message, "webpushConfig")).isNull();
+    }
 }
