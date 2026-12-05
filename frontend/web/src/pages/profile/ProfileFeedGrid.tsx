@@ -1,4 +1,5 @@
 import { css } from '@emotion/react';
+import type { RefObject } from 'react';
 import { Link } from 'react-router';
 import ActionButton from '../../shared/ActionButton';
 import { FROM_APP_STATE } from '../../shared/appNavigation';
@@ -8,10 +9,24 @@ import LoadingSpinner from '../../shared/LoadingSpinner';
 import { theme } from '../../styles/theme';
 import { ProfileUnavailableError } from './profileApi';
 import useUserFeeds from './useUserFeeds';
+import useUserFeedsScrollRestore from './useUserFeedsScrollRestore';
 import { PROFILE_PAGE_COPY } from './copy';
 
-const ProfileFeedGrid = ({ userId }: { readonly userId: string }) => {
+interface ProfileFeedGridProps {
+  readonly userId: string;
+  readonly scrollContainerRef: RefObject<HTMLElement | null>;
+}
+
+const ProfileFeedGrid = ({
+  userId,
+  scrollContainerRef,
+}: ProfileFeedGridProps) => {
   const { request, loadMoreRequest, execute, loadMore } = useUserFeeds(userId);
+  useUserFeedsScrollRestore({
+    userId,
+    scrollContainerRef,
+    isListReady: request.status === 'success',
+  });
   const isLoadingMore = loadMoreRequest.status === 'loading';
   const loadMoreFailed = loadMoreRequest.status === 'error';
 

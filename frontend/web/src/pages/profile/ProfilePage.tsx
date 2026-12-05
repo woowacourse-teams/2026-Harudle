@@ -1,5 +1,5 @@
 import { css } from '@emotion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Link,
   Navigate,
@@ -72,8 +72,9 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
     if (isFromApp(state)) void navigate(-1);
     else void navigate('/');
   };
+  const scrollContainerRef = useRef<HTMLElement>(null);
   const content = (
-    <main css={mainStyle}>
+    <main css={mainStyle} ref={scrollContainerRef}>
       {!hasLoginHistory ? (
         <div css={loggedOutStyle}>
           {own && <h1 css={titleStyle}>{PROFILE_PAGE_COPY.mine}</h1>}
@@ -95,6 +96,7 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
             key={own ? 'own' : userId}
             own={own}
             userId={own ? undefined : userId}
+            scrollContainerRef={scrollContainerRef}
           />
         </>
       )}
@@ -147,9 +149,11 @@ export default ProfilePage;
 const ProfileIdentity = ({
   own,
   userId,
+  scrollContainerRef,
 }: {
   readonly own: boolean;
   readonly userId: string | undefined;
+  readonly scrollContainerRef: RefObject<HTMLElement | null>;
 }) => {
   const { search } = useLocation();
   const [request, setRequest] = useState<ApiRequest<ProfileViewer>>({
@@ -211,6 +215,7 @@ const ProfileIdentity = ({
       own={own}
       userId={userId ?? viewer.id}
       viewer={viewer}
+      scrollContainerRef={scrollContainerRef}
       onProfileSaved={(profile): void =>
         setRequest({
           status: 'success',
@@ -225,11 +230,13 @@ const ProfileContent = ({
   own,
   userId,
   viewer,
+  scrollContainerRef,
   onProfileSaved,
 }: {
   readonly own: boolean;
   readonly userId: string;
   readonly viewer: ProfileViewer;
+  readonly scrollContainerRef: RefObject<HTMLElement | null>;
   readonly onProfileSaved: (profile: ProfileResponse) => void;
 }) => {
   const [params, setParams] = useSearchParams();
@@ -385,7 +392,10 @@ const ProfileContent = ({
           </div>
           <div css={panelStyle}>
             {tab === 'feeds' ? (
-              <ProfileFeedGrid userId={userId} />
+              <ProfileFeedGrid
+                userId={userId}
+                scrollContainerRef={scrollContainerRef}
+              />
             ) : (
               <ProfileCharacters />
             )}
@@ -397,7 +407,10 @@ const ProfileContent = ({
             <span css={maskIconStyle(fourCutAlbumIcon)} />
             {PROFILE_PAGE_COPY.feeds}
           </h3>
-          <ProfileFeedGrid userId={userId} />
+          <ProfileFeedGrid
+            userId={userId}
+            scrollContainerRef={scrollContainerRef}
+          />
         </section>
       )}
     </>
@@ -464,6 +477,8 @@ const mainStyle = css`
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: ${theme.colors.background.scrollbarThumb} transparent;
 `;
 
 const memberLayoutStyle = css`
