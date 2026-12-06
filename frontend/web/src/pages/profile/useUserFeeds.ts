@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FeedListResponse } from '../../domain/feeds/feedList';
 import { appendFeedPage } from '../../domain/feeds/feedListUpdates';
+import {
+  getUserFeedsCache,
+  setUserFeedsCache,
+} from '../../domain/feeds/userFeedsCache';
 import type { ApiRequest } from '../../shared/api';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import { getUserFeeds } from './profileApi';
@@ -12,17 +16,32 @@ export interface UserFeedsState {
   readonly loadMore: () => Promise<void>;
 }
 
-const USER_FEED_SIZE = 20;
+// 프로필 그리드가 3열이라 마지막 줄이 비지 않도록 3의 배수로 가져온다.
+const USER_FEED_SIZE = 48;
 
 const useUserFeeds = (userId: string): UserFeedsState => {
-  const [request, setRequest] = useState<ApiRequest<FeedListResponse>>({
-    status: 'idle',
-  });
+  const [request, setRequest] = useState<ApiRequest<FeedListResponse>>(
+    (): ApiRequest<FeedListResponse> => {
+      const cached = getUserFeedsCache();
+
+      return cached?.userId === userId
+        ? { status: 'success', data: cached.data }
+        : { status: 'idle' };
+    },
+  );
   const [loadMoreRequest, setLoadMoreRequest] = useState<ApiRequest<void>>({
     status: 'idle',
   });
 
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  const setFeedsStateAndCache = useCallback(
+    (data: FeedListResponse): void => {
+      setUserFeedsCache({ userId, data });
+      setRequest({ status: 'success', data });
+    },
+    [userId],
+  );
 
   const execute = useCallback(async (): Promise<void> => {
     abortControllerRef.current?.abort();
@@ -41,7 +60,7 @@ const useUserFeeds = (userId: string): UserFeedsState => {
       });
       if (signal.aborted) return;
 
-      setRequest({ status: 'success', data });
+      setFeedsStateAndCache(data);
     } catch (error: unknown) {
       if (signal.aborted) return;
       setRequest({
@@ -56,7 +75,7 @@ const useUserFeeds = (userId: string): UserFeedsState => {
         abortControllerRef.current = null;
       }
     }
-  }, [userId]);
+  }, [userId, setFeedsStateAndCache]);
 
   const loadMore = useCallback(async (): Promise<void> => {
     if (request.status !== 'success' || !request.data.nextCursor) return;
@@ -75,11 +94,10 @@ const useUserFeeds = (userId: string): UserFeedsState => {
       });
       if (signal.aborted) return;
 
-      setRequest((previous): ApiRequest<FeedListResponse> =>
-        previous.status === 'success'
-          ? { status: 'success', data: appendFeedPage(previous.data, data) }
-          : previous,
-      );
+      // 요청 중에 작성·삭제로 캐시가 비워졌다면 오래된 목록에 이어 붙이지 않는다.
+      const cached = getUserFeedsCache();
+      if (cached?.userId !== userId) return;
+      setFeedsStateAndCache(appendFeedPage(cached.data, data));
       setLoadMoreRequest({ status: 'success', data: undefined });
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -95,14 +113,17 @@ const useUserFeeds = (userId: string): UserFeedsState => {
         abortControllerRef.current = null;
       }
     }
-  }, [request, userId]);
+  }, [request, userId, setFeedsStateAndCache]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void execute();
+    if (getUserFeedsCache()?.userId !== userId) {
+      setUserFeedsCache(null);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void execute();
+    }
 
     return (): void => abortControllerRef.current?.abort();
-  }, [execute]);
+  }, [execute, userId]);
 
   return { request, loadMoreRequest, execute, loadMore };
 };
