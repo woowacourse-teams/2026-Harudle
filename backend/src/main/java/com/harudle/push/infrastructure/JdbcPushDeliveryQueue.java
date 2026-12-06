@@ -105,6 +105,10 @@ class JdbcPushDeliveryQueue {
               AND EXISTS (SELECT 1 FROM oauth_accounts a WHERE a.user_id = actor.id)
               AND EXISTS (SELECT 1 FROM oauth_accounts a WHERE a.user_id = push_user.id)
               AND NOT EXISTS (
+                  SELECT 1 FROM moderation_states m
+                  WHERE m.target_type = 'USER' AND m.target_id = actor.id AND m.restricted
+              )
+              AND NOT EXISTS (
                   SELECT 1 FROM user_blocks b
                   WHERE (b.blocker_id = actor.id AND b.blocked_id = push_user.id)
                      OR (b.blocker_id = push_user.id AND b.blocked_id = actor.id)

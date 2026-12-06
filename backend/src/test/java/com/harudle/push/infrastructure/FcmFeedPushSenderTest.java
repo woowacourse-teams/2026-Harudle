@@ -105,7 +105,7 @@ class FcmFeedPushSenderTest {
     }
 
     @Test
-    @DisplayName("팔로우 푸시는 기존 FID 전송으로 유형과 두 회원 ID를 보내고 피드 링크를 만들지 않는다")
+    @DisplayName("팔로우 푸시는 기존 FID로 회원 ID를 보내며 모든 플랫폼에 전달 기한을 설정한다")
     void sendsFollowNotificationWithProfileDestination() throws Exception {
         FirebaseMessaging messaging = mock(FirebaseMessaging.class);
         FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
@@ -131,7 +131,13 @@ class FcmFeedPushSenderTest {
             assertThat(ReflectionTestUtils.getField(payload, "title")).isEqualTo("새 팔로워가 생겼어요");
             assertThat(ReflectionTestUtils.getField(payload, "body")).isEqualTo("하루님이 팔로우했어요.");
         });
-        assertThat(ReflectionTestUtils.getField(message, "webpushConfig")).isNull();
+        Object webpush = ReflectionTestUtils.getField(message, "webpushConfig");
+        assertThat(ReflectionTestUtils.getField(webpush, "headers")).isEqualTo(Map.of("TTL", "120"));
+        Map<?, ?> webNotification = (Map<?, ?>) ReflectionTestUtils.getField(webpush, "notification");
+        assertThat(webNotification.get("title")).isEqualTo(notification.title());
+        assertThat(webNotification.get("body")).isEqualTo(notification.body());
+        assertThat(webNotification.get("tag")).isEqualTo(eventId.toString());
+        assertThat(ReflectionTestUtils.getField(webpush, "fcmOptions")).isNull();
         Object android = ReflectionTestUtils.getField(message, "androidConfig");
         assertThat(ReflectionTestUtils.getField(android, "ttl")).isEqualTo("120s");
         Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
@@ -144,8 +150,8 @@ class FcmFeedPushSenderTest {
     }
 
     @Test
-    @DisplayName("팔로우 푸시 기한이 0.5초 남으면 남은 시간만큼만 기기 전달을 기다린다")
-    void keepsFollowTtlWithinOriginalDeadline() throws Exception {
+    @DisplayName("팔로우 푸시 기한이 1초 미만이면 모든 플랫폼에서 기기 재연결을 기다리지 않는다")
+    void doesNotBufferFollowPushWithLessThanOneSecondRemaining() throws Exception {
         FirebaseMessaging messaging = mock(FirebaseMessaging.class);
         FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
                 new FeedUrlProperties(URI.create("https://www.harudle.com/feeds")), CLOCK);
@@ -159,9 +165,11 @@ class FcmFeedPushSenderTest {
         verify(messaging).send(captured.capture());
         Message message = captured.getValue();
         Object android = ReflectionTestUtils.getField(message, "androidConfig");
-        assertThat(ReflectionTestUtils.getField(android, "ttl")).isEqualTo("0.500000000s");
+        assertThat(ReflectionTestUtils.getField(android, "ttl")).isEqualTo("0s");
+        Object webpush = ReflectionTestUtils.getField(message, "webpushConfig");
+        assertThat(ReflectionTestUtils.getField(webpush, "headers")).isEqualTo(Map.of("TTL", "0"));
         Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
         assertThat(ReflectionTestUtils.getField(apns, "headers"))
-                .isEqualTo(Map.of("apns-expiration", Long.toString(NOW.getEpochSecond())));
+                .isEqualTo(Map.of("apns-expiration", "0"));
     }
 }

@@ -17,6 +17,7 @@ import com.harudle.push.infrastructure.PushMessage.ProfileDestination;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * 피드와 팔로우 푸시에 사용한다. 모든 메시지는 기기가 표시할 제목과 본문을 포함한다.
@@ -52,23 +53,31 @@ class FcmFeedPushSender implements PushSender {
     }
 
     private void addFollowExpiration(Message.Builder builder, PushMessage message, ProfileDestination profile) {
-        long ttlMillis = Math.max(0, Duration.between(clock.instant(), profile.expiresAt()).toMillis());
-        builder.setAndroidConfig(AndroidConfig.builder().setTtl(ttlMillis).build());
+        Instant expiresAt = profile.expiresAt();
+        long ttlSeconds = Math.max(0, Duration.between(clock.instant(), expiresAt).toSeconds());
+        builder.setAndroidConfig(AndroidConfig.builder().setTtl(Duration.ofSeconds(ttlSeconds).toMillis()).build());
+        builder.setWebpushConfig(webpushBuilder(message, Long.toString(ttlSeconds)).build());
+        // 전달 가능 시간이 1초 미만이면 세 플랫폼 모두 기기 재연결을 기다리지 않는다.
+        String apnsExpiration = ttlSeconds == 0 ? "0" : Long.toString(expiresAt.getEpochSecond());
         ApsAlert alert = ApsAlert.builder().setTitle(message.title()).setBody(message.body()).build();
         builder.setApnsConfig(ApnsConfig.builder()
-                .putHeader("apns-expiration", Long.toString(profile.expiresAt().getEpochSecond()))
+                .putHeader("apns-expiration", apnsExpiration)
                 .setAps(Aps.builder().setAlert(alert).build())
                 .build());
     }
 
     private WebpushConfig webpush(PushMessage message, FeedDestination feed) {
-        WebpushConfig.Builder builder = WebpushConfig.builder().putHeader("TTL", WEB_TTL_SECONDS)
-                .setNotification(WebpushNotification.builder().setTitle(message.title()).setBody(message.body())
-                        .setTag(message.eventId().toString()).build());
+        WebpushConfig.Builder builder = webpushBuilder(message, WEB_TTL_SECONDS);
         URI link = feedUrls.shareUrl(feed.feedId());
         if ("https".equalsIgnoreCase(link.getScheme())) {
             builder.setFcmOptions(WebpushFcmOptions.builder().setLink(link.toString()).build());
         }
         return builder.build();
+    }
+
+    private WebpushConfig.Builder webpushBuilder(PushMessage message, String ttlSeconds) {
+        return WebpushConfig.builder().putHeader("TTL", ttlSeconds)
+                .setNotification(WebpushNotification.builder().setTitle(message.title()).setBody(message.body())
+                        .setTag(message.eventId().toString()).build());
     }
 }

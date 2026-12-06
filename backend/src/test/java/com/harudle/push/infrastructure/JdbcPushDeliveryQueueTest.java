@@ -69,6 +69,7 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
 
     @AfterEach
     void tearDown() {
+        jdbc.update("DELETE FROM moderation_states WHERE target_type = 'USER' AND target_id = ?", author);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", author, recipient);
     }
 
@@ -293,6 +294,28 @@ class JdbcPushDeliveryQueueTest extends ServiceIntegrationTestSupport {
 
         jdbc.update("UPDATE refresh_tokens SET expires_at = ? WHERE session_id = ?", time(now), session);
         assertThat(queue.target(claim, now)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("선점 이후 팔로우 발신자가 정지되면 대상에서 제외하고 정지가 풀리면 다시 조회한다")
+    void rechecksFollowActorSuspensionAfterClaim() {
+        prepareFollow();
+        JdbcPushDeliveryQueue.Claim claim = queue.claim(now).orElseThrow();
+        assertThat(queue.target(claim, now)).isPresent();
+
+        Instant suspendedAt = now.plusSeconds(1);
+        jdbc.update("""
+                INSERT INTO moderation_states (target_type, target_id, restricted, version, reason, changed_at)
+                VALUES ('USER', ?, TRUE, 1, '정지', ?)
+                """, author, time(suspendedAt));
+        assertThat(queue.target(claim, suspendedAt)).isEmpty();
+
+        Instant restoredAt = now.plusSeconds(2);
+        jdbc.update("""
+                UPDATE moderation_states SET restricted = FALSE, version = 2, reason = '정지 해제', changed_at = ?
+                WHERE target_type = 'USER' AND target_id = ?
+                """, time(restoredAt), author);
+        assertThat(queue.target(claim, restoredAt)).isPresent();
     }
 
     @Test
