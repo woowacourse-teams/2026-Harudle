@@ -1,9 +1,11 @@
 package com.harudle.push.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -147,6 +149,24 @@ class FcmFeedPushSenderTest {
         Object alert = ((Map<?, ?>) apnsPayload.get("aps")).get("alert");
         assertThat(ReflectionTestUtils.getField(alert, "title")).isEqualTo(notification.title());
         assertThat(ReflectionTestUtils.getField(alert, "body")).isEqualTo(notification.body());
+    }
+
+    @Test
+    @DisplayName("팔로우 푸시 메시지를 만드는 동안 기한에 도달하면 FCM을 호출하지 않는다")
+    void skipsFollowPushWhenDeadlineEndsDuringMessageConstruction() {
+        FirebaseMessaging messaging = mock(FirebaseMessaging.class);
+        Instant expiresAt = NOW.plusMillis(500);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW, expiresAt);
+        FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
+                new FeedUrlProperties(URI.create("https://www.harudle.com/feeds")), clock);
+        var content = new JdbcPushDeliveryQueue.FollowContent(UUID.randomUUID(), UUID.randomUUID(), "하루", expiresAt);
+        PushMessage message = PushMessageComposer.compose(PushEventType.FOLLOW_CREATED, UUID.randomUUID(),
+                null, content, null);
+
+        assertThatThrownBy(() -> sender.send("FID-1", message))
+                .isInstanceOf(PushSender.DeadlineExceededException.class);
+        verifyNoInteractions(messaging);
     }
 
     @Test

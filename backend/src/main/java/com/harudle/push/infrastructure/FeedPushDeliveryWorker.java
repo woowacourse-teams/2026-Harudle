@@ -197,6 +197,9 @@ class FeedPushDeliveryWorker {
                 target.content(), nickname);
         try {
             sender.send(target.fid(), message);
+        } catch (PushSender.DeadlineExceededException exception) {
+            queue.expireClaimed(claim, clock.instant());
+            return;
         } catch (FirebaseMessagingException exception) {
             handleError(claim, target, exception);
             return;

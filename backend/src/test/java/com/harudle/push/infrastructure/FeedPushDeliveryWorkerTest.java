@@ -93,6 +93,33 @@ class FeedPushDeliveryWorkerTest {
         verify(fixation, never()).prepare(any(), any());
     }
 
+    @Test
+    @DisplayName("팔로우 발송기가 기한 만료를 알리면 작업을 만료시키고 재시도하거나 발송 완료로 기록하지 않는다")
+    void expiresFollowWhenSenderReportsDeadline() throws Exception {
+        Instant expiresAt = NOW.plusMillis(500);
+        var followClaim = new JdbcPushDeliveryQueue.Claim(claim.id(), claim.eventId(), null, claim.registrationId(),
+                claim.lockToken(), claim.lockedUntil(), 1, expiresAt.minus(Duration.ofHours(24)),
+                PushEventType.FOLLOW_CREATED);
+        var content = new JdbcPushDeliveryQueue.FollowContent(UUID.randomUUID(), UUID.randomUUID(), "하루", expiresAt);
+        AtomicReference<Instant> current = new AtomicReference<>(NOW);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> current.get());
+        var timed = new FeedPushDeliveryWorker(queue, sender, fixation, nicknames, clock, scheduler,
+                new PushWorkerProperties(null));
+        when(queue.claim(NOW)).thenReturn(Optional.of(followClaim));
+        when(queue.target(followClaim, NOW)).thenReturn(Optional.of(new JdbcPushDeliveryQueue.Target("F1", 0, content)));
+        when(sender.send(eq("F1"), any(PushMessage.class))).thenAnswer(call -> {
+            current.set(expiresAt);
+            throw new PushSender.DeadlineExceededException();
+        });
+
+        timed.runBatch();
+
+        verify(queue).expireClaimed(followClaim, expiresAt);
+        verify(queue, never()).retry(any(), any(), any(), any());
+        verify(queue, never()).sent(any(), any());
+    }
+
     @ParameterizedTest
     @CsvSource({"1, 300", "300, 1"})
     @DisplayName("팔로우 대상 확인 중 발송 기한이나 작업 점유가 끝나면 보내지 않는다")

@@ -38,7 +38,12 @@ class FcmFeedPushSender implements PushSender {
 
     @Override
     public String send(String fid, PushMessage message) throws FirebaseMessagingException {
-        return messaging.send(build(fid, message));
+        Message request = build(fid, message);
+        if (message.destination() instanceof ProfileDestination profile
+                && !clock.instant().isBefore(profile.expiresAt())) {
+            throw new DeadlineExceededException();
+        }
+        return messaging.send(request);
     }
 
     private Message build(String fid, PushMessage message) {
