@@ -68,28 +68,28 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
       <main css={contentStyle}>
         <article css={feedStyle}>
           <header css={authorStyle}>
-            <div css={avatarStyle}>
-              <img
-                src={feed.author.profileImageUrl || profileFallbackImage}
-                alt="프로필 이미지"
-                css={profileImageStyle}
-                onError={(event) => {
-                  if (
-                    event.currentTarget.getAttribute('src') !==
-                    profileFallbackImage
-                  ) {
-                    event.currentTarget.src = profileFallbackImage;
-                  }
-                }}
-              />
-            </div>
             <div css={authorInformationStyle}>
               <Link
-                css={authorNameStyle}
+                css={authorLinkStyle}
                 to={`/users/${feed.author.id}`}
                 state={FROM_APP_STATE}
               >
-                {feed.author.nickname}
+                <span css={avatarStyle}>
+                  <img
+                    src={feed.author.profileImageUrl || profileFallbackImage}
+                    alt=""
+                    css={profileImageStyle}
+                    onError={(event) => {
+                      if (
+                        event.currentTarget.getAttribute('src') !==
+                        profileFallbackImage
+                      ) {
+                        event.currentTarget.src = profileFallbackImage;
+                      }
+                    }}
+                  />
+                </span>
+                <span css={authorNameStyle}>{feed.author.nickname}</span>
               </Link>
               <span css={categoryStyle}>
                 <img src={categoryChevronIcon} alt="" />
@@ -193,9 +193,16 @@ const authorInformationStyle = css`
   min-width: 0;
 `;
 
-const authorNameStyle = css`
+const authorLinkStyle = css`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
+`;
+
+const authorNameStyle = css`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
