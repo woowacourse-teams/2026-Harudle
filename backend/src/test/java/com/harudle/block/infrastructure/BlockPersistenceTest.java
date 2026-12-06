@@ -23,9 +23,11 @@ import com.harudle.follow.service.exception.FollowTargetNotFoundException;
 import com.harudle.follow.service.exception.InvalidFollowException;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
+import com.harudle.push.infrastructure.JdbcFollowPushOutbox;
 import com.harudle.push.infrastructure.JpaFeedPushOutbox;
 import com.harudle.push.infrastructure.PostgresFeedPushPublicationGuard;
 import com.harudle.push.service.port.FeedPushOutbox;
+import com.harudle.push.service.port.FollowPushOutbox;
 import com.harudle.support.BlockDatabaseTestSupport;
 import jakarta.persistence.EntityManager;
 import java.net.URI;
@@ -64,13 +66,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@DataJpaTest(showSql = false, properties = {"spring.jpa.hibernate.ddl-auto=validate", "DEPLOY_ENV="})
+@DataJpaTest(showSql = false, properties = {"spring.jpa.hibernate.ddl-auto=validate", "DEPLOY_ENV=",
+        "harudle.push.fcm.enabled=true", "harudle.push.follow.enabled=true"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({JpaBlockRepository.class, BlockService.class, BlockInteractionPolicy.class, BlockCursorCodec.class,
         PostgresTransactionLockTimeout.class, PostgresFeedPushPublicationGuard.class, JpaFeedPushOutbox.class,
         DeadlockRetryingTransactions.class, DevTestDataVisibility.class, FollowWriteRepository.class,
-        FollowWriteService.class, BlockPersistenceTest.ClockConfiguration.class})
+        FollowWriteService.class, JdbcFollowPushOutbox.class, BlockPersistenceTest.ClockConfiguration.class})
 class BlockPersistenceTest extends BlockDatabaseTestSupport {
     private static final Instant NOW = Instant.parse("2026-10-22T00:00:00Z");
     @Autowired private BlockService service;
@@ -80,6 +83,7 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
     @Autowired private BlockRepository repository;
     @Autowired private PostgresTransactionLockTimeout lockTimeout;
     @Autowired private FeedPushOutbox pushOutbox;
+    @Autowired private FollowPushOutbox followPushOutbox;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManager entityManager;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -215,8 +219,12 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
     @DisplayName("후속 실패는 차단과 기존 작업 취소를 같은 트랜잭션에서 함께 롤백한다")
     void rollsBackBlockAndCancellationTogether() {
         UUID pending = job(actor, target, "PENDING");
+        registeredDevice(actor);
+        registeredDevice(target);
         follows.follow(actor, target);
         follows.follow(target, actor);
+        UUID followJob = followJobs(actor, target).getFirst();
+        UUID reverseJob = followJobs(target, actor).getFirst();
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
             service.block(actor, target);
             throw new IllegalStateException("의도한 테스트 실패");
@@ -225,6 +233,8 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
         assertThat(followCount(actor, target)).isOne();
         assertThat(followCount(target, actor)).isOne();
         assertThat(jobStatus(pending)).isEqualTo("PENDING");
+        assertThat(jobStatus(followJob)).isEqualTo("PENDING");
+        assertThat(jobStatus(reverseJob)).isEqualTo("PENDING");
     }
 
     @Test
@@ -277,9 +287,15 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
     }
 
     @Test
-    @DisplayName("같은 방향 팔로우는 최초 시간만 보존하고 해제는 상대 방향에 영향을 주지 않는다")
+    @DisplayName("중복 팔로우는 최초 시각과 기기별 알림을 보존하고 본인 방향만 해제한다")
     void preservesFollowTimestampAndOppositeDirection() {
+        registeredDevice(actor);
+        registeredDevice(target);
+        registeredDevice(target);
         follows.follow(actor, target);
+        UUID firstEvent = followEvent(actor, target);
+        List<UUID> firstJobs = followJobs(actor, target);
+        assertThat(firstJobs).hasSize(2);
         Instant firstFollowedAt = NOW.minusSeconds(30);
         jdbc.update("UPDATE user_follows SET created_at = ? WHERE follower_id = ? AND following_id = ?",
                 Timestamp.from(firstFollowedAt), actor, target);
@@ -291,15 +307,65 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
                 "SELECT created_at FROM user_follows WHERE follower_id = ? AND following_id = ?",
                 Timestamp.class, actor, target);
         assertThat(followedAt).isEqualTo(Timestamp.from(firstFollowedAt));
+        assertThat(followEvent(actor, target)).isEqualTo(firstEvent);
+        assertThat(followJobs(actor, target)).isEqualTo(firstJobs);
+        UUID reverseJob = followJobs(target, actor).getFirst();
+        markProcessing(firstJobs.getFirst());
+
         follows.unfollow(actor, target);
         follows.unfollow(actor, target);
         assertThat(followCount(actor, target)).isZero();
         assertThat(followCount(target, actor)).isOne();
+        assertThat(firstJobs).allSatisfy(id -> assertThat(jobStatus(id)).isEqualTo("CANCELLED"));
+        assertThat(jobStatus(reverseJob)).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("동시에 들어온 팔로우 두 건이 같은 기기에 알림을 한 건만 예약한다")
+    void concurrentFollowRequestsCreateOneJobPerDevice() throws Exception {
+        registeredDevice(target);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        Runnable follow = () -> {
+            ready.countDown();
+            await(start);
+            follows.follow(actor, target);
+        };
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(follow);
+            var second = executor.submit(follow);
+            boolean bothReady = ready.await(5, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothReady).isTrue();
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        }
+
+        assertThat(followCount(actor, target)).isOne();
+        assertThat(followJobs(actor, target)).extracting(this::jobStatus).containsExactly("PENDING");
+    }
+
+    @Test
+    @DisplayName("팔로우 트랜잭션이 취소되면 발송 예약도 남지 않는다")
+    void rollsBackFollowAndJobsTogether() {
+        registeredDevice(target);
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+            follows.follow(actor, target);
+            assertThat(followJobs(actor, target)).hasSize(1);
+            throw new IllegalStateException("의도한 테스트 실패");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(followCount(actor, target)).isZero();
+        assertThat(followJobs(actor, target)).isEmpty();
     }
 
     @Test
     @DisplayName("자기 팔로우를 거절하고 탈퇴하면 두 방향 팔로우를 지운다")
     void rejectsSelfFollowAndCascadesOnWithdrawal() {
+        registeredDevice(actor);
+        registeredDevice(target);
         assertThatThrownBy(() -> follows.follow(actor, actor)).isInstanceOf(InvalidFollowException.class);
         assertThatThrownBy(() -> jdbc.update(
                 "INSERT INTO user_follows (follower_id, following_id, created_at) VALUES (?, ?, ?)",
@@ -307,10 +373,14 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
         follows.follow(actor, target);
         follows.follow(target, actor);
 
+        assertThat(followJobs(actor, target)).hasSize(1);
+        assertThat(followJobs(target, actor)).hasSize(1);
         jdbc.update("DELETE FROM users WHERE id = ?", target);
 
         assertThat(followCount(actor, target)).isZero();
         assertThat(followCount(target, actor)).isZero();
+        assertThat(followJobs(actor, target)).isEmpty();
+        assertThat(followJobs(target, actor)).isEmpty();
         assertThatThrownBy(() -> follows.follow(actor, target)).isInstanceOf(FollowTargetNotFoundException.class);
         follows.unfollow(actor, target);
     }
@@ -319,15 +389,27 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
     @DisplayName("차단 후 양방향 팔로우가 없어지고 해제해도 이전 관계는 복원되지 않는다")
     void blockRemovesOnlyFollowsBetweenPair() {
         UUID other = member(null);
+        registeredDevice(actor);
+        registeredDevice(target);
         follows.follow(actor, target);
         follows.follow(target, actor);
         follows.follow(other, actor);
+        UUID firstEvent = followEvent(actor, target);
+        UUID forwardJob = followJobs(actor, target).getFirst();
+        UUID reverseJob = followJobs(target, actor).getFirst();
+        UUID unrelatedJob = followJobs(other, actor).getFirst();
+        markProcessing(reverseJob);
 
         service.block(actor, target);
 
         assertThat(followCount(actor, target)).isZero();
         assertThat(followCount(target, actor)).isZero();
         assertThat(followCount(other, actor)).isOne();
+        assertThat(jobStatus(forwardJob)).isEqualTo("CANCELLED");
+        assertThat(jobStatus(reverseJob)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT lock_token FROM notification_outbox WHERE id = ?",
+                UUID.class, reverseJob)).isNull();
+        assertThat(jobStatus(unrelatedJob)).isEqualTo("PENDING");
         assertThatThrownBy(() -> follows.follow(actor, target)).isInstanceOf(FollowTargetNotFoundException.class);
         assertThatThrownBy(() -> follows.follow(target, actor)).isInstanceOf(FollowTargetNotFoundException.class);
 
@@ -337,6 +419,11 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
         assertThat(followCount(target, actor)).isZero();
         follows.follow(actor, target);
         assertThat(followCount(actor, target)).isOne();
+        assertThat(followEvent(actor, target)).isNotEqualTo(firstEvent);
+        assertThat(jobStatus(forwardJob)).isEqualTo("CANCELLED");
+        assertThat(followJobs(actor, target)).extracting(this::jobStatus)
+                .containsExactlyInAnyOrder("CANCELLED", "PENDING");
+        assertThat(jobStatus(reverseJob)).isEqualTo("CANCELLED");
     }
 
     @Test
@@ -368,7 +455,7 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
         UUID testUser = member(actor + "@local.loadtest.invalid");
         UUID otherTestUser = member(target + "@local.loadtest.invalid");
         var devFollows = new FollowWriteService(followWrites, policy, lockTimeout,
-                new DevTestDataVisibility("dev"), Clock.fixed(NOW, ZoneOffset.UTC));
+                new DevTestDataVisibility("dev"), followPushOutbox, Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> devFollows.follow(actor, testUser)))
                 .isInstanceOf(FollowTargetNotFoundException.class);
@@ -385,6 +472,7 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
     @ValueSource(booleans = {true, false})
     @DisplayName("팔로우와 차단이 동시에 들어오면 동일 사용자 쌍의 선행 트랜잭션을 기다린다")
     void serializesFollowAndBlock(boolean followsFirst) throws Exception {
+        registeredDevice(target);
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger writerPid = new AtomicInteger();
@@ -414,9 +502,11 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
             first.get(10, TimeUnit.SECONDS);
             if (followsFirst) {
                 second.get(10, TimeUnit.SECONDS);
+                assertThat(followJobs(actor, target)).extracting(this::jobStatus).containsExactly("CANCELLED");
             } else {
                 assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
                         .hasCauseInstanceOf(FollowTargetNotFoundException.class);
+                assertThat(followJobs(actor, target)).isEmpty();
             }
             assertThat(followCount(actor, target)).isZero();
         } finally {
@@ -455,6 +545,41 @@ class BlockPersistenceTest extends BlockDatabaseTestSupport {
             executor.shutdownNow();
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    private void markProcessing(UUID jobId) {
+        jdbc.update("""
+                UPDATE notification_outbox
+                SET status = 'PROCESSING', lock_token = ?, locked_until = ?, attempt_count = 1
+                WHERE id = ?
+                """, UUID.randomUUID(), Timestamp.from(NOW.plusSeconds(60)), jobId);
+    }
+
+    private void registeredDevice(UUID userId) {
+        UUID session = UUID.randomUUID();
+        jdbc.update("INSERT INTO auth_sessions (id, user_id) VALUES (?, ?)", session, userId);
+        jdbc.update("""
+                INSERT INTO refresh_tokens (user_id, token_hash, expires_at, session_id)
+                VALUES (?, ?, CURRENT_TIMESTAMP + interval '1 day', ?)
+                """, userId, session.toString().replace("-", "").repeat(2), session);
+        jdbc.update("""
+                INSERT INTO push_registrations (id, user_id, device_id, recipient_value, session_id)
+                VALUES (?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), userId, UUID.randomUUID(), UUID.randomUUID().toString(), session);
+    }
+
+    private UUID followEvent(UUID followerId, UUID followingId) {
+        return jdbc.queryForObject("""
+                SELECT event_id FROM user_follows WHERE follower_id = ? AND following_id = ?
+                """, UUID.class, followerId, followingId);
+    }
+
+    private List<UUID> followJobs(UUID followerId, UUID followingId) {
+        return jdbc.queryForList("""
+                SELECT id FROM notification_outbox WHERE event_type = 'FOLLOW_CREATED'
+                    AND follow_actor_user_id = ? AND recipient_user_id = ?
+                ORDER BY id
+                """, UUID.class, followerId, followingId);
     }
 
     private Long followCount(UUID followerId, UUID followingId) {

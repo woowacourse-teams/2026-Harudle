@@ -13,14 +13,17 @@ final class ValidPushRegistrationSql {
             """;
 
     /** 해제되지 않은 등록이며, 만료되지 않은 Refresh Token이 있는 세션이다. */
-    static final String CONDITION = """
+    private static final String VALID_REGISTRATION = """
             r.revoked_at IS NULL
               AND EXISTS (
                   SELECT 1 FROM refresh_tokens rt
                   WHERE rt.session_id = s.id AND rt.user_id = s.user_id
-                    AND rt.revoked_at IS NULL AND rt.expires_at > CURRENT_TIMESTAMP
+                    AND rt.revoked_at IS NULL AND rt.expires_at > %s
               )
             """;
+
+    static final String CONDITION = VALID_REGISTRATION.formatted("CURRENT_TIMESTAMP");
+    static final String CONDITION_AT_PARAMETER = VALID_REGISTRATION.formatted("?");
 
     private ValidPushRegistrationSql() {
     }
