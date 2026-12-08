@@ -61,16 +61,17 @@ const FeedCategoryScrollList = ({ children }: FeedCategoryScrollListProps) => {
   };
 
   return (
-    <div css={scrollListStyle}>
-      <ul
-        ref={listRef}
-        css={categoryOptionsStyle}
-        onWheel={(event): void => {
-          if (event.deltaX !== 0 || event.shiftKey || event.ctrlKey) return;
-          event.currentTarget.scrollLeft += event.deltaY;
-        }}
-        aria-label="카테고리"
-      >
+    <div
+      css={scrollListStyle}
+      // 화살표는 목록 밖에 겹쳐 있으므로 화살표 위에서 굴린 휠도 목록을 넘기도록 감싼 요소에서 받는다.
+      onWheel={(event): void => {
+        const list = listRef.current;
+        if (!list || event.deltaX !== 0 || event.shiftKey || event.ctrlKey)
+          return;
+        list.scrollLeft += event.deltaY;
+      }}
+    >
+      <ul ref={listRef} css={categoryOptionsStyle} aria-label="카테고리">
         {children}
       </ul>
       {scrollEdges.canScrollStart && (
