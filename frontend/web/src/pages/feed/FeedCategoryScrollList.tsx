@@ -16,6 +16,21 @@ interface FeedCategoryScrollListProps {
   readonly children: ReactNode;
 }
 
+// 스크롤과 크기 변화마다 부르므로, 화살표가 그대로면 이전 상태를 돌려줘 다시 그리지 않는다.
+const toScrollEdges = (
+  list: HTMLElement,
+): ((previous: ScrollEdges) => ScrollEdges) => {
+  const maxScrollLeft = list.scrollWidth - list.clientWidth;
+  // 확대 배율에 따라 scrollLeft가 소수로 끝나므로 1px 이내는 끝에 닿은 것으로 본다.
+  const canScrollStart = list.scrollLeft > 1;
+  const canScrollEnd = list.scrollLeft < maxScrollLeft - 1;
+  return (previous) =>
+    previous.canScrollStart === canScrollStart &&
+    previous.canScrollEnd === canScrollEnd
+      ? previous
+      : { canScrollStart, canScrollEnd };
+};
+
 const FeedCategoryScrollList = ({ children }: FeedCategoryScrollListProps) => {
   const listRef = useRef<HTMLUListElement>(null);
   const [scrollEdges, setScrollEdges] = useState<ScrollEdges>({
@@ -27,28 +42,13 @@ const FeedCategoryScrollList = ({ children }: FeedCategoryScrollListProps) => {
     const list = listRef.current;
     if (!list) return;
 
-    const update = (): void => {
-      const maxScrollLeft = list.scrollWidth - list.clientWidth;
-      // 확대 배율에 따라 scrollLeft가 소수로 끝나므로 1px 이내는 끝에 닿은 것으로 본다.
-      const canScrollStart = list.scrollLeft > 1;
-      const canScrollEnd = list.scrollLeft < maxScrollLeft - 1;
-      setScrollEdges((previous) =>
-        previous.canScrollStart === canScrollStart &&
-        previous.canScrollEnd === canScrollEnd
-          ? previous
-          : { canScrollStart, canScrollEnd },
-      );
-    };
+    const update = (): void => setScrollEdges(toScrollEdges(list));
     const observer =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
     observer?.observe(list);
     for (const item of list.children) observer?.observe(item);
-    list.addEventListener('scroll', update, { passive: true });
     update();
-    return (): void => {
-      observer?.disconnect();
-      list.removeEventListener('scroll', update);
-    };
+    return (): void => observer?.disconnect();
   }, []);
 
   const scrollByPage = (direction: -1 | 1): void => {
@@ -71,7 +71,14 @@ const FeedCategoryScrollList = ({ children }: FeedCategoryScrollListProps) => {
         list.scrollLeft += event.deltaY;
       }}
     >
-      <ul ref={listRef} css={categoryOptionsStyle} aria-label="카테고리">
+      <ul
+        ref={listRef}
+        css={categoryOptionsStyle}
+        onScroll={(event): void => {
+          setScrollEdges(toScrollEdges(event.currentTarget));
+        }}
+        aria-label="카테고리"
+      >
         {children}
       </ul>
       {scrollEdges.canScrollStart && (
