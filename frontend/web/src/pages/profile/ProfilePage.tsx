@@ -28,6 +28,7 @@ import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 import type { ModalHandle } from '../../shared/Modal';
 import PageHeader from '../../shared/PageHeader';
+import PullToRefresh from '../../shared/PullToRefresh';
 import VisuallyHidden from '../../shared/VisuallyHidden';
 import { theme } from '../../styles/theme';
 import ProfileEditModal from './ProfileEditModal';
@@ -40,6 +41,7 @@ import ProfileRelationshipModal, {
 import { ProfileUnavailableError } from './profileApi';
 import useMemberProfile from './useMemberProfile';
 import { PROFILE_PAGE_COPY } from './copy';
+import type { ProfileTabHandle } from './profileTabHandle';
 
 type Tab = 'feeds' | 'characters';
 
@@ -266,10 +268,16 @@ const ProfileContent = ({
   };
   const modalRef = useRef<ModalHandle>(null);
   const relationshipModalRef = useRef<RelationshipModalHandle>(null);
+  const activeTabRef = useRef<ProfileTabHandle>(null);
   const { request, execute, follow, toggleFollowing } = useMemberProfile(
     userId,
     viewer.id,
   );
+
+  // 상단 프로필과 지금 보고 있는 탭의 목록을 함께 다시 받는다.
+  const refresh = async (): Promise<void> => {
+    await Promise.all([execute(), activeTabRef.current?.refresh()]);
+  };
 
   if (request.status === 'loading' || request.status === 'idle')
     return <LoadingSpinner />;
@@ -296,7 +304,11 @@ const ProfileContent = ({
   const { nickname, profileImageUrl } = myProfile ?? profile;
 
   return (
-    <>
+    <PullToRefresh
+      onRefresh={refresh}
+      placement="inside-scroller"
+      loadingLabel={PROFILE_PAGE_COPY.refreshingStatus}
+    >
       <section css={[profileStyle, !own && memberProfileStyle]}>
         <div css={identityStyle}>
           <ProfileAvatar
@@ -410,11 +422,12 @@ const ProfileContent = ({
           <div css={panelStyle}>
             {tab === 'feeds' ? (
               <ProfileFeedGrid
+                ref={activeTabRef}
                 userId={userId}
                 scrollContainer={scrollContainer}
               />
             ) : (
-              <ProfileCharacters />
+              <ProfileCharacters ref={activeTabRef} />
             )}
           </div>
         </>
@@ -424,10 +437,14 @@ const ProfileContent = ({
             <span css={maskIconStyle(fourCutAlbumIcon)} />
             {PROFILE_PAGE_COPY.feeds}
           </h3>
-          <ProfileFeedGrid userId={userId} scrollContainer={scrollContainer} />
+          <ProfileFeedGrid
+            ref={activeTabRef}
+            userId={userId}
+            scrollContainer={scrollContainer}
+          />
         </section>
       )}
-    </>
+    </PullToRefresh>
   );
 };
 
