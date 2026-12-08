@@ -16,7 +16,9 @@ import { FEED_HORIZONTAL_PADDING } from './feedLayout';
 import useDiaryGenerationId from '../../shared/useDiaryGenerationId';
 import type { BottomSheetHandle } from '../../shared/BottomSheet';
 import NeedLoginBottomSheet from '../../shared/NeedLoginBottomSheet';
-import PullToRefresh from '../../shared/PullToRefresh';
+import PullToRefresh, {
+  type PullToRefreshHandle,
+} from '../../shared/PullToRefresh';
 import FeedNotifications from './FeedNotifications';
 import useGuestTrialExperiment from './guest-trial/useGuestTrialExperiment';
 import {
@@ -32,6 +34,7 @@ const FEED_QUERY_KEYS = {
 const FeedPage = () => {
   const navigate = useNavigate();
   const loginSheetRef = useRef<BottomSheetHandle>(null);
+  const pullToRefreshRef = useRef<PullToRefreshHandle>(null);
   const generationId = useDiaryGenerationId();
   const hasCompletedOAuth =
     localStorage.getItem('harudle.has-completed-oauth') !== null;
@@ -108,6 +111,9 @@ const FeedPage = () => {
 
   return (
     <BottomNavigationLayout
+      onActiveTabReselect={(): void =>
+        pullToRefreshRef.current?.scrollToTopAndRefresh()
+      }
       headerLeft={
         <button
           ref={createButtonRef}
@@ -153,6 +159,7 @@ const FeedPage = () => {
           onSortChange={handleSortChange}
         />
         <PullToRefresh
+          ref={pullToRefreshRef}
           onRefresh={refresh}
           disabled={request.status === 'idle' || request.status === 'loading'}
           loadingLabel={FEED_COPY.refreshingStatus}

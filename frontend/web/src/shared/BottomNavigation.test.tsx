@@ -156,3 +156,37 @@ describe('검색 진입점 실험의 하단 탭', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });
+
+describe('지금 화면의 탭을 다시 누를 때', () => {
+  it('화면이 넘긴 동작을 실행하고 같은 화면으로 다시 이동하지 않는다', async () => {
+    const user = userEvent.setup();
+    const onActiveTabReselect = jest.fn();
+    render(<BottomNavigation onActiveTabReselect={onActiveTabReselect} />);
+
+    await user.click(screen.getByRole('button', { name: '홈' }));
+
+    expect(onActiveTabReselect).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('다른 탭을 누르면 동작을 실행하지 않고 그 화면으로 이동한다', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('harudle.has-completed-oauth', 'true');
+    const onActiveTabReselect = jest.fn();
+    render(<BottomNavigation onActiveTabReselect={onActiveTabReselect} />);
+
+    await user.click(screen.getByRole('button', { name: '네컷 모아보기' }));
+
+    expect(onActiveTabReselect).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('/album', { state: undefined });
+  });
+
+  it('동작을 넘기지 않은 화면은 지금처럼 그 탭으로 다시 이동한다', async () => {
+    const user = userEvent.setup();
+    render(<BottomNavigation />);
+
+    await user.click(screen.getByRole('button', { name: '홈' }));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/', { state: undefined });
+  });
+});

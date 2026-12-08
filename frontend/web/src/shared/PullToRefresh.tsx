@@ -1,5 +1,5 @@
 import { css, keyframes } from '@emotion/react';
-import type { ReactNode } from 'react';
+import { useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { theme } from '../styles/theme';
 import usePullToRefresh, {
   PULL_TO_REFRESH_THRESHOLD,
@@ -10,7 +10,12 @@ import VisuallyHidden from './VisuallyHidden';
 const SPOKE_COUNT = 8;
 const SPOKES = Array.from({ length: SPOKE_COUNT }, (_, index): number => index);
 
+export interface PullToRefreshHandle {
+  readonly scrollToTopAndRefresh: () => void;
+}
+
 interface PullToRefreshProps {
+  readonly ref?: Ref<PullToRefreshHandle>;
   readonly onRefresh: () => Promise<void>;
   readonly disabled?: boolean;
   readonly placement?: PullToRefreshPlacement;
@@ -19,16 +24,23 @@ interface PullToRefreshProps {
 }
 
 const PullToRefresh = ({
+  ref,
   onRefresh,
   disabled = false,
   placement = 'around-scroller',
   loadingLabel,
   children,
 }: PullToRefreshProps) => {
-  const { rootRef, phase, handlers } = usePullToRefresh({
+  const { rootRef, phase, handlers, scrollToTopAndRefresh } = usePullToRefresh({
     onRefresh,
     disabled,
+    placement,
   });
+  useImperativeHandle(
+    ref,
+    (): PullToRefreshHandle => ({ scrollToTopAndRefresh }),
+    [scrollToTopAndRefresh],
+  );
 
   return (
     <div

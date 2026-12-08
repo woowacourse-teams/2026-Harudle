@@ -15,16 +15,19 @@ import type { MonthlyDiaryDay } from '../../domain/diary/monthlyDiaries';
 import type { Month } from '../../shared/utils';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 import useDiaryGenerationId from '../../shared/useDiaryGenerationId';
-import { useEffect } from 'react';
-import PullToRefresh from '../../shared/PullToRefresh';
+import { useEffect, type Ref } from 'react';
+import PullToRefresh, {
+  type PullToRefreshHandle,
+} from '../../shared/PullToRefresh';
 import { useToastContext } from '../../shared/ToastContext';
 
 interface DiaryItemListProps {
   readonly year: number;
   readonly month: Month;
+  readonly ref?: Ref<PullToRefreshHandle>;
 }
 
-const DiaryItemList = ({ year, month }: DiaryItemListProps) => {
+const DiaryItemList = ({ year, month, ref }: DiaryItemListProps) => {
   const navigate = useNavigate();
   const { request, refreshRequest, refetch, refresh } = useMonthlyDiaries({
     year,
@@ -55,6 +58,7 @@ const DiaryItemList = ({ year, month }: DiaryItemListProps) => {
   if (request.status === 'error') {
     return (
       <PullToRefresh
+        ref={ref}
         onRefresh={refresh}
         placement="inside-scroller"
         loadingLabel={ALBUM_COPY.refreshingStatus}
@@ -77,6 +81,7 @@ const DiaryItemList = ({ year, month }: DiaryItemListProps) => {
   return (
     <>
       <PullToRefresh
+        ref={ref}
         onRefresh={refresh}
         placement="inside-scroller"
         loadingLabel={ALBUM_COPY.refreshingStatus}
