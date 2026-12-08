@@ -104,8 +104,10 @@ beforeEach((): void => {
       data: { items: [], nextCursor: null, hasNext: false },
     },
     loadMoreRequest: { status: 'idle' },
+    refreshRequest: { status: 'idle' },
     execute: mockExecute,
     loadMore: async (): Promise<void> => {},
+    refresh: async (): Promise<void> => {},
     updateLike: (): void => {},
     removeFeedFromList: (): void => {},
   };

@@ -16,6 +16,7 @@ import { FEED_HORIZONTAL_PADDING } from './feedLayout';
 import useDiaryGenerationId from '../../shared/useDiaryGenerationId';
 import type { BottomSheetHandle } from '../../shared/BottomSheet';
 import NeedLoginBottomSheet from '../../shared/NeedLoginBottomSheet';
+import PullToRefresh from '../../shared/PullToRefresh';
 import FeedNotifications from './FeedNotifications';
 import useGuestTrialExperiment from './guest-trial/useGuestTrialExperiment';
 import {
@@ -45,8 +46,10 @@ const FeedPage = () => {
   const {
     request,
     loadMoreRequest,
+    refreshRequest,
     execute,
     loadMore,
+    refresh,
     updateLike,
     removeFeedFromList,
   } = useFeedList({ categoryId, sort });
@@ -152,16 +155,23 @@ const FeedPage = () => {
           onRefresh={execute}
           isRefreshing={request.status === 'loading'}
         />
-        <FeedItemList
-          categoryId={categoryId}
-          sort={sort}
-          onCategoryClick={handleCategoryChange}
-          request={request}
-          loadMoreRequest={loadMoreRequest}
-          loadMore={loadMore}
-          updateLike={updateLike}
-          removeFeedFromList={removeFeedFromList}
-        />
+        <PullToRefresh
+          onRefresh={refresh}
+          disabled={request.status === 'idle' || request.status === 'loading'}
+          loadingLabel={FEED_COPY.refreshingStatus}
+        >
+          <FeedItemList
+            categoryId={categoryId}
+            sort={sort}
+            onCategoryClick={handleCategoryChange}
+            request={request}
+            loadMoreRequest={loadMoreRequest}
+            refreshRequest={refreshRequest}
+            loadMore={loadMore}
+            updateLike={updateLike}
+            removeFeedFromList={removeFeedFromList}
+          />
+        </PullToRefresh>
       </main>
       <NeedLoginBottomSheet
         description={FEED_COPY.createLoginDescription}

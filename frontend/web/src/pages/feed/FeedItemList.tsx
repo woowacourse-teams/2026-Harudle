@@ -20,6 +20,7 @@ interface FeedItemListProps
       FeedListState,
       | 'request'
       | 'loadMoreRequest'
+      | 'refreshRequest'
       | 'loadMore'
       | 'updateLike'
       | 'removeFeedFromList'
@@ -36,6 +37,7 @@ const FeedItemList = ({
   onCategoryClick,
   request,
   loadMoreRequest,
+  refreshRequest,
   loadMore,
   updateLike,
   removeFeedFromList,
@@ -47,12 +49,19 @@ const FeedItemList = ({
     isListReady: request.status === 'success',
   });
   const isLoadingMore = loadMoreRequest.status === 'loading';
+  const isRefreshing = refreshRequest.status === 'loading';
 
   useEffect(() => {
     if (loadMoreRequest.status === 'error') {
       addToast({ type: 'error', message: FEED_COPY.loadMoreError }, 2000);
     }
   }, [loadMoreRequest, addToast]);
+
+  useEffect(() => {
+    if (refreshRequest.status === 'error') {
+      addToast({ type: 'error', message: FEED_COPY.refreshError }, 2000);
+    }
+  }, [refreshRequest, addToast]);
 
   if (request.status === 'idle' || request.status === 'loading') {
     return <LoadingSpinner />;
@@ -94,7 +103,7 @@ const FeedItemList = ({
                 ? FEED_COPY.loadingMoreAction
                 : FEED_COPY.loadMoreAction
             }
-            disabled={isLoadingMore}
+            disabled={isLoadingMore || isRefreshing}
             onClick={() => {
               void loadMore();
             }}
@@ -114,6 +123,8 @@ const feedItemListStyle = css`
   margin: 0 -${FEED_HORIZONTAL_PADDING}px;
   padding: 0 ${FEED_HORIZONTAL_PADDING}px;
   overflow-y: auto;
+  // 맨 위에서 당길 때 브라우저 기본 새로고침과 튕김 대신 직접 만든 당겨서 새로고침이 동작하게 한다.
+  overscroll-behavior-y: none;
   scrollbar-width: thin;
   scrollbar-color: ${theme.colors.background.scrollbarThumb} transparent;
 `;
