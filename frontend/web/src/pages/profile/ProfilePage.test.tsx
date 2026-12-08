@@ -8,6 +8,9 @@ import {
   type Character,
 } from '../../domain/character/character';
 import { getProfileViewer } from '../../domain/user/profile';
+import { setUserFeedsCache } from '../../domain/feeds/userFeedsCache';
+import { setViewerCache } from '../../domain/user/viewerCache';
+import { setMemberProfileCache } from './memberProfileCache';
 import ProfilePage from './ProfilePage';
 import {
   getUserFeeds,
@@ -149,6 +152,10 @@ Object.defineProperties(HTMLDialogElement.prototype, {
 const relationshipDialog = (): HTMLElement => screen.getByRole('dialog');
 
 beforeEach((): void => {
+  // 프로필 캐시는 모듈 변수라 테스트마다 비워서 서로 영향을 주지 않게 한다.
+  setViewerCache(null);
+  setMemberProfileCache(null);
+  setUserFeedsCache(null);
   localStorage.setItem('harudle.has-completed-oauth', 'true');
   jest.mocked(getProfileViewer).mockReset().mockResolvedValue({
     id: 'mine',
@@ -447,6 +454,20 @@ describe('프로필 화면 구성', (): void => {
     expect(
       screen.queryByRole('navigation', { name: '하단 메뉴' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('내 프로필에 다시 들어오면 계정, 프로필, 피드를 다시 요청하지 않고 바로 보여준다', async () => {
+    const { unmount } = render(<ProfilePage own />);
+    expect(
+      await screen.findByRole('group', { name: '프로필 목록' }),
+    ).toBeVisible();
+    unmount();
+
+    render(<ProfilePage own />);
+    expect(screen.getByRole('group', { name: '프로필 목록' })).toBeVisible();
+    expect(getProfileViewer).toHaveBeenCalledTimes(1);
+    expect(getMemberProfile).toHaveBeenCalledTimes(1);
+    expect(getUserFeeds).toHaveBeenCalledTimes(1);
   });
 
   it('팔로워 수를 누르면 목록 모달을 열고 목록을 바꾸거나 닫을 수 있다', async () => {

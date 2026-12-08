@@ -8,6 +8,10 @@ import {
   type MemberProfile,
 } from './profileApi';
 import { PROFILE_PAGE_COPY } from './copy';
+import {
+  getMemberProfileCache,
+  setMemberProfileCache,
+} from './memberProfileCache';
 
 type FollowAction =
   | { readonly status: 'idle' }
@@ -22,9 +26,15 @@ interface MemberProfileState {
 }
 
 const useMemberProfile = (userId: string): MemberProfileState => {
-  const [request, setRequest] = useState<ApiRequest<MemberProfile>>({
-    status: 'idle',
-  });
+  const [request, setRequest] = useState<ApiRequest<MemberProfile>>(
+    (): ApiRequest<MemberProfile> => {
+      const cached = getMemberProfileCache();
+
+      return cached?.userId === userId
+        ? { status: 'success', data: cached.data }
+        : { status: 'idle' };
+    },
+  );
   const [follow, setFollow] = useState<FollowAction>({ status: 'idle' });
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -40,6 +50,7 @@ const useMemberProfile = (userId: string): MemberProfileState => {
     try {
       const data = await getMemberProfile(userId, signal);
       if (signal.aborted) return;
+      setMemberProfileCache({ userId, data });
       setRequest({ status: 'success', data });
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -47,6 +58,7 @@ const useMemberProfile = (userId: string): MemberProfileState => {
         error instanceof ProfileUnavailableError ||
         (error instanceof RequestError &&
           (error.problem.status === 401 || error.problem.status === 403));
+      if (accessLost) setMemberProfileCache(null);
       // 이미 보여 준 프로필이 있으면 다시 조회 실패는 무시하고 화면을 유지한다.
       setRequest((previous): ApiRequest<MemberProfile> =>
         previous.status === 'success' && !accessLost
@@ -67,9 +79,13 @@ const useMemberProfile = (userId: string): MemberProfileState => {
   }, [userId]);
 
   useEffect((): (() => void) => {
-    void execute();
+    if (getMemberProfileCache()?.userId !== userId) {
+      setMemberProfileCache(null);
+      void execute();
+    }
+
     return (): void => abortControllerRef.current?.abort();
-  }, [execute]);
+  }, [execute, userId]);
 
   const toggleFollowing = async (): Promise<void> => {
     if (follow.status === 'pending' || request.status !== 'success') return;
@@ -85,6 +101,7 @@ const useMemberProfile = (userId: string): MemberProfileState => {
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
       if (error instanceof ProfileUnavailableError) {
+        setMemberProfileCache(null);
         setRequest({ status: 'error', error });
         setFollow({ status: 'idle' });
       } else {
