@@ -43,12 +43,11 @@ const FeedCategoryScrollList = ({ children }: FeedCategoryScrollListProps) => {
     if (!list) return;
 
     const update = (): void => setScrollArrows(toScrollArrows(list));
-    const observer =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-    observer?.observe(list);
-    for (const item of list.children) observer?.observe(item);
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    for (const item of list.children) observer.observe(item);
     update();
-    return (): void => observer?.disconnect();
+    return (): void => observer.disconnect();
   }, []);
 
   const scrollByPage = (direction: -1 | 1): void => {
