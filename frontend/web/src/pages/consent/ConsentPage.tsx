@@ -31,6 +31,7 @@ import checkIcon from '../../assets/icons/check.svg';
 import chevronIcon from '../../assets/icons/chevron-right.svg';
 import harudleLogo from '../../assets/images/harudle-logo.webp';
 import { CONSENT_COPY } from './copy';
+import { setViewerCache } from '../../domain/user/viewerCache';
 import { LOGIN_COPY } from '../login/copy';
 
 interface AgreementForm {
@@ -190,6 +191,7 @@ const ConsentPage = () => {
       }
       try {
         resetUser();
+        setViewerCache(null);
       } catch {
         // 선택 분석 SDK의 오류가 이미 성공한 로그아웃을 되돌리지 않게 한다.
       }
