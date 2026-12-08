@@ -5,6 +5,7 @@ import {
   getAgreementStatus,
   type AgreementStatus,
 } from './domain/legal/agreements';
+import NativeFeedNotification from './domain/push/NativeFeedNotification';
 import { RequestError, type ApiRequest } from './shared/api';
 import ActionButton from './shared/ActionButton';
 import GuestTrialNotice from './pages/feed/guest-trial/GuestTrialNotice';
@@ -88,6 +89,7 @@ const AgreementRoute = () => {
     return <Navigate to="/consent" replace />;
   return (
     <>
+      <NativeFeedNotification />
       <GuestTrialNotice />
       {request.data && <PatchNoteModal />}
       <Outlet />
