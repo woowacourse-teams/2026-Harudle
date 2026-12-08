@@ -83,7 +83,6 @@ jest.mock('./FeedNotifications', () => ({
 }));
 jest.mock('../../assets/icons/feed-sort-down.svg', () => 'sort.svg');
 jest.mock('../../assets/icons/autorenew.svg', () => 'retry.svg');
-jest.mock('../../assets/icons/feed-refresh.svg', () => 'feed-refresh.svg');
 jest.mock('../../assets/icons/plus.svg', () => 'plus.svg');
 jest.mock('../../assets/icons/search.svg', () => 'search.svg');
 jest.mock('../../assets/icons/kakao.svg', () => 'kakao.svg');
@@ -114,32 +113,6 @@ beforeEach((): void => {
   mockUseFeedList.mockReturnValue(mockFeedListState);
   mockSetSearchParams.mockImplementation((update): void => {
     mockSearchParams = update(mockSearchParams);
-  });
-});
-
-describe('피드 새로고침', (): void => {
-  it('새로고침 버튼은 현재 필터의 execute를 호출하고 조회 중에는 비활성화된다', async (): Promise<void> => {
-    mockSearchParams = new URLSearchParams('categoryId=2&sort=POPULAR');
-    const user = userEvent.setup();
-    const { rerender } = render(<FeedPage />);
-    const button = screen.getByRole('button', { name: '' });
-
-    await user.click(button);
-    expect(mockExecute).toHaveBeenCalledTimes(1);
-    expect(mockUseFeedList).toHaveBeenLastCalledWith({
-      categoryId: 2,
-      sort: 'POPULAR',
-    });
-    expect(mockSetSearchParams).not.toHaveBeenCalled();
-
-    mockUseFeedList.mockReturnValue({
-      ...mockFeedListState,
-      request: { status: 'loading' },
-    });
-    rerender(<FeedPage />);
-    expect(button).toBeDisabled();
-    await user.click(button);
-    expect(mockExecute).toHaveBeenCalledTimes(1);
   });
 });
 

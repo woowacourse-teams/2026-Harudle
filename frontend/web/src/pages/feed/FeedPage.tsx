@@ -47,7 +47,6 @@ const FeedPage = () => {
     request,
     loadMoreRequest,
     refreshRequest,
-    execute,
     loadMore,
     refresh,
     updateLike,
@@ -152,8 +151,6 @@ const FeedPage = () => {
           onCategoryChange={handleCategoryChange}
           sort={sort}
           onSortChange={handleSortChange}
-          onRefresh={execute}
-          isRefreshing={request.status === 'loading'}
         />
         <PullToRefresh
           onRefresh={refresh}
