@@ -6,6 +6,8 @@ import { FEED_COPY } from './copy';
 
 // 화살표 버튼 한 번에 보이는 너비의 이만큼 넘긴다. 직전 항목 일부가 남아 위치를 잃지 않게 한다.
 const SCROLL_PAGE_RATIO = 0.8;
+// 화살표가 목록 양 끝을 덮는 폭. 화살표 밑에 걸친 카테고리를 고르면 이만큼 안쪽으로 옮겨 보이게 한다.
+const SCROLL_ARROW_WIDTH = 64;
 
 interface ScrollArrows {
   readonly canScrollPrevious: boolean;
@@ -81,24 +83,28 @@ const FeedCategoryScrollList = ({ children }: FeedCategoryScrollListProps) => {
         {children}
       </ul>
       {scrollArrows.canScrollPrevious && (
-        <button
-          type="button"
-          css={[scrollButtonStyle, scrollPreviousButtonStyle]}
-          onClick={() => scrollByPage(-1)}
-          aria-label={FEED_COPY.previousCategories}
-        >
-          <span css={[scrollIconStyle, scrollPreviousIconStyle]} />
-        </button>
+        <div css={[scrollArrowStyle, scrollPreviousArrowStyle]}>
+          <button
+            type="button"
+            css={scrollButtonStyle}
+            onClick={() => scrollByPage(-1)}
+            aria-label={FEED_COPY.previousCategories}
+          >
+            <span css={[scrollIconStyle, scrollPreviousIconStyle]} />
+          </button>
+        </div>
       )}
       {scrollArrows.canScrollNext && (
-        <button
-          type="button"
-          css={[scrollButtonStyle, scrollNextButtonStyle]}
-          onClick={() => scrollByPage(1)}
-          aria-label={FEED_COPY.nextCategories}
-        >
-          <span css={scrollIconStyle} />
-        </button>
+        <div css={[scrollArrowStyle, scrollNextArrowStyle]}>
+          <button
+            type="button"
+            css={scrollButtonStyle}
+            onClick={() => scrollByPage(1)}
+            aria-label={FEED_COPY.nextCategories}
+          >
+            <span css={scrollIconStyle} />
+          </button>
+        </div>
       )}
     </div>
   );
@@ -124,24 +130,43 @@ const categoryOptionsStyle = css`
   &::-webkit-scrollbar {
     display: none;
   }
+
+  @media (hover: hover) and (pointer: fine) {
+    scroll-padding-inline: ${SCROLL_ARROW_WIDTH}px;
+  }
 `;
 
 // 터치 기기는 밀어서 넘기므로 마우스처럼 정밀한 포인터가 있을 때만 화살표를 보여준다.
-const scrollButtonStyle = css`
+// 필터 바 아래 구분선을 덮지 않도록 아래 2px은 비운다.
+// 흐려지는 부분은 클릭을 통과시켜 밑에 걸친 카테고리를 고를 수 있게 하고, 아이콘 버튼만 클릭을 받는다.
+const scrollArrowStyle = css`
   position: absolute;
   top: 0;
+  bottom: 2px;
   display: none;
   align-items: center;
-  width: 40px;
-  height: 48px;
-  padding: 0;
-  border: none;
-  color: ${theme.colors.foreground.neutralMuted};
-  cursor: pointer;
+  width: ${SCROLL_ARROW_WIDTH}px;
+  pointer-events: none;
 
   @media (hover: hover) and (pointer: fine) {
     display: flex;
+  }
+`;
 
+const scrollButtonStyle = css`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: ${theme.colors.foreground.neutralMuted};
+  cursor: pointer;
+  pointer-events: auto;
+
+  @media (hover: hover) and (pointer: fine) {
     &:hover {
       color: ${theme.colors.foreground.neutral};
     }
@@ -153,22 +178,22 @@ const scrollButtonStyle = css`
   }
 `;
 
-const scrollPreviousButtonStyle = css`
+const scrollPreviousArrowStyle = css`
   left: 0;
   justify-content: flex-start;
   background: linear-gradient(
     to right,
-    ${theme.colors.background.surface} 50%,
+    ${theme.colors.background.surface} 40%,
     transparent
   );
 `;
 
-const scrollNextButtonStyle = css`
+const scrollNextArrowStyle = css`
   right: 0;
   justify-content: flex-end;
   background: linear-gradient(
     to left,
-    ${theme.colors.background.surface} 50%,
+    ${theme.colors.background.surface} 40%,
     transparent
   );
 `;
