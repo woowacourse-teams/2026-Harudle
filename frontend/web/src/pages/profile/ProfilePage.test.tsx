@@ -120,6 +120,8 @@ const baseMember = {
   isFollowing: false,
 };
 
+const memberProfile = { ...baseMember, followerCount: 1, followingCount: 2 };
+
 const character = (
   overrides: Partial<Character> & Pick<Character, 'id' | 'name' | 'role'>,
 ): Character => ({
@@ -270,8 +272,8 @@ describe('회원 프로필', (): void => {
   it('다른 계정으로 바뀌면 같은 회원의 프로필을 다시 조회한다', async () => {
     jest
       .mocked(getMemberProfile)
-      .mockResolvedValueOnce(baseMember)
-      .mockResolvedValueOnce({ ...baseMember, isFollowing: true });
+      .mockResolvedValueOnce(memberProfile)
+      .mockResolvedValueOnce({ ...memberProfile, isFollowing: true });
     const { unmount } = render(<ProfilePage />);
     expect(await screen.findByRole('button', { name: '팔로우' })).toBeEnabled();
     unmount();
@@ -295,9 +297,9 @@ describe('회원 프로필', (): void => {
     jest.mocked(setFollowing).mockResolvedValue(undefined);
     jest
       .mocked(getMemberProfile)
-      .mockResolvedValueOnce(baseMember)
+      .mockResolvedValueOnce(memberProfile)
       .mockReturnValueOnce(new Promise((): void => {}))
-      .mockResolvedValueOnce({ ...baseMember, isFollowing: true });
+      .mockResolvedValueOnce({ ...memberProfile, isFollowing: true });
     const { unmount } = render(<ProfilePage />);
     await user.click(await screen.findByRole('button', { name: '팔로우' }));
     expect(getMemberProfile).toHaveBeenCalledTimes(2);
