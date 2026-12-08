@@ -8,6 +8,10 @@ import {
   type MemberProfile,
 } from './profileApi';
 import { PROFILE_PAGE_COPY } from './copy';
+import {
+  getMemberProfileCache,
+  setMemberProfileCache,
+} from './memberProfileCache';
 
 type FollowAction =
   | { readonly status: 'idle' }
@@ -21,10 +25,19 @@ interface MemberProfileState {
   readonly toggleFollowing: () => Promise<void>;
 }
 
-const useMemberProfile = (userId: string): MemberProfileState => {
-  const [request, setRequest] = useState<ApiRequest<MemberProfile>>({
-    status: 'idle',
-  });
+const useMemberProfile = (
+  userId: string,
+  viewerId: string,
+): MemberProfileState => {
+  const [request, setRequest] = useState<ApiRequest<MemberProfile>>(
+    (): ApiRequest<MemberProfile> => {
+      const cached = getMemberProfileCache();
+
+      return cached?.viewerId === viewerId && cached.userId === userId
+        ? { status: 'success', data: cached.data }
+        : { status: 'idle' };
+    },
+  );
   const [follow, setFollow] = useState<FollowAction>({ status: 'idle' });
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -40,6 +53,7 @@ const useMemberProfile = (userId: string): MemberProfileState => {
     try {
       const data = await getMemberProfile(userId, signal);
       if (signal.aborted) return;
+      setMemberProfileCache({ viewerId, userId, data });
       setRequest({ status: 'success', data });
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -47,6 +61,7 @@ const useMemberProfile = (userId: string): MemberProfileState => {
         error instanceof ProfileUnavailableError ||
         (error instanceof RequestError &&
           (error.problem.status === 401 || error.problem.status === 403));
+      if (accessLost) setMemberProfileCache(null);
       // 이미 보여 준 프로필이 있으면 다시 조회 실패는 무시하고 화면을 유지한다.
       setRequest((previous): ApiRequest<MemberProfile> =>
         previous.status === 'success' && !accessLost
@@ -64,18 +79,25 @@ const useMemberProfile = (userId: string): MemberProfileState => {
         abortControllerRef.current = null;
       }
     }
-  }, [userId]);
+  }, [viewerId, userId]);
 
   useEffect((): (() => void) => {
-    void execute();
+    const cached = getMemberProfileCache();
+    if (cached?.viewerId !== viewerId || cached.userId !== userId) {
+      setMemberProfileCache(null);
+      void execute();
+    }
+
     return (): void => abortControllerRef.current?.abort();
-  }, [execute]);
+  }, [execute, viewerId, userId]);
 
   const toggleFollowing = async (): Promise<void> => {
     if (follow.status === 'pending' || request.status !== 'success') return;
     const previouslyFollowing = request.data.isFollowing;
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    // 저장 뒤 다시 조회하기 전에 화면을 나가도 다음 방문에서 다시 조회하도록 비운다.
+    setMemberProfileCache(null);
     setFollow({ status: 'pending' });
     try {
       await setFollowing(userId, !previouslyFollowing, controller.signal);
@@ -85,6 +107,7 @@ const useMemberProfile = (userId: string): MemberProfileState => {
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
       if (error instanceof ProfileUnavailableError) {
+        setMemberProfileCache(null);
         setRequest({ status: 'error', error });
         setFollow({ status: 'idle' });
       } else {
