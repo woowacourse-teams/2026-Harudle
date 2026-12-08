@@ -16,7 +16,13 @@ const FeedDetailPage = () => {
     isRecord(state) && typeof state.feedPushEventId === 'string'
       ? state.feedPushEventId
       : undefined;
-  return <FeedDetailContent key={feedPushEventId} feedId={feedId} />;
+  return (
+    <FeedDetailContent
+      key={feedId}
+      feedId={feedId}
+      feedPushEventId={feedPushEventId}
+    />
+  );
 };
 
 export default FeedDetailPage;

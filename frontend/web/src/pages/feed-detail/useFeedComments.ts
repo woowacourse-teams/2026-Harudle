@@ -4,7 +4,7 @@ import {
   type FeedCommentsResponse,
   type FeedComment,
 } from '../../domain/feeds/feedComments';
-import type { ApiRequest } from '../../shared/api';
+import { RequestError, type ApiRequest } from '../../shared/api';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import { useErrorTracking } from '../../posthog/useErrorTracking';
 import { useAnalytics } from '../../posthog/useAnalytics';
@@ -15,7 +15,9 @@ interface FeedCommentsState {
   readonly loadMore: () => Promise<void>;
   readonly addComment: (comment: FeedComment) => void;
   readonly removeComment: (commentId: FeedComment['id']) => void;
-  readonly execute: () => Promise<FeedCommentsResponse | null>;
+  readonly execute: (
+    keepVisible?: boolean,
+  ) => Promise<FeedCommentsResponse | null>;
 }
 
 const COMMENT_SIZE = 50;
@@ -35,14 +37,18 @@ const useFeedComments = ({
   });
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  const execute =
-    useCallback(async (): Promise<FeedCommentsResponse | null> => {
+  const execute = useCallback(
+    async (keepVisible = false): Promise<FeedCommentsResponse | null> => {
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
       const { signal } = controller;
-      setRequest({ status: 'loading' });
-      setLoadMoreRequest({ status: 'idle' });
+      setRequest((previous) =>
+        keepVisible && previous.status === 'success'
+          ? previous
+          : { status: 'loading' },
+      );
+      setLoadMoreRequest({ status: keepVisible ? 'loading' : 'idle' });
       try {
         track('api_requested', {
           feature: 'feed',
@@ -71,14 +77,24 @@ const useFeedComments = ({
           operation: 'read_comments',
           feed_id: feedId,
         });
-        setRequest({ status: 'error', error: requestError });
+        setRequest((previous) =>
+          keepVisible &&
+          previous.status === 'success' &&
+          (!(requestError instanceof RequestError) ||
+            requestError.problem.status >= 500)
+            ? previous
+            : { status: 'error', error: requestError },
+        );
         return null;
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
+          if (keepVisible) setLoadMoreRequest({ status: 'idle' });
         }
       }
-    }, [feedId, captureError, track]);
+    },
+    [feedId, captureError, track],
+  );
 
   const appendCommentPage = useCallback((page: FeedCommentsResponse): void => {
     setRequest((previous) => {
@@ -95,7 +111,12 @@ const useFeedComments = ({
   }, []);
 
   const loadMore = useCallback(async (): Promise<void> => {
-    if (request.status !== 'success' || !request.data.nextCursor) return;
+    if (
+      abortControllerRef.current ||
+      request.status !== 'success' ||
+      !request.data.nextCursor
+    )
+      return;
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -149,6 +170,8 @@ const useFeedComments = ({
   const addComment = useCallback((comment: FeedComment): void => {
     setRequest((previous) => {
       if (previous.status !== 'success') return previous;
+      if (previous.data.items.some(({ id }) => id === comment.id))
+        return previous;
       return {
         ...previous,
         data: { ...previous.data, items: [...previous.data.items, comment] },

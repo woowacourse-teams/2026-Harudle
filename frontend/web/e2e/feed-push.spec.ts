@@ -1,4 +1,5 @@
 import { expect, test, type Response } from '@playwright/test';
+import { FEED_DETAIL_COPY } from '../src/pages/feed-detail/copy';
 import {
   MOCK_SCENARIO_HEADER,
   MOCK_SCENARIOS,
@@ -67,6 +68,9 @@ test('대기 중인 새 피드 푸시로 상세를 열고 같은 피드의 새 �
   await expect(page).toHaveURL(feedPath);
   await expect(page.getByRole('article')).toBeVisible();
 
+  const draft = page.getByPlaceholder(FEED_DETAIL_COPY.commentPlaceholder);
+  await draft.fill('작성 중인 댓글');
+
   await Promise.all([
     page.waitForResponse((response) => isFeedResponse(response, '')),
     page.waitForResponse((response) => isFeedResponse(response, '/comments')),
@@ -83,6 +87,7 @@ test('대기 중인 새 피드 푸시로 상세를 열고 같은 피드의 새 �
   ]);
 
   await expect(page.getByRole('article')).toBeVisible();
+  await expect(draft).toHaveValue('작성 중인 댓글');
   await page.getByRole('button', { name: '뒤로가기 아이콘' }).click();
   await expect(page).toHaveURL('/');
 });

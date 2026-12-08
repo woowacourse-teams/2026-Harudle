@@ -12,11 +12,13 @@ import { ERROR_MESSAGES } from '../../shared/errorMessage';
 
 interface FeedCommentInputProps {
   readonly feedId: string;
+  readonly onCommentSubmitting?: () => void;
   readonly onCommentCreated: (comment: FeedComment) => void;
 }
 
 const FeedCommentInput = ({
   feedId,
+  onCommentSubmitting,
   onCommentCreated,
 }: FeedCommentInputProps) => {
   const loginSheetRef = useRef<BottomSheetHandle>(null);
@@ -34,6 +36,7 @@ const FeedCommentInput = ({
       return;
     }
 
+    onCommentSubmitting?.();
     void execute({
       content,
       onSuccess: (comment) => {
