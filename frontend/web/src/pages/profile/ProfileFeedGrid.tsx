@@ -8,10 +8,21 @@ import LoadingSpinner from '../../shared/LoadingSpinner';
 import { theme } from '../../styles/theme';
 import { ProfileUnavailableError } from './profileApi';
 import useUserFeeds from './useUserFeeds';
+import useUserFeedsScrollRestore from './useUserFeedsScrollRestore';
 import { PROFILE_PAGE_COPY } from './copy';
 
-const ProfileFeedGrid = ({ userId }: { readonly userId: string }) => {
+interface ProfileFeedGridProps {
+  readonly userId: string;
+  readonly scrollContainer: HTMLElement | null;
+}
+
+const ProfileFeedGrid = ({ userId, scrollContainer }: ProfileFeedGridProps) => {
   const { request, loadMoreRequest, execute, loadMore } = useUserFeeds(userId);
+  useUserFeedsScrollRestore({
+    userId,
+    scrollContainer,
+    isListReady: request.status === 'success',
+  });
   const isLoadingMore = loadMoreRequest.status === 'loading';
   const loadMoreFailed = loadMoreRequest.status === 'error';
 

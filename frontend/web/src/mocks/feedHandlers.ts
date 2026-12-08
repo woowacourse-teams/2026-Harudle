@@ -98,9 +98,10 @@ const createInitialFeeds = (): MockFeed[] => {
 const createProfileOnlyFeeds = (): MockFeed[] => {
   const now = Date.now();
 
-  return Array.from({ length: 24 }, (_, index): MockFeed => {
+  // 프로필은 48개씩 불러오므로 내 만화가 48개를 넘어야 더 보기가 보인다.
+  return Array.from({ length: 60 }, (_, index): MockFeed => {
     const category = categories[index % categories.length];
-    const isMine = index < 16;
+    const isMine = index < 52;
 
     return {
       id: `00000000-0000-4000-8000-${String(HOME_FEED_COUNT + index + 1).padStart(12, '0')}`,

@@ -6,6 +6,7 @@ import { useAnalytics } from '../../posthog/useAnalytics';
 import { clearNativePushRegistration } from '../../domain/push/pushRegistration';
 import { removeGenerationId } from '../../domain/diary/diaryGenerationStore';
 import { DIARY_GENERATION_TOAST_ID_KEY } from '../../shared/constants';
+import { setViewerCache } from '../../domain/user/viewerCache';
 
 const useLogout = () => {
   const { resetUser } = useAnalytics();
@@ -24,6 +25,7 @@ const useLogout = () => {
       clearNativePushRegistration();
 
       resetUser();
+      setViewerCache(null);
 
       setRequest({
         status: 'success',

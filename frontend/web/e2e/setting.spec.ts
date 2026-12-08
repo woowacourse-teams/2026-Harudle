@@ -10,34 +10,41 @@ test.use({ storageState: AUTHENTICATED_STORAGE_STATE });
 const goToSetting = async (
   page: Page,
   scenario?: (typeof MOCK_SCENARIOS)[keyof typeof MOCK_SCENARIOS],
+  path = '/setting',
 ) => {
   await page.setExtraHTTPHeaders(
     scenario ? { [MOCK_SCENARIO_HEADER]: scenario } : {},
   );
-  await page.goto('/setting');
+  await page.goto(path);
 };
 
-const expectProfile = async (page: Page) => {
-  await expect(page.getByRole('strong')).toHaveText('하루들');
-  await expect(
-    page.getByText('카카오 · 하루들', { exact: true }),
-  ).toBeVisible();
+const expectSettingMenu = async (page: Page) => {
+  await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible();
+};
+
+const expectAccount = async (page: Page) => {
+  await expect(page.getByText('카카오', { exact: true })).toBeVisible();
+  await expect(page.getByText('하루들', { exact: true })).toBeVisible();
 };
 
 test.describe('설정', () => {
-  test('설정 페이지를 열면 로딩 후 내 정보를 보여준다', async ({ page }) => {
-    await goToSetting(page);
-    const loadingSpinner = page.getByRole('img', { name: '로딩 중' });
-
-    await expect(loadingSpinner).toBeVisible();
-    await expectProfile(page);
-    await expect(loadingSpinner).toBeHidden();
-  });
-
-  test('내 정보를 불러오지 못하면 다시 불러오기 버튼으로 재시도할 수 있다', async ({
+  test('설정 페이지는 하단 메뉴 없이 메뉴를 보여주고 뒤로가기로 마이페이지에 돌아간다', async ({
     page,
   }) => {
-    await goToSetting(page, MOCK_SCENARIOS.profileFailure);
+    await goToSetting(page);
+
+    await expectSettingMenu(page);
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+
+    await page.getByRole('link', { name: '마이페이지로 돌아가기' }).click();
+
+    await expect(page).toHaveURL('/mypage');
+  });
+
+  test('계정 정보를 불러오지 못하면 다시 불러오기 버튼으로 재시도할 수 있다', async ({
+    page,
+  }) => {
+    await goToSetting(page, MOCK_SCENARIOS.profileFailure, '/setting/account');
 
     const errorPage = page.getByRole('alert');
     await expect(errorPage.getByText('설정을 불러오지 못했어요')).toBeVisible();
@@ -50,20 +57,19 @@ test.describe('설정', () => {
     await page.setExtraHTTPHeaders({});
     await page.getByRole('button', { name: '다시 불러오기' }).click();
 
-    await expectProfile(page);
+    await expectAccount(page);
   });
 
   test('계정 정보에서 로그인 계정을 확인하고 회원 탈퇴 확인창을 연다', async ({
     page,
   }) => {
     await goToSetting(page);
-    await expectProfile(page);
+    await expectSettingMenu(page);
 
     await page.getByRole('link', { name: '계정 정보' }).click();
 
     await expect(page).toHaveURL('/setting/account');
-    await expect(page.getByText('카카오', { exact: true })).toBeVisible();
-    await expect(page.getByText('하루들', { exact: true })).toBeVisible();
+    await expectAccount(page);
     await page.getByRole('button', { name: '회원 탈퇴' }).click();
     await expect(page.getByRole('dialog')).toContainText(
       '정말 탈퇴하시겠어요?',
@@ -85,7 +91,7 @@ test.describe('설정', () => {
       .getByRole('button', { name: '프로필' })
       .click();
     await page.getByRole('link', { name: '설정', exact: true }).click();
-    await expectProfile(page);
+    await expectSettingMenu(page);
     await page.setExtraHTTPHeaders({
       [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.authRefreshFailure,
     });
@@ -125,10 +131,10 @@ test.describe('설정', () => {
     context,
   }) => {
     await goToSetting(page);
-    await expectProfile(page);
+    await expectSettingMenu(page);
     const otherPage = await context.newPage();
     await goToSetting(otherPage);
-    await expectProfile(otherPage);
+    await expectSettingMenu(otherPage);
 
     await context.setExtraHTTPHeaders({
       [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.authRefreshFailure,
@@ -155,7 +161,7 @@ test.describe('설정', () => {
     page,
   }) => {
     await goToSetting(page, MOCK_SCENARIOS.logoutFailure);
-    await expectProfile(page);
+    await expectSettingMenu(page);
 
     await page.getByRole('button', { name: '로그아웃' }).click();
 

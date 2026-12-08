@@ -18,6 +18,7 @@ import {
   type ProfileResponse,
   type ProfileViewer,
 } from '../../domain/user/profile';
+import { getViewerCache, setViewerCache } from '../../domain/user/viewerCache';
 import { useErrorTracking } from '../../posthog/useErrorTracking';
 import type { ApiRequest } from '../../shared/api';
 import ActionButton from '../../shared/ActionButton';
@@ -72,8 +73,13 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
     if (isFromApp(state)) void navigate(-1);
     else void navigate('/');
   };
+  // 캐시로 프로필과 그리드가 한 번에 그려지면 자식의 layout effect가 ref 연결보다 먼저 실행된다.
+  // state로 받아 main이 연결된 뒤 그리드가 다시 렌더되게 해서 스크롤을 복원한다.
+  const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const content = (
-    <main css={mainStyle}>
+    <main css={mainStyle} ref={setScrollContainer}>
       {!hasLoginHistory ? (
         <div css={loggedOutStyle}>
           {own && <h1 css={titleStyle}>{PROFILE_PAGE_COPY.mine}</h1>}
@@ -95,6 +101,7 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
             key={own ? 'own' : userId}
             own={own}
             userId={own ? undefined : userId}
+            scrollContainer={scrollContainer}
           />
         </>
       )}
@@ -147,20 +154,33 @@ export default ProfilePage;
 const ProfileIdentity = ({
   own,
   userId,
+  scrollContainer,
 }: {
   readonly own: boolean;
   readonly userId: string | undefined;
+  readonly scrollContainer: HTMLElement | null;
 }) => {
   const { search } = useLocation();
-  const [request, setRequest] = useState<ApiRequest<ProfileViewer>>({
-    status: 'loading',
-  });
+  const [request, setRequest] = useState<ApiRequest<ProfileViewer>>(
+    (): ApiRequest<ProfileViewer> => {
+      const cached = getViewerCache();
+
+      return cached === null
+        ? { status: 'loading' }
+        : { status: 'success', data: cached };
+    },
+  );
   const [attempt, setAttempt] = useState(0);
-  useEffect((): (() => void) => {
+
+  useEffect((): (() => void) | undefined => {
+    if (getViewerCache() !== null) return;
+
     const controller = new AbortController();
     void getProfileViewer(controller.signal)
       .then((data): void => {
-        if (!controller.signal.aborted) setRequest({ status: 'success', data });
+        if (controller.signal.aborted) return;
+        setViewerCache(data);
+        setRequest({ status: 'success', data });
       })
       .catch((error: unknown): void => {
         if (controller.signal.aborted) return;
@@ -211,12 +231,12 @@ const ProfileIdentity = ({
       own={own}
       userId={userId ?? viewer.id}
       viewer={viewer}
-      onProfileSaved={(profile): void =>
-        setRequest({
-          status: 'success',
-          data: { ...viewer, editableProfile: profile },
-        })
-      }
+      scrollContainer={scrollContainer}
+      onProfileSaved={(profile): void => {
+        const data: ProfileViewer = { ...viewer, editableProfile: profile };
+        setViewerCache(data);
+        setRequest({ status: 'success', data });
+      }}
     />
   );
 };
@@ -225,11 +245,13 @@ const ProfileContent = ({
   own,
   userId,
   viewer,
+  scrollContainer,
   onProfileSaved,
 }: {
   readonly own: boolean;
   readonly userId: string;
   readonly viewer: ProfileViewer;
+  readonly scrollContainer: HTMLElement | null;
   readonly onProfileSaved: (profile: ProfileResponse) => void;
 }) => {
   const [params, setParams] = useSearchParams();
@@ -244,8 +266,10 @@ const ProfileContent = ({
   };
   const modalRef = useRef<ModalHandle>(null);
   const relationshipModalRef = useRef<RelationshipModalHandle>(null);
-  const { request, execute, follow, toggleFollowing } =
-    useMemberProfile(userId);
+  const { request, execute, follow, toggleFollowing } = useMemberProfile(
+    userId,
+    viewer.id,
+  );
 
   if (request.status === 'loading' || request.status === 'idle')
     return <LoadingSpinner />;
@@ -385,7 +409,10 @@ const ProfileContent = ({
           </div>
           <div css={panelStyle}>
             {tab === 'feeds' ? (
-              <ProfileFeedGrid userId={userId} />
+              <ProfileFeedGrid
+                userId={userId}
+                scrollContainer={scrollContainer}
+              />
             ) : (
               <ProfileCharacters />
             )}
@@ -397,7 +424,7 @@ const ProfileContent = ({
             <span css={maskIconStyle(fourCutAlbumIcon)} />
             {PROFILE_PAGE_COPY.feeds}
           </h3>
-          <ProfileFeedGrid userId={userId} />
+          <ProfileFeedGrid userId={userId} scrollContainer={scrollContainer} />
         </section>
       )}
     </>
@@ -464,6 +491,8 @@ const mainStyle = css`
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: ${theme.colors.background.scrollbarThumb} transparent;
 `;
 
 const memberLayoutStyle = css`

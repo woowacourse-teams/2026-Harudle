@@ -43,26 +43,26 @@ const FeedItem = ({
         </VisuallyHidden>
 
         <header css={authorStyle}>
-          <div css={avatarStyle}>
-            <img
-              src={author.profileImageUrl || profileFallbackImage}
-              css={profileImageStyle}
-              alt=""
-              onError={(event) => {
-                const image = event.currentTarget;
-                if (image.getAttribute('src') !== profileFallbackImage) {
-                  image.src = profileFallbackImage;
-                }
-              }}
-            />
-          </div>
           <div css={authorInformationStyle}>
             <Link
-              css={authorNameStyle}
+              css={authorLinkStyle}
               to={`/users/${author.id}`}
               state={FROM_APP_STATE}
             >
-              {author.nickname}
+              <span css={avatarStyle}>
+                <img
+                  src={author.profileImageUrl || profileFallbackImage}
+                  css={profileImageStyle}
+                  alt=""
+                  onError={(event) => {
+                    const image = event.currentTarget;
+                    if (image.getAttribute('src') !== profileFallbackImage) {
+                      image.src = profileFallbackImage;
+                    }
+                  }}
+                />
+              </span>
+              <span css={authorNameStyle}>{author.nickname}</span>
             </Link>
             <button
               type="button"
@@ -160,9 +160,16 @@ const authorInformationStyle = css`
   white-space: nowrap;
 `;
 
-const authorNameStyle = css`
+const authorLinkStyle = css`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
+`;
+
+const authorNameStyle = css`
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 16px;
