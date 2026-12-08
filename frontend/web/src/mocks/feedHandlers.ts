@@ -62,8 +62,21 @@ const categories: readonly MockCategory[] = [
   { id: 5, name: '현대', sortOrder: 4, active: true },
   { id: 6, name: '개발', sortOrder: 5, active: true },
   { id: 7, name: '여행', sortOrder: 6, active: true },
-  { id: 8, name: '취미', sortOrder: 7, active: true },
+  { id: 9, name: '운동', sortOrder: 7, active: true },
+  { id: 10, name: '맛집', sortOrder: 8, active: true },
+  { id: 11, name: '반려동물', sortOrder: 9, active: true },
+  { id: 12, name: '공부', sortOrder: 10, active: true },
+  { id: 13, name: '회사생활', sortOrder: 11, active: true },
+  { id: 14, name: '연애', sortOrder: 12, active: true },
+  { id: 15, name: '음악', sortOrder: 13, active: true },
+  { id: 16, name: '게임', sortOrder: 14, active: true },
+  // 마지막 카테고리까지 넘기는 E2E가 취미를 끝 항목으로 전제한다.
+  { id: 8, name: '취미', sortOrder: 15, active: true },
 ];
+
+// 만화는 앞의 8개 카테고리에만 나눠 카테고리별 개수를 전제한 테스트를 유지하고,
+// 나머지 카테고리로 빈 피드 화면을 확인한다.
+const feedCategories = categories.filter(({ id }): boolean => id <= 8);
 
 const HOME_FEED_COUNT = 24;
 
@@ -71,7 +84,7 @@ const createInitialFeeds = (): MockFeed[] => {
   const now = Date.now();
 
   return Array.from({ length: HOME_FEED_COUNT }, (_, index): MockFeed => {
-    const category = categories[index % categories.length];
+    const category = feedCategories[index % feedCategories.length];
 
     return {
       id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
@@ -100,7 +113,7 @@ const createProfileOnlyFeeds = (): MockFeed[] => {
 
   // 프로필은 48개씩 불러오므로 내 만화가 48개를 넘어야 더 보기가 보인다.
   return Array.from({ length: 60 }, (_, index): MockFeed => {
-    const category = categories[index % categories.length];
+    const category = feedCategories[index % feedCategories.length];
     const isMine = index < 52;
 
     return {
