@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { theme } from '../styles/theme';
 import usePullToRefresh, {
   PULL_TO_REFRESH_THRESHOLD,
+  type PullToRefreshPlacement,
 } from './usePullToRefresh';
 import VisuallyHidden from './VisuallyHidden';
 
@@ -12,6 +13,7 @@ const SPOKES = Array.from({ length: SPOKE_COUNT }, (_, index): number => index);
 interface PullToRefreshProps {
   readonly onRefresh: () => Promise<void>;
   readonly disabled?: boolean;
+  readonly placement?: PullToRefreshPlacement;
   readonly loadingLabel: string;
   readonly children: ReactNode;
 }
@@ -19,6 +21,7 @@ interface PullToRefreshProps {
 const PullToRefresh = ({
   onRefresh,
   disabled = false,
+  placement = 'around-scroller',
   loadingLabel,
   children,
 }: PullToRefreshProps) => {
@@ -28,7 +31,12 @@ const PullToRefresh = ({
   });
 
   return (
-    <div ref={rootRef} css={rootStyle} data-ptr-phase={phase} {...handlers}>
+    <div
+      ref={rootRef}
+      css={[rootStyle, placement === 'inside-scroller' && insideScrollerStyle]}
+      data-ptr-phase={phase}
+      {...handlers}
+    >
       <div css={indicatorStyle} data-ptr-indicator aria-hidden="true">
         <span css={spinnerStyle}>
           {SPOKES.map((index) => (
@@ -91,6 +99,11 @@ const rootStyle = css`
   &[data-ptr-phase='loading'] > :is([data-ptr-indicator], [data-ptr-content]) {
     transition: transform 0.3s;
   }
+`;
+
+const insideScrollerStyle = css`
+  flex: 1 0 auto;
+  min-height: 100%;
 `;
 
 const indicatorStyle = css`

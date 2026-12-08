@@ -3,6 +3,10 @@ import type { PointerEvent, TouchEvent } from 'react';
 
 export type PullToRefreshPhase = 'idle' | 'pulling' | 'ready' | 'loading';
 
+// around-scroller: 스크롤 영역을 감싸 남은 높이를 채운다.
+// inside-scroller: 스크롤 영역 안에서 콘텐츠 높이만큼 늘어난다.
+export type PullToRefreshPlacement = 'around-scroller' | 'inside-scroller';
+
 export const PULL_TO_REFRESH_THRESHOLD = 88;
 // 손가락이 움직인 거리보다 화면을 덜 움직여 당기는 저항감을 준다.
 const PULL_RESISTANCE = 0.75;
@@ -16,13 +20,13 @@ const isScrollableY = (element: Element): boolean =>
   element.scrollHeight > element.clientHeight &&
   ['auto', 'scroll'].includes(getComputedStyle(element).overflowY);
 
-// 루트 안쪽의 목록이 스크롤하므로, 터치한 위치에서 실제로 스크롤 중인 요소가 맨 위일 때만 당기기를 시작한다.
+// 터치한 위치에서 실제로 스크롤 중인 가장 가까운 요소가 맨 위일 때만 당기기를 시작한다.
+// 스크롤 영역이 루트 안에 있을 수도, 루트를 감쌀 수도 있어 문서 끝까지 찾는다.
 const findScroller = (from: Element, root: Element): Element => {
   let element: Element | null = from;
 
   while (element) {
     if (isScrollableY(element)) return element;
-    if (element === root) break;
     element = element.parentElement;
   }
 
