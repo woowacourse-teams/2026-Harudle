@@ -25,12 +25,15 @@ interface MemberProfileState {
   readonly toggleFollowing: () => Promise<void>;
 }
 
-const useMemberProfile = (userId: string): MemberProfileState => {
+const useMemberProfile = (
+  userId: string,
+  viewerId: string,
+): MemberProfileState => {
   const [request, setRequest] = useState<ApiRequest<MemberProfile>>(
     (): ApiRequest<MemberProfile> => {
       const cached = getMemberProfileCache();
 
-      return cached?.userId === userId
+      return cached?.viewerId === viewerId && cached.userId === userId
         ? { status: 'success', data: cached.data }
         : { status: 'idle' };
     },
@@ -50,7 +53,7 @@ const useMemberProfile = (userId: string): MemberProfileState => {
     try {
       const data = await getMemberProfile(userId, signal);
       if (signal.aborted) return;
-      setMemberProfileCache({ userId, data });
+      setMemberProfileCache({ viewerId, userId, data });
       setRequest({ status: 'success', data });
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -76,22 +79,25 @@ const useMemberProfile = (userId: string): MemberProfileState => {
         abortControllerRef.current = null;
       }
     }
-  }, [userId]);
+  }, [viewerId, userId]);
 
   useEffect((): (() => void) => {
-    if (getMemberProfileCache()?.userId !== userId) {
+    const cached = getMemberProfileCache();
+    if (cached?.viewerId !== viewerId || cached.userId !== userId) {
       setMemberProfileCache(null);
       void execute();
     }
 
     return (): void => abortControllerRef.current?.abort();
-  }, [execute, userId]);
+  }, [execute, viewerId, userId]);
 
   const toggleFollowing = async (): Promise<void> => {
     if (follow.status === 'pending' || request.status !== 'success') return;
     const previouslyFollowing = request.data.isFollowing;
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    // 저장 뒤 다시 조회하기 전에 화면을 나가도 다음 방문에서 다시 조회하도록 비운다.
+    setMemberProfileCache(null);
     setFollow({ status: 'pending' });
     try {
       await setFollowing(userId, !previouslyFollowing, controller.signal);

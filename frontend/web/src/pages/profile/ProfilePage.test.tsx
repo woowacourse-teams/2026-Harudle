@@ -267,6 +267,50 @@ describe('회원 프로필', (): void => {
     expect(screen.getByRole('button', { name: '팔로워 3' })).toBeVisible();
   });
 
+  it('다른 계정으로 바뀌면 같은 회원의 프로필을 다시 조회한다', async () => {
+    jest
+      .mocked(getMemberProfile)
+      .mockResolvedValueOnce(baseMember)
+      .mockResolvedValueOnce({ ...baseMember, isFollowing: true });
+    const { unmount } = render(<ProfilePage />);
+    expect(await screen.findByRole('button', { name: '팔로우' })).toBeEnabled();
+    unmount();
+
+    setViewerCache(null);
+    jest.mocked(getProfileViewer).mockResolvedValue({
+      id: 'another-viewer',
+      hasPublicProfile: true,
+      editableProfile: null,
+    });
+    render(<ProfilePage />);
+
+    expect(
+      await screen.findByRole('button', { name: '팔로우 취소' }),
+    ).toBeEnabled();
+    expect(getMemberProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it('팔로우 저장 뒤 다시 조회하기 전에 나가면 다음 방문에서 다시 조회한다', async () => {
+    const user = userEvent.setup();
+    jest.mocked(setFollowing).mockResolvedValue(undefined);
+    jest
+      .mocked(getMemberProfile)
+      .mockResolvedValueOnce(baseMember)
+      .mockReturnValueOnce(new Promise((): void => {}))
+      .mockResolvedValueOnce({ ...baseMember, isFollowing: true });
+    const { unmount } = render(<ProfilePage />);
+    await user.click(await screen.findByRole('button', { name: '팔로우' }));
+    expect(getMemberProfile).toHaveBeenCalledTimes(2);
+    unmount();
+
+    render(<ProfilePage />);
+
+    expect(
+      await screen.findByRole('button', { name: '팔로우 취소' }),
+    ).toBeEnabled();
+    expect(getMemberProfile).toHaveBeenCalledTimes(3);
+  });
+
   it('팔로우 저장 후 프로필 재조회가 실패하면 오류 없이 이전 화면을 유지하고 다시 누를 수 있다', async () => {
     const user = userEvent.setup();
     jest.mocked(setFollowing).mockResolvedValue(undefined);

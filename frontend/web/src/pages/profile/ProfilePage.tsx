@@ -266,8 +266,10 @@ const ProfileContent = ({
   };
   const modalRef = useRef<ModalHandle>(null);
   const relationshipModalRef = useRef<RelationshipModalHandle>(null);
-  const { request, execute, follow, toggleFollowing } =
-    useMemberProfile(userId);
+  const { request, execute, follow, toggleFollowing } = useMemberProfile(
+    userId,
+    viewer.id,
+  );
 
   if (request.status === 'loading' || request.status === 'idle')
     return <LoadingSpinner />;
