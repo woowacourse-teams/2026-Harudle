@@ -7,13 +7,18 @@ import NeedLoginBottomSheet from './NeedLoginBottomSheet';
 import { NEED_LOGIN_COPY } from './needLoginCopy';
 import type { NavigationItem } from './BottomNavigation';
 
+interface BottomNavigationItemProps extends NavigationItem {
+  readonly onActiveTabReselect?: () => void;
+}
+
 const BottomNavigationItem = ({
   path,
   iconSrc,
   label,
   iconSize,
   state,
-}: NavigationItem) => {
+  onActiveTabReselect,
+}: BottomNavigationItemProps) => {
   const { pathname: nowPath } = useLocation();
   const navigate = useNavigate();
   const loginSheetRef = useRef<BottomSheetHandle>(null);
@@ -21,6 +26,11 @@ const BottomNavigationItem = ({
   const isActive = nowPath === path;
 
   const handleClick = (): void => {
+    if (isActive && onActiveTabReselect) {
+      onActiveTabReselect();
+      return;
+    }
+
     if (
       (path === '/album' || path === '/mypage') &&
       localStorage.getItem('harudle.has-completed-oauth') === null

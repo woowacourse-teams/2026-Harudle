@@ -1,6 +1,13 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import PullToRefresh from './PullToRefresh';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { createRef } from 'react';
+import PullToRefresh, { type PullToRefreshHandle } from './PullToRefresh';
 
 // JSDOM에는 PointerEvent가 없어 좌표와 버튼이 전달되지 않으므로 MouseEvent로 대신한다.
 window.PointerEvent ??= MouseEvent as typeof PointerEvent;
@@ -180,5 +187,107 @@ describe('당겨서 새로고침', (): void => {
     });
     fireEvent.click(content);
     expect(onContentClick).toHaveBeenCalledTimes(1);
+  });
+
+  describe('바깥에서 맨 위로 올리며 새로고침', (): void => {
+    const renderWithHandle = (
+      onRefresh: () => Promise<void>,
+      { disabled = false, scrollTop = 0 } = {},
+    ) => {
+      const ref = createRef<PullToRefreshHandle>();
+      render(
+        <PullToRefresh
+          ref={ref}
+          onRefresh={onRefresh}
+          disabled={disabled}
+          loadingLabel={LOADING_LABEL}
+        >
+          <ul aria-label="목록" style={{ overflowY: 'auto' }}>
+            <li>항목</li>
+          </ul>
+        </PullToRefresh>,
+      );
+      const list = screen.getByRole('list', { name: '목록' });
+      Object.defineProperties(list, {
+        scrollHeight: { value: 1000 },
+        clientHeight: { value: 500 },
+      });
+      list.scrollTop = scrollTop;
+      // 부드러운 스크롤이 끝나 맨 위에 도착한 것처럼 바꾼다.
+      const scrollTo = jest.fn<(options?: ScrollToOptions) => void>(
+        (): void => {
+          setTimeout((): void => {
+            list.scrollTop = 0;
+          }, 50);
+        },
+      );
+      list.scrollTo = scrollTo as typeof list.scrollTo;
+
+      return { ref, scrollTo };
+    };
+
+    it('맨 위로 올라간 뒤에 새로고침을 시작하고, 응답이 빨라도 잠시 진행 중임을 보여 준다', async (): Promise<void> => {
+      const onRefresh = jest.fn(async (): Promise<void> => {});
+      const { ref, scrollTo } = renderWithHandle(onRefresh, {
+        scrollTop: 300,
+      });
+
+      act((): void => {
+        ref.current?.scrollToTopAndRefresh();
+      });
+
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+      expect(onRefresh).not.toHaveBeenCalled();
+      await waitFor((): void => {
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(LOADING_LABEL);
+      await waitFor((): void => {
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      });
+    });
+
+    it('이미 맨 위면 바로 새로고침한다', (): void => {
+      const onRefresh = jest.fn(
+        (): Promise<void> => new Promise((): void => {}),
+      );
+      const { ref, scrollTo } = renderWithHandle(onRefresh);
+
+      act((): void => {
+        ref.current?.scrollToTopAndRefresh();
+      });
+
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent(LOADING_LABEL);
+    });
+
+    it('올라가는 중이나 새로고침 중에 다시 불러도 겹쳐 시작하지 않는다', async (): Promise<void> => {
+      const onRefresh = jest.fn(
+        (): Promise<void> => new Promise((): void => {}),
+      );
+      const { ref } = renderWithHandle(onRefresh, { scrollTop: 300 });
+
+      act((): void => {
+        ref.current?.scrollToTopAndRefresh();
+        ref.current?.scrollToTopAndRefresh();
+      });
+      await waitFor((): void => {
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+      });
+      act((): void => {
+        ref.current?.scrollToTopAndRefresh();
+      });
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('비활성화되어 있으면 새로고침하지 않는다', (): void => {
+      const onRefresh = jest.fn(async (): Promise<void> => {});
+      const { ref } = renderWithHandle(onRefresh, { disabled: true });
+      act((): void => {
+        ref.current?.scrollToTopAndRefresh();
+      });
+      expect(onRefresh).not.toHaveBeenCalled();
+    });
   });
 });
