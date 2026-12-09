@@ -4,10 +4,12 @@ import com.harudle.auth.presentation.AuthenticatedUserIdResolver;
 import com.harudle.common.error.ApiErrorResponses;
 import com.harudle.common.error.ErrorType;
 import com.harudle.event.santavillage.service.SantaVillageLetterService;
+import com.harudle.event.santavillage.service.SantaVillagePhotoService;
 import com.harudle.event.santavillage.service.SantaVillageService;
 import com.harudle.event.santavillage.service.dto.Mailbox;
 import com.harudle.event.santavillage.service.dto.SantaVillageView;
 import com.harudle.event.santavillage.service.dto.SentLetter;
+import com.harudle.generation.diary.service.port.dto.ImageAccessUrl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -17,6 +19,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
@@ -26,7 +29,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @Validated
 @Tag(name = "Santa Village")
@@ -39,15 +44,18 @@ class SantaVillageController {
 
     private final SantaVillageService villageService;
     private final SantaVillageLetterService letterService;
+    private final SantaVillagePhotoService photoService;
     private final AuthenticatedUserIdResolver authenticatedUserIdResolver;
 
     SantaVillageController(
             SantaVillageService villageService,
             SantaVillageLetterService letterService,
+            SantaVillagePhotoService photoService,
             AuthenticatedUserIdResolver authenticatedUserIdResolver
     ) {
         this.villageService = villageService;
         this.letterService = letterService;
+        this.photoService = photoService;
         this.authenticatedUserIdResolver = authenticatedUserIdResolver;
     }
 
@@ -134,5 +142,22 @@ class SantaVillageController {
     public ResponseEntity<Void> markAllSeen(Authentication authentication) {
         letterService.markAllSeen(authenticatedUserIdResolver.resolve(authentication));
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(
+            summary = "산타마을 사진 올리기",
+            description = "기기에서 만든 마을 사진(JPEG, 8MB 이하)을 multipart/form-data의 photo로 올리고 "
+                    + "앱 갤러리 저장에 쓸 짧은 조회 주소를 받습니다. 사진은 하루 뒤 저장소에서 지워집니다."
+    )
+    @ApiResponses(@ApiResponse(responseCode = "201", description = "사진 저장 완료"))
+    @ApiErrorResponses(ErrorType.UNAUTHORIZED)
+    @PostMapping(value = "/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<SantaVillagePhotoResponse> uploadPhoto(
+            Authentication authentication,
+            @RequestPart(name = "photo", required = false) MultipartFile photo
+    ) {
+        ImageAccessUrl url = photoService.upload(authenticatedUserIdResolver.resolve(authentication), photo);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new SantaVillagePhotoResponse(url.url(), url.expiresAt()));
     }
 }

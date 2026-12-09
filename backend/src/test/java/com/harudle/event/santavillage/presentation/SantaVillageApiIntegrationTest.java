@@ -44,6 +44,8 @@ class SantaVillageApiIntegrationTest {
 
     private static final String VILLAGES = "/api/v1/santa-villages";
     private static final String PUBLIC_VILLAGES = "/api/v1/public/santa-villages/";
+    private static final String PHOTOS = VILLAGES + "/photos";
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
     private static final Instant BEFORE_OPENING = Instant.parse("2026-12-24T14:59:59Z");
     private static final Instant AFTER_OPENING = Instant.parse("2026-12-24T15:00:00Z");
     private static final Instant AFTER_CLOSING = Instant.parse("2026-12-25T15:00:00Z");
@@ -452,6 +454,33 @@ class SantaVillageApiIntegrationTest {
         assertThat(get(owner, VILLAGES + "/me/letters").jsonPath().getList("letters.isNew")).containsExactly(false, false);
         assertError(RestAssuredMockMvc.given().header(HttpHeaders.AUTHORIZATION, bearer(member()))
                 .post(VILLAGES + "/me/letters/seen"), 404, "SANTA_VILLAGE_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("사진 올리기는 토큰이 없으면 401, JPEG가 아니거나 비었거나 8MB를 넘으면 400이다")
+    void rejectsPhotoWithoutTokenOrInvalidContent() {
+        UUID owner = member();
+
+        assertThat(RestAssuredMockMvc.given().multiPart("photo", "village.jpg", JPEG, "image/jpeg")
+                .post(PHOTOS).statusCode()).isEqualTo(401);
+        assertError(photo(owner, "photo", "RIFF0000WEBP".getBytes(StandardCharsets.US_ASCII)), 400,
+                "SANTA_VILLAGE_PHOTO_INVALID");
+        assertError(photo(owner, "photo", new byte[0]), 400, "SANTA_VILLAGE_PHOTO_INVALID");
+        assertError(photo(owner, "image", JPEG), 400, "SANTA_VILLAGE_PHOTO_INVALID");
+        byte[] oversized = new byte[8 * 1024 * 1024 + 1];
+        System.arraycopy(JPEG, 0, oversized, 0, JPEG.length);
+        assertError(photo(owner, "photo", oversized), 400, "SANTA_VILLAGE_PHOTO_INVALID");
+    }
+
+    @Test
+    @DisplayName("사진 저장소가 구성되지 않았으면 올바른 JPEG도 503으로 거절한다")
+    void rejectsPhotoWhenStorageIsAbsent() {
+        assertError(photo(member(), "photo", JPEG), 503, "SANTA_VILLAGE_PHOTO_UNAVAILABLE");
+    }
+
+    private MockMvcResponse photo(UUID actor, String partName, byte[] bytes) {
+        return RestAssuredMockMvc.given().header(HttpHeaders.AUTHORIZATION, bearer(actor))
+                .multiPart(partName, "village.jpg", bytes, "image/jpeg").post(PHOTOS);
     }
 
     private String village(UUID owner) {

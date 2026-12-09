@@ -51,6 +51,16 @@ enum SantaVillageError {
             HttpStatus.CONFLICT,
             "Santa village full",
             "산타마을에 편지가 가득 찼습니다."
+    ),
+    SANTA_VILLAGE_PHOTO_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "Santa village photo invalid",
+            "8MB 이하의 JPEG 사진만 올릴 수 있습니다."
+    ),
+    SANTA_VILLAGE_PHOTO_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Santa village photo unavailable",
+            "지금은 사진을 저장할 수 없습니다. 잠시 뒤 다시 시도해 주세요."
     );
 
     private final HttpStatus status;

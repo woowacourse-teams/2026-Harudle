@@ -149,6 +149,34 @@ interface VillagePiece {
 
 `POST /api/v1/santa-villages/me/letters/seen`: 지금까지 온 편지를 모두 읽음으로 바꾼다. 204.
 
+### 마을 사진 올리기 (회원)
+
+`POST /api/v1/santa-villages/photos`
+
+앱 WebView에서 기기가 만든 마을 사진을 갤러리에 저장할 때 쓴다. 앱의 `image.save` 브리지는 `https://` 주소만 받아 내려받으므로, 웹이 사진을 먼저 올리고 받은 주소를 `image.save`에 넘긴다. 앱 업데이트 없이 동작한다.
+
+- 회원만 부른다. 토큰이 없으면 401 `UNAUTHORIZED`다.
+- 본문은 `multipart/form-data`이고 파트 이름은 `photo` 하나다. JPEG(첫 바이트 `FF D8 FF`)이고 8MB(8 × 1024 × 1024바이트) 이하여야 한다.
+- 응답은 201과 `{ "imageUrl": "https://…", "expiresAt": "2026-12-10T12:15:00Z" }`다. `imageUrl`은 서명된 S3 조회 주소이고 `expiresAt`(UTC ISO 8601)까지 쓸 수 있다. 유효 시간은 다른 이미지 주소와 같은 `S3_ACCESS_URL_TTL`(기본 15분)이다.
+- 파트가 없거나, 비었거나, JPEG가 아니거나, 8MB를 넘으면 400 `SANTA_VILLAGE_PHOTO_INVALID`다.
+- 저장소가 구성되지 않았거나(`HARUDLE_GENERATION_ADAPTERS_ENABLED=false`) S3 저장이나 주소 발급이 실패하면 503 `SANTA_VILLAGE_PHOTO_UNAVAILABLE`이다.
+- 서버의 multipart 상한(20MB)을 넘는 요청은 산타마을 처리기에 닿기 전에 공용 처리기가 거절한다.
+
+저장 경로와 삭제는 다음과 같다.
+
+- 경로는 `harudle/santa-village-photos/{dev|prod}/{userId}/{무작위 UUID}.jpg`다. 키는 `S3SantaVillagePhotoStorage` 안에서만 만든다. 이 클래스는 덮어쓰기 없는 저장(`If-None-Match: *`)과 이 경로 모양의 키에 대한 조회 주소 발급만 한다. 삭제, 목록, 복사, 태그 호출은 없다.
+- 하루 뒤 삭제는 앱 코드가 아니라 S3 수명 주기 규칙이 한다. 규칙 ID는 `santa-village-photos-expire-1d`이고 `harudle/santa-village-photos/` 아래 객체를 하루 뒤 만료하고, 버전 관리로 남는 이전 버전도 하루 뒤 지운다. S3는 만료 시각이 지난 다음 UTC 자정 이후 비동기로 지우므로 실제 삭제는 하루에서 이틀 사이에 일어난다.
+- 규칙은 `deploy/scripts/santa_village_photo_lifecycle.sh`로 넣는다. 버킷 수명 주기 설정 전체를 바꾸는 API라서 이 스크립트는 현재 규칙을 읽고, 같은 ID의 규칙만 바꾸거나 더하고, 다른 규칙이 그대로인지 확인한 뒤 쓴다.
+
+```bash
+# 1. 합친 설정을 출력만 한다. 다른 규칙이 그대로인지 눈으로 확인한다.
+bash deploy/scripts/santa_village_photo_lifecycle.sh <bucket>
+# 2. 확인했으면 쓴다. 쓴 뒤 다시 읽어 규칙이 들어갔는지 확인한다.
+bash deploy/scripts/santa_village_photo_lifecycle.sh <bucket> --apply
+```
+
+`aws`와 `jq`가 필요하고, 실행하는 자격 증명에 `s3:GetLifecycleConfiguration`과 `s3:PutLifecycleConfiguration` 권한이 있어야 한다. 다시 실행해도 결과가 같다. 스크립트 테스트는 `bash deploy/scripts/test_santa_village_photo_lifecycle.sh`다. 가짜 `aws`로 돌고 AWS를 부르지 않는다.
+
 ### 링크 미리보기
 
 카카오톡 같은 메신저에 `https://www.harudle.com/village/{villageId}`를 붙이면 하루들 공통 카드 대신 그 마을의 카드가 보인다. 구조는 [피드 공유 미리보기](../backend/docs/feed-open-graph.md)와 같다.
@@ -170,10 +198,11 @@ interface VillagePiece {
 
 ## 격리 원칙
 
-- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 산타마을 오류 코드와 처리기도 이 패키지(`SantaVillageError`, `SantaVillageExceptionHandler`)에 두어 공용 `ErrorType`과 `GlobalExceptionHandler`는 바꾸지 않는다. 공용 코드에는 `ProblemDetailFactory`에 코드를 직접 받는 생성 메서드 하나만 더한다. 그래서 Swagger 오류 예시에는 공용 오류(검증, 인증)만 나오고, 산타마을 오류 코드는 이 문서가 기준이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 링크 미리보기의 공개 도메인은 기존 `FeedUrlProperties`에서 읽는다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다.
+- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 산타마을 오류 코드와 처리기도 이 패키지(`SantaVillageError`, `SantaVillageExceptionHandler`)에 두어 공용 `ErrorType`과 `GlobalExceptionHandler`는 바꾸지 않는다. 공용 코드에는 `ProblemDetailFactory`에 코드를 직접 받는 생성 메서드 하나만 더한다. 그래서 Swagger 오류 예시에는 공용 오류(검증, 인증)만 나오고, 산타마을 오류 코드는 이 문서가 기준이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 링크 미리보기의 공개 도메인은 기존 `FeedUrlProperties`에서 읽는다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다. 사진 저장소는 기존 `s3Client`, `s3Presigner`, `S3StorageProperties` 빈을 받아 쓰기만 하고 제품 저장소 클래스는 바꾸지 않는다.
 - FE 코드는 `frontend/web/src/events/santa-village/`에만 둔다. 제품 코드는 라우트 등록, MSW 등록, `three` 의존성, 로그인 뒤 돌아갈 경로만 건드린다.
 - Nginx는 `frontend/nginx/default.conf`에 "산타마을 이벤트 전용" 블록만 더한다.
 - 이벤트가 끝나면 두 폴더, 마이그레이션 테이블과 Nginx의 산타마을 블록을 지우는 것으로 정리한다.
+- 사진 수명 주기 규칙은 이벤트 뒤에도 남아 있어도 해가 없다. 지우려면 같은 방식으로 현재 설정을 읽어 `santa-village-photos-expire-1d`만 빼고 쓴다. 두 스크립트(`santa_village_photo_lifecycle.sh`, `test_santa_village_photo_lifecycle.sh`)도 함께 지운다.
 
 ## 열린 질문
 

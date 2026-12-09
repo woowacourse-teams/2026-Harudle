@@ -4,12 +4,14 @@ import com.harudle.common.error.ProblemDetailFactory;
 import com.harudle.event.santavillage.domain.exception.SantaVillageClosedException;
 import com.harudle.event.santavillage.domain.exception.SantaVillageFullException;
 import com.harudle.event.santavillage.domain.exception.SantaVillageOwnVillageException;
+import com.harudle.event.santavillage.domain.exception.SantaVillagePhotoInvalidException;
 import com.harudle.event.santavillage.service.exception.SantaVillageAlreadyExistsException;
 import com.harudle.event.santavillage.service.exception.SantaVillageBlockedException;
 import com.harudle.event.santavillage.service.exception.SantaVillageComicAlreadySentException;
 import com.harudle.event.santavillage.service.exception.SantaVillageComicNotReadyException;
 import com.harudle.event.santavillage.service.exception.SantaVillageLetterNotFoundException;
 import com.harudle.event.santavillage.service.exception.SantaVillageNotFoundException;
+import com.harudle.event.santavillage.service.exception.SantaVillagePhotoUnavailableException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -72,6 +74,16 @@ class SantaVillageExceptionHandler {
     @ExceptionHandler(SantaVillageFullException.class)
     ResponseEntity<ProblemDetail> full(HttpServletRequest request) {
         return respond(SantaVillageError.SANTA_VILLAGE_FULL, request);
+    }
+
+    @ExceptionHandler(SantaVillagePhotoInvalidException.class)
+    ResponseEntity<ProblemDetail> photoInvalid(HttpServletRequest request) {
+        return respond(SantaVillageError.SANTA_VILLAGE_PHOTO_INVALID, request);
+    }
+
+    @ExceptionHandler(SantaVillagePhotoUnavailableException.class)
+    ResponseEntity<ProblemDetail> photoUnavailable(HttpServletRequest request) {
+        return respond(SantaVillageError.SANTA_VILLAGE_PHOTO_UNAVAILABLE, request);
     }
 
     private ResponseEntity<ProblemDetail> respond(SantaVillageError error, HttpServletRequest request) {
