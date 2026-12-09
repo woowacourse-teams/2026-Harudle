@@ -32,6 +32,7 @@ export const SANTA_VILLAGE_COPY = {
     letters: (count: number): string => `편지 ${count}통이 쌓였어요`,
     noLetters: '마을 링크를 공유하면 편지가 쌓여요',
     opened: '네컷 편지가 열렸어요',
+    checkMailbox: '편지함을 확인해 보세요',
     view: '내 산타마을 보기',
     band: {
       create: '산타마을 만들기',

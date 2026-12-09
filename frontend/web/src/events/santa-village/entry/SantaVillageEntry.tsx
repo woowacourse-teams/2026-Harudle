@@ -44,14 +44,12 @@ const saveFold = (fold: Fold): void => {
   }
 };
 
-// 홈 피드를 막지 않도록 어떤 실패든 마을이 없는 사람의 카드로 보여 준다.
+// 홈 피드를 막지 않도록 내 마을을 읽지 못하면 마을이 없는 사람의 카드로 보여 준다.
 const loadEntryState = async (): Promise<EntryState> => {
-  try {
-    const village = await getMyVillage();
-    return toEntryState(village && { village, mailbox: await getMailbox() });
-  } catch {
-    return INVITE;
-  }
+  const village = await getMyVillage().catch((): null => null);
+  if (!village) return INVITE;
+  const mailbox = await getMailbox().catch((): null => null);
+  return toEntryState({ village, mailbox });
 };
 
 const Entry = () => {

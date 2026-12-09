@@ -16,18 +16,21 @@ export type EntryState =
       readonly letterCount: number;
       readonly newCount: number;
     }
-  | { readonly kind: 'opened'; readonly villageId: VillageId };
+  | { readonly kind: 'opened'; readonly villageId: VillageId }
+  // 마을은 있는데 편지함을 읽지 못했다. 주인이므로 마을이 없는 카드로 바꾸지 않는다.
+  | { readonly kind: 'mailboxUnknown'; readonly villageId: VillageId };
 
 export const INVITE: EntryState = { kind: 'invite' };
 
 export interface MyVillage {
   readonly village: Village;
-  readonly mailbox: Mailbox;
+  readonly mailbox: Mailbox | null;
 }
 
 export const toEntryState = (mine: MyVillage | null): EntryState => {
   if (!mine) return INVITE;
   const { village, mailbox } = mine;
+  if (!mailbox) return { kind: 'mailboxUnknown', villageId: village.villageId };
   if (mailbox.opened) return { kind: 'opened', villageId: village.villageId };
   return {
     kind: 'waiting',
@@ -87,6 +90,8 @@ export const cardText = (state: EntryState, inApp: boolean): CardText => {
       };
     case 'opened':
       return { title: COPY.title, line: COPY.opened, cta: COPY.view };
+    case 'mailboxUnknown':
+      return { title: COPY.title, line: COPY.checkMailbox, cta: COPY.view };
   }
 };
 
@@ -106,5 +111,7 @@ export const bandText = (state: EntryState, inApp: boolean): EntryText => {
       };
     case 'opened':
       return { title: COPY.band.mine, line: COPY.band.opened };
+    case 'mailboxUnknown':
+      return { title: COPY.band.mine, line: COPY.checkMailbox };
   }
 };

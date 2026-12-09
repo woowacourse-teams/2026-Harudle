@@ -121,6 +121,34 @@ describe('산타마을 홈 카드', () => {
     expect(link).toHaveTextContent('편지 3통이 쌓였어요');
   });
 
+  it('편지함을 불러오지 못해도 마을 주인의 카드로 내 마을에 간다', async () => {
+    logIn();
+    mockGetMyVillage.mockResolvedValue(VILLAGE);
+    mockGetMailbox.mockRejectedValue(new Error('network'));
+    renderEntry();
+
+    const link = await screen.findByRole('link', { name: /내 산타마을 보기/ });
+    expect(link).toHaveAttribute('href', `/village/${VILLAGE_ID}`);
+    expect(link).toHaveTextContent('편지함을 확인해 보세요');
+  });
+
+  it('편지함을 불러오지 못해도 전에 닫은 마을 주인의 띠는 남는다', async () => {
+    logIn();
+    localStorage.setItem(FOLD_KEY, 'hidden');
+    mockGetMyVillage.mockResolvedValue(VILLAGE);
+    mockGetMailbox.mockRejectedValue(new Error('network'));
+    renderEntry();
+
+    expect(
+      await screen.findByRole('link', {
+        name: /내 산타마을.*편지함을 확인해 보세요/,
+      }),
+    ).toHaveAttribute('href', `/village/${VILLAGE_ID}`);
+    expect(
+      screen.queryByRole('button', { name: '산타마을 안내 닫기' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('카드를 접으면 띠로 남고, 마을이 없으면 띠도 닫을 수 있다', async () => {
     renderEntry();
 

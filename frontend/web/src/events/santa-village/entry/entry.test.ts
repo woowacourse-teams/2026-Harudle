@@ -80,6 +80,17 @@ describe('산타마을 홈 카드 상태', () => {
     });
   });
 
+  it('편지함을 모르면 주인 상태로 두고 띠를 숨기지 않는다', () => {
+    const state = toEntryState({ village: village(6), mailbox: null });
+    expect(state).toEqual({ kind: 'mailboxUnknown', villageId: VILLAGE_ID });
+    expect(cardText(state, true).line).toBe('편지함을 확인해 보세요');
+    expect(bandText(state, true)).toEqual({
+      title: '내 산타마을',
+      line: '편지함을 확인해 보세요',
+    });
+    expect(shownFold('hidden', state)).toBe('band');
+  });
+
   it('편지함이 열렸으면 개봉 상태다', () => {
     expect(
       toEntryState({ village: village(6), mailbox: openedMailbox }),
