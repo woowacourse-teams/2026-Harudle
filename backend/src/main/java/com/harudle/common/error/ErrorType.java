@@ -213,51 +213,6 @@ public enum ErrorType {
             "Follow target not found",
             "회원을 찾을 수 없습니다."
     ),
-    SANTA_VILLAGE_NOT_FOUND(
-            HttpStatus.NOT_FOUND,
-            "Santa village not found",
-            "산타마을을 찾을 수 없습니다."
-    ),
-    SANTA_VILLAGE_ALREADY_EXISTS(
-            HttpStatus.CONFLICT,
-            "Santa village already exists",
-            "이미 만든 산타마을이 있습니다."
-    ),
-    SANTA_VILLAGE_LETTER_NOT_FOUND(
-            HttpStatus.BAD_REQUEST,
-            "Santa village letter not found",
-            "이 산타마을에 온 편지가 아닙니다."
-    ),
-    SANTA_VILLAGE_OWN_VILLAGE(
-            HttpStatus.FORBIDDEN,
-            "Own santa village",
-            "내 산타마을에는 편지를 보낼 수 없습니다."
-    ),
-    SANTA_VILLAGE_BLOCKED(
-            HttpStatus.FORBIDDEN,
-            "Santa village blocked",
-            "이 산타마을에는 편지를 보낼 수 없습니다."
-    ),
-    SANTA_VILLAGE_COMIC_NOT_READY(
-            HttpStatus.CONFLICT,
-            "Santa village comic not ready",
-            "보낼 수 있는 네컷만화가 아닙니다. 만화가 완성된 뒤 다시 보내 주세요."
-    ),
-    SANTA_VILLAGE_COMIC_ALREADY_SENT(
-            HttpStatus.CONFLICT,
-            "Santa village comic already sent",
-            "이 네컷만화는 이미 다른 산타마을에 보냈습니다."
-    ),
-    SANTA_VILLAGE_CLOSED(
-            HttpStatus.CONFLICT,
-            "Santa village closed",
-            "산타마을 편지 마감 시각이 지났습니다."
-    ),
-    SANTA_VILLAGE_FULL(
-            HttpStatus.CONFLICT,
-            "Santa village full",
-            "산타마을에 편지가 가득 찼습니다."
-    ),
     COMMENT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "Comment not found",

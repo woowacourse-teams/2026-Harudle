@@ -42,7 +42,7 @@ class SantaVillagePreviewController {
     @Operation(summary = "산타마을 공유 미리보기", description = "로그인 없이 마을의 OG 태그를 HTML로 반환합니다. "
             + "브라우저에서는 `/village/{villageId}` 화면으로 이동합니다. 편지 내용은 제공하지 않습니다.")
     @ApiResponse(responseCode = "200", description = "마을별 공유 HTML")
-    @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.SANTA_VILLAGE_NOT_FOUND})
+    @ApiErrorResponses(ErrorType.VALIDATION_ERROR)
     @GetMapping(value = "/{villageId}/preview", produces = MediaType.TEXT_HTML_VALUE)
     ResponseEntity<String> page(@PathVariable UUID villageId) {
         String html = SantaVillagePreviewHtml.render(villageService.get(villageId),

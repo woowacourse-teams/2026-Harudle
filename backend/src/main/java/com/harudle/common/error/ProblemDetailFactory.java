@@ -42,6 +42,20 @@ public class ProblemDetailFactory {
         return problemDetail;
     }
 
+    /** ErrorType에 없는 코드를 같은 응답 형식으로 만든다. 지울 예정인 이벤트처럼 공용 목록에 넣지 않을 에러에 쓴다. */
+    public ProblemDetail create(
+            HttpStatusCode status,
+            String code,
+            String title,
+            String detail,
+            HttpServletRequest request
+    ) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(status, detail);
+        problemDetail.setTitle(title);
+        setCommonProperties(problemDetail, code, request);
+        return problemDetail;
+    }
+
     ProblemDetail enrichFrameworkError(
             ProblemDetail problemDetail,
             HttpStatusCode statusCode,

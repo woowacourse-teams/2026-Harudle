@@ -1,6 +1,5 @@
 package com.harudle.event.santavillage.presentation;
 
-import com.harudle.common.error.ErrorType;
 import com.harudle.common.error.ProblemDetailFactory;
 import com.harudle.event.santavillage.service.exception.SantaVillageNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,8 +24,8 @@ class SantaVillagePreviewExceptionHandler {
 
     @ExceptionHandler(SantaVillageNotFoundException.class)
     ResponseEntity<ProblemDetail> notFound(HttpServletRequest request) {
-        ErrorType error = ErrorType.SANTA_VILLAGE_NOT_FOUND;
+        SantaVillageError error = SantaVillageError.SANTA_VILLAGE_NOT_FOUND;
         return ResponseEntity.status(error.status()).cacheControl(CacheControl.noStore())
-                .body(problems.create(error, request));
+                .body(error.toProblem(problems, request));
     }
 }

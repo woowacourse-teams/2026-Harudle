@@ -39,15 +39,6 @@ import com.harudle.diary.service.exception.DiaryAccessDeniedException;
 import com.harudle.diary.service.exception.DiaryNotFoundException;
 import com.harudle.diary.service.exception.DiaryNotPublishableException;
 import com.harudle.diary.service.exception.DiarySourceTextWriteException;
-import com.harudle.event.santavillage.domain.exception.SantaVillageClosedException;
-import com.harudle.event.santavillage.domain.exception.SantaVillageFullException;
-import com.harudle.event.santavillage.domain.exception.SantaVillageOwnVillageException;
-import com.harudle.event.santavillage.service.exception.SantaVillageAlreadyExistsException;
-import com.harudle.event.santavillage.service.exception.SantaVillageBlockedException;
-import com.harudle.event.santavillage.service.exception.SantaVillageComicAlreadySentException;
-import com.harudle.event.santavillage.service.exception.SantaVillageComicNotReadyException;
-import com.harudle.event.santavillage.service.exception.SantaVillageLetterNotFoundException;
-import com.harudle.event.santavillage.service.exception.SantaVillageNotFoundException;
 import com.harudle.feed.service.exception.ContentRestrictedException;
 import com.harudle.feed.service.exception.DiaryAlreadyPublishedException;
 import com.harudle.feed.service.exception.FeedAccessDeniedException;
@@ -431,51 +422,6 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(InvalidFollowCursorException.class)
     ResponseEntity<ProblemDetail> handleInvalidFollowCursor(HttpServletRequest request) {
         return createResponse(ErrorType.INVALID_CURSOR, request);
-    }
-
-    @ExceptionHandler(SantaVillageNotFoundException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageNotFound(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_NOT_FOUND, request);
-    }
-
-    @ExceptionHandler(SantaVillageAlreadyExistsException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageAlreadyExists(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_ALREADY_EXISTS, request);
-    }
-
-    @ExceptionHandler(SantaVillageLetterNotFoundException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageLetterNotFound(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_LETTER_NOT_FOUND, request);
-    }
-
-    @ExceptionHandler(SantaVillageOwnVillageException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageOwnVillage(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_OWN_VILLAGE, request);
-    }
-
-    @ExceptionHandler(SantaVillageBlockedException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageBlocked(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_BLOCKED, request);
-    }
-
-    @ExceptionHandler(SantaVillageComicNotReadyException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageComicNotReady(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_COMIC_NOT_READY, request);
-    }
-
-    @ExceptionHandler(SantaVillageComicAlreadySentException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageComicAlreadySent(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_COMIC_ALREADY_SENT, request);
-    }
-
-    @ExceptionHandler(SantaVillageClosedException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageClosed(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_CLOSED, request);
-    }
-
-    @ExceptionHandler(SantaVillageFullException.class)
-    ResponseEntity<ProblemDetail> handleSantaVillageFull(HttpServletRequest request) {
-        return createResponse(ErrorType.SANTA_VILLAGE_FULL, request);
     }
 
     @ExceptionHandler(CommentNotFoundException.class)

@@ -26,10 +26,7 @@ class PublicSantaVillageController {
     }
 
     @Operation(summary = "산타마을 구경", description = "로그인 없이 마을을 조회합니다. 편지 내용은 포함하지 않습니다.")
-    @ApiErrorResponses({
-            ErrorType.VALIDATION_ERROR,
-            ErrorType.SANTA_VILLAGE_NOT_FOUND
-    })
+    @ApiErrorResponses(ErrorType.VALIDATION_ERROR)
     @GetMapping("/{villageId}")
     public SantaVillageView get(@PathVariable UUID villageId) {
         return villageService.get(villageId);

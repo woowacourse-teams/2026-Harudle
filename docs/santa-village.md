@@ -170,7 +170,7 @@ interface VillagePiece {
 
 ## 격리 원칙
 
-- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 제품 코드에서 바꾸는 곳은 오류 종류 추가(`ErrorType`, `GlobalExceptionHandler`)뿐이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 링크 미리보기의 공개 도메인은 기존 `FeedUrlProperties`에서 읽는다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다.
+- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 산타마을 오류 코드와 처리기도 이 패키지(`SantaVillageError`, `SantaVillageExceptionHandler`)에 두어 공용 `ErrorType`과 `GlobalExceptionHandler`는 바꾸지 않는다. 공용 코드에는 `ProblemDetailFactory`에 코드를 직접 받는 생성 메서드 하나만 더한다. 그래서 Swagger 오류 예시에는 공용 오류(검증, 인증)만 나오고, 산타마을 오류 코드는 이 문서가 기준이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 링크 미리보기의 공개 도메인은 기존 `FeedUrlProperties`에서 읽는다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다.
 - FE 코드는 `frontend/web/src/events/santa-village/`에만 둔다. 제품 코드는 라우트 등록, MSW 등록, `three` 의존성, 로그인 뒤 돌아갈 경로만 건드린다.
 - Nginx는 `frontend/nginx/default.conf`에 "산타마을 이벤트 전용" 블록만 더한다.
 - 이벤트가 끝나면 두 폴더, 마이그레이션 테이블과 Nginx의 산타마을 블록을 지우는 것으로 정리한다.

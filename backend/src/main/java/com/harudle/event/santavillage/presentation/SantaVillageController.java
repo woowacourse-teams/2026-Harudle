@@ -53,11 +53,7 @@ class SantaVillageController {
 
     @Operation(summary = "산타마을 만들기", description = "편지가 모이는 곳을 골라 내 마을을 만듭니다. 회원 한 명에 마을 하나입니다.")
     @ApiResponses(@ApiResponse(responseCode = "201", description = "마을 생성 완료"))
-    @ApiErrorResponses({
-            ErrorType.VALIDATION_ERROR,
-            ErrorType.UNAUTHORIZED,
-            ErrorType.SANTA_VILLAGE_ALREADY_EXISTS
-    })
+    @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED})
     @PostMapping
     public ResponseEntity<SantaVillageView> create(
             Authentication authentication,
@@ -70,10 +66,7 @@ class SantaVillageController {
     }
 
     @Operation(summary = "내 산타마을 조회", description = "내 마을과 친구들이 놓은 조각을 조회합니다.")
-    @ApiErrorResponses({
-            ErrorType.UNAUTHORIZED,
-            ErrorType.SANTA_VILLAGE_NOT_FOUND
-    })
+    @ApiErrorResponses(ErrorType.UNAUTHORIZED)
     @GetMapping("/me")
     public SantaVillageView getMine(Authentication authentication) {
         return villageService.getMine(authenticatedUserIdResolver.resolve(authentication));
@@ -83,12 +76,7 @@ class SantaVillageController {
             summary = "내 산타마을 편집",
             description = "편지가 모이는 곳을 바꾸거나 친구 조각을 옮깁니다. 친구 조각은 지울 수 없습니다."
     )
-    @ApiErrorResponses({
-            ErrorType.VALIDATION_ERROR,
-            ErrorType.UNAUTHORIZED,
-            ErrorType.SANTA_VILLAGE_NOT_FOUND,
-            ErrorType.SANTA_VILLAGE_LETTER_NOT_FOUND
-    })
+    @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED})
     @PatchMapping("/me")
     public SantaVillageView updateMine(
             Authentication authentication,
@@ -110,17 +98,7 @@ class SantaVillageController {
             @ApiResponse(responseCode = "201", description = "편지 보내기 완료"),
             @ApiResponse(responseCode = "200", description = "같은 생성으로 먼저 보낸 편지 반환")
     })
-    @ApiErrorResponses({
-            ErrorType.VALIDATION_ERROR,
-            ErrorType.UNAUTHORIZED,
-            ErrorType.SANTA_VILLAGE_OWN_VILLAGE,
-            ErrorType.SANTA_VILLAGE_BLOCKED,
-            ErrorType.SANTA_VILLAGE_NOT_FOUND,
-            ErrorType.SANTA_VILLAGE_COMIC_NOT_READY,
-            ErrorType.SANTA_VILLAGE_COMIC_ALREADY_SENT,
-            ErrorType.SANTA_VILLAGE_CLOSED,
-            ErrorType.SANTA_VILLAGE_FULL
-    })
+    @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED})
     @PostMapping("/{villageId}/letters")
     public ResponseEntity<SentLetterResponse> sendLetter(
             Authentication authentication,
@@ -143,10 +121,7 @@ class SantaVillageController {
             description = "받은 편지를 최신순으로 조회합니다. 개봉 시각 전에는 네컷만화 이미지 주소를 만들지 않습니다. "
                     + "이미지 주소를 만들지 못한 편지는 comic 없이 돌려줍니다."
     )
-    @ApiErrorResponses({
-            ErrorType.UNAUTHORIZED,
-            ErrorType.SANTA_VILLAGE_NOT_FOUND
-    })
+    @ApiErrorResponses(ErrorType.UNAUTHORIZED)
     @GetMapping("/me/letters")
     public Mailbox getMailbox(Authentication authentication) {
         return letterService.getMailbox(authenticatedUserIdResolver.resolve(authentication));
@@ -154,10 +129,7 @@ class SantaVillageController {
 
     @Operation(summary = "산타마을 편지 읽음 표시", description = "지금까지 받은 편지를 모두 읽음으로 바꿉니다.")
     @ApiResponses(@ApiResponse(responseCode = "204", description = "읽음 표시 완료"))
-    @ApiErrorResponses({
-            ErrorType.UNAUTHORIZED,
-            ErrorType.SANTA_VILLAGE_NOT_FOUND
-    })
+    @ApiErrorResponses(ErrorType.UNAUTHORIZED)
     @PostMapping("/me/letters/seen")
     public ResponseEntity<Void> markAllSeen(Authentication authentication) {
         letterService.markAllSeen(authenticatedUserIdResolver.resolve(authentication));
