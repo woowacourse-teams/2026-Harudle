@@ -97,10 +97,14 @@ test.describe('산타마을', () => {
   test.setTimeout(180_000);
   test.use({ viewport: { width: 390, height: 800 } });
 
-  test('친구는 편지를 쓰고, 새 탭에서 로그인을 마쳐도 쓴 글로 돌아와 조각을 놓아 보낸다', async ({
+  test('친구는 편지를 쓰고, 마을을 떠나지 않고 가입 창에서 로그인해 쓴 글로 돌아와 조각을 놓아 보낸다', async ({
     page,
-    context,
   }) => {
+    const visited: string[] = [];
+    page.on('framenavigated', (frame): void => {
+      if (frame === page.mainFrame())
+        visited.push(new URL(frame.url()).pathname);
+    });
     await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
     await villageBuilt(page);
     await writeLetter(page);
@@ -113,27 +117,32 @@ test.describe('산타마을', () => {
       'href',
       '/legal/terms',
     );
-    await join
-      .getByRole('button', { name: '약관에 동의하고 계속하기' })
-      .click();
-    await expect(page).toHaveURL('/login');
+    await expect(
+      join.getByRole('button', { name: 'Google로 계속하기' }),
+    ).toBeVisible();
+    await expect(
+      join.getByRole('button', { name: 'Apple로 계속하기' }),
+    ).toBeVisible();
+    // 만화 그리기 시작 다음에는 로그인 방법 한 번만 누르면 로그인을 시작한다.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(
+      join.getByRole('button', { name: '약관에 동의하고 계속하기' }),
+    ).toHaveCount(0);
+    const callback = page.waitForURL('/auth/callback');
+    await join.getByRole('button', { name: '카카오로 계속하기' }).click();
+    await callback;
+    await expect(page).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(page);
+    await expect(page.getByText(drawing)).toBeVisible();
 
-    // 카카오 로그인이 새 탭에서 끝나는 경우다. 탭마다 따로인 sessionStorage에는 기대지 않는다.
-    const loginTab = await context.newPage();
-    await page.close();
-    await loginTab.goto('/login');
-    await loginTab.getByRole('button', { name: '카카오로 계속하기' }).click();
-    await expect(loginTab).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
-    await villageBuilt(loginTab);
-    await expect(loginTab.getByText(drawing)).toBeVisible();
-
-    await placeSnowman(loginTab);
-    const sent = loginTab.getByRole('dialog', { name: '네컷 편지를 보냈어요' });
+    await placeSnowman(page);
+    const sent = page.getByRole('dialog', { name: '네컷 편지를 보냈어요' });
     await expect(sent).toBeVisible({ timeout: 40_000 });
     await expect(sent.getByRole('img')).toBeVisible();
     await expect(sent).toContainText('연준의 마을에 놓였어요');
+    expect(visited).not.toContain('/login');
     expect(
-      await loginTab.evaluate(
+      await page.evaluate(
         (key): string | null => localStorage.getItem(key),
         DRAFT_KEY,
       ),
@@ -158,9 +167,6 @@ test.describe('산타마을', () => {
     await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
     await villageBuilt(page);
     await writeLetter(page);
-    await page
-      .getByRole('button', { name: '약관에 동의하고 계속하기' })
-      .click();
     await page.getByRole('button', { name: '카카오로 계속하기' }).click();
 
     await expect(page).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
@@ -180,11 +186,12 @@ test.describe('산타마을', () => {
     await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
     await villageBuilt(page);
     await writeLetter(page);
-    await page
-      .getByRole('button', { name: '약관에 동의하고 계속하기' })
-      .click();
+    const callback = page.waitForURL('/auth/callback');
     await page.getByRole('button', { name: '카카오로 계속하기' }).click();
-    await expect(page).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
+    await callback;
+    await expect(page).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`, {
+      timeout: 40_000,
+    });
 
     const notice = page.getByRole('dialog', {
       name: '오늘은 네컷만화를 다 만들었어요',

@@ -2,6 +2,7 @@ import { css } from '@emotion/react';
 import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
+import { useLoginStart } from '../../pages/login/useLoginStart';
 import type { LetterId, Village } from './api/types';
 import {
   isFinalSendError,
@@ -86,6 +87,7 @@ const FriendView = ({
   onVillage,
 }: FriendViewProps) => {
   const navigate = useNavigate();
+  const startLogin = useLoginStart();
   const [state, dispatch] = useReducer(friendReducer, INITIAL_FRIEND_STATE);
   const [selection, setSelection] = useState<SceneSelection | null>(null);
   const [letterId, setLetterId] = useState<LetterId | null>(null);
@@ -409,33 +411,41 @@ const FriendView = ({
           }}
         />
       )}
-      <JoinDialog
-        open={state.step === 'joining'}
-        purpose={memberId === null ? 'signup' : 'terms'}
-        onAgree={(): void => {
-          if (state.step !== 'joining') return;
-          if (memberId === null) {
+      {memberId === null ? (
+        <JoinDialog
+          open={state.step === 'joining'}
+          purpose="signup"
+          onLogin={(provider): void => {
+            if (state.step !== 'joining') return;
             keepDraftForLogin(village.villageId, state.draft);
             rememberLoginReturnPath(`/village/${village.villageId}`);
-            void navigate('/login');
-            return;
-          }
-          const { draft } = state;
-          acceptRequiredTerms()
-            .then((): void =>
-              dispatch({
-                type: 'resume',
-                draft,
-                idempotencyKey: crypto.randomUUID(),
-                at: Date.now(),
-              }),
-            )
-            .catch((error: unknown): void =>
-              say(villageErrorMessage(error, COPY.error.request)),
-            );
-        }}
-        onBack={(): void => dispatch({ type: 'backToWriting' })}
-      />
+            startLogin(provider);
+          }}
+          onBack={(): void => dispatch({ type: 'backToWriting' })}
+        />
+      ) : (
+        <JoinDialog
+          open={state.step === 'joining'}
+          purpose="terms"
+          onAgree={(): void => {
+            if (state.step !== 'joining') return;
+            const { draft } = state;
+            acceptRequiredTerms()
+              .then((): void =>
+                dispatch({
+                  type: 'resume',
+                  draft,
+                  idempotencyKey: crypto.randomUUID(),
+                  at: Date.now(),
+                }),
+              )
+              .catch((error: unknown): void =>
+                say(villageErrorMessage(error, COPY.error.request)),
+              );
+          }}
+          onBack={(): void => dispatch({ type: 'backToWriting' })}
+        />
+      )}
       <NoticeDialog
         open={state.step === 'stopped'}
         id="santa-stopped"

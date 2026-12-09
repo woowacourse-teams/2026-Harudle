@@ -1,4 +1,4 @@
-import { css } from '@emotion/react';
+import { css, keyframes } from '@emotion/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { paperRedUrl } from '../scene/engine/village';
 
@@ -164,6 +164,8 @@ interface PaperDialogProps {
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly wide?: boolean;
+  // 마을을 흐리게 가리고 가운데에서 살짝 커지며 떠오른다.
+  readonly pop?: boolean;
 }
 
 export const PaperDialog = ({
@@ -172,6 +174,7 @@ export const PaperDialog = ({
   onClose,
   children,
   wide = false,
+  pop = false,
 }: PaperDialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect((): void => {
@@ -184,7 +187,7 @@ export const PaperDialog = ({
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
-      css={[dialogStyle, wide && wideDialogStyle]}
+      css={[dialogStyle, wide && wideDialogStyle, pop && popDialogStyle]}
       onCancel={(event): void => {
         event.preventDefault();
         onClose();
@@ -213,6 +216,41 @@ const dialogStyle = css`
   & h2 {
     margin: 0 0 10px;
     font-size: 16px;
+  }
+`;
+
+const popIn = keyframes`
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+`;
+
+const fadeIn = keyframes`
+  from {
+    opacity: 0;
+  }
+`;
+
+const popDialogStyle = css`
+  border-radius: 18px;
+  box-shadow:
+    0 1px 0 ${PAPER.edge},
+    0 18px 48px rgb(20 26 60 / 38%);
+  &[open] {
+    animation: ${popIn} 0.2s ease-out;
+  }
+  &::backdrop {
+    background: rgb(20 26 60 / 32%);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    animation: ${fadeIn} 0.2s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[open],
+    &::backdrop {
+      animation: none;
+    }
   }
 `;
 

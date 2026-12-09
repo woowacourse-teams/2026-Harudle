@@ -1,7 +1,16 @@
 import { css } from '@emotion/react';
+import type { LoginProvider } from '../../../pages/login/loginHistory';
+import {
+  googleSansFontFace,
+  LOGIN_PROVIDERS,
+  loginButtonStyle,
+  providerIconStyle,
+} from '../../../pages/login/loginProviders';
 import { SANTA_VILLAGE_COPY } from '../copy';
+import { iconCanvas } from '../scene/engine/village';
 import {
   PAPER,
+  PaperCanvas,
   PaperDialog,
   plainButton,
   primaryButton,
@@ -10,13 +19,21 @@ import {
 
 const COPY = SANTA_VILLAGE_COPY.join;
 
-interface JoinDialogProps {
+type JoinDialogProps = {
   readonly open: boolean;
-  // signup은 로그인하지 않은 친구, terms는 약관 동의만 남은 친구, village는 마을을 만들려는 주인이다.
-  readonly purpose: 'signup' | 'terms' | 'village';
-  readonly onAgree: () => void;
   readonly onBack: () => void;
-}
+} & (
+  | {
+      // 로그인하지 않은 친구다. 로그인 방법을 누르는 것이 동의 단추다.
+      readonly purpose: 'signup';
+      readonly onLogin: (provider: LoginProvider) => void;
+    }
+  | {
+      // terms는 약관 동의만 남은 친구, village는 마을을 만들려는 주인이다.
+      readonly purpose: 'terms' | 'village';
+      readonly onAgree: () => void;
+    }
+);
 
 // 전문은 새 탭에서 열어, 아직 저장하지 않은 글이 사라지지 않게 한다.
 const LegalLink = ({ to, label }: { to: string; label: string }) => (
@@ -25,38 +42,83 @@ const LegalLink = ({ to, label }: { to: string; label: string }) => (
   </a>
 );
 
+const drawLetter = (): HTMLCanvasElement => iconCanvas('letter', 120);
+
 // 동의는 이 창의 단추를 누를 때만 받는다.
-const JoinDialog = ({ open, purpose, onAgree, onBack }: JoinDialogProps) => (
-  <PaperDialog open={open} labelledBy="santa-join" onClose={onBack}>
-    <div css={centerStyle}>
-      <h2 id="santa-join">{COPY[purpose].heading}</h2>
-      <p>{COPY[purpose].description}</p>
-      <p css={consentStyle}>
-        {COPY.consent.before}
-        <LegalLink to="/legal/terms" label={COPY.consent.terms} />
-        {COPY.consent.and}
-        <LegalLink to="/legal/privacy" label={COPY.consent.privacy} />
-        {COPY.consent.after}
-      </p>
-      <div css={stackStyle}>
-        <button type="button" css={primaryButton} onClick={onAgree}>
-          {COPY.login}
-        </button>
-        <button type="button" css={plainButton} onClick={onBack}>
-          {COPY[purpose].back}
-        </button>
+const JoinDialog = (props: JoinDialogProps) => {
+  const { open, purpose, onBack } = props;
+  return (
+    <PaperDialog open={open} labelledBy="santa-join" onClose={onBack} pop>
+      <div css={centerStyle}>
+        <div css={artStyle} aria-hidden="true">
+          <PaperCanvas draw={drawLetter} />
+        </div>
+        <h2 id="santa-join">{COPY[purpose].heading}</h2>
+        <p>{COPY[purpose].description}</p>
+        <p css={consentStyle}>
+          {COPY.consent.before}
+          <LegalLink to="/legal/terms" label={COPY.consent.terms} />
+          {COPY.consent.and}
+          <LegalLink to="/legal/privacy" label={COPY.consent.privacy} />
+          {COPY.consent.after}
+        </p>
+        {props.purpose === 'signup' ? (
+          <div css={providersStyle}>
+            {LOGIN_PROVIDERS.map(({ id, icon, label }) => (
+              <button
+                key={id}
+                type="button"
+                css={loginButtonStyle(id, false)}
+                onClick={(): void => props.onLogin(id)}
+              >
+                <img src={icon} alt="" css={providerIconStyle(id)} />
+                {label}
+              </button>
+            ))}
+            <button type="button" css={plainButton} onClick={onBack}>
+              {COPY[purpose].back}
+            </button>
+          </div>
+        ) : (
+          <div css={stackStyle}>
+            <button type="button" css={primaryButton} onClick={props.onAgree}>
+              {COPY.login}
+            </button>
+            <button type="button" css={plainButton} onClick={onBack}>
+              {COPY[purpose].back}
+            </button>
+          </div>
+        )}
       </div>
-    </div>
-  </PaperDialog>
-);
+    </PaperDialog>
+  );
+};
 
 export default JoinDialog;
 
 const centerStyle = css`
   text-align: center;
+  word-break: keep-all;
   & p {
     margin: 0 0 12px;
     line-height: 1.5;
+  }
+`;
+
+const artStyle = css`
+  display: flex;
+  justify-content: center;
+  margin: -4px 0 6px;
+`;
+
+const providersStyle = css`
+  ${googleSansFontFace};
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  & > button:last-of-type {
+    align-self: center;
+    margin-top: 2px;
   }
 `;
 
