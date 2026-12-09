@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/utils';
 import type { VillageId } from './api/types';
 import type { Draft } from './flow/friendFlow';
 
@@ -12,37 +13,89 @@ export const hasLoginHistory = (): boolean => {
   }
 };
 
-interface StoredDraft extends Draft {
-  readonly villageId: string;
+const LOGIN_WAIT_MS = 30 * 60_000;
+
+export interface KeptDraft {
+  readonly draft: Draft;
+  // 가입 창에서 약관에 동의하고 로그인하러 갔다. 돌아오면 바로 만화를 그린다.
+  readonly afterLogin: boolean;
 }
 
-const isStoredDraft = (value: unknown): value is StoredDraft =>
-  typeof value === 'object' &&
-  value !== null &&
-  'villageId' in value &&
-  typeof value.villageId === 'string' &&
-  'senderName' in value &&
+interface StoredDraft extends KeptDraft {
+  readonly villageId: string;
+  readonly expiresAt: number;
+}
+
+const isDraft = (value: unknown): value is Draft =>
+  isRecord(value) &&
   typeof value.senderName === 'string' &&
-  'story' in value &&
   typeof value.story === 'string';
 
-export const keepDraft = (villageId: VillageId, draft: Draft): void => {
+const isStoredDraft = (value: unknown): value is StoredDraft =>
+  isRecord(value) &&
+  typeof value.villageId === 'string' &&
+  typeof value.expiresAt === 'number' &&
+  typeof value.afterLogin === 'boolean' &&
+  isDraft(value.draft);
+
+const store = (value: StoredDraft): void => {
   try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ villageId, ...draft }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(value));
   } catch {
     // 글을 남기지 못하면 돌아온 뒤 다시 쓴다.
   }
 };
 
-export const takeDraft = (villageId: VillageId): Draft | null => {
+// 카카오 로그인이 새 탭에서 돌아와도 이어 쓰도록 localStorage에 30분 남긴다.
+export const keepDraftForLogin = (
+  villageId: VillageId,
+  draft: Draft,
+  now: number = Date.now(),
+): void =>
+  store({ villageId, draft, afterLogin: true, expiresAt: now + LOGIN_WAIT_MS });
+
+// 오늘 만들 수 있는 만화를 다 썼으면 다음 날이 될 때까지 글을 남겨 둔다.
+export const keepDraftUntilTomorrow = (
+  villageId: VillageId,
+  draft: Draft,
+  now: number = Date.now(),
+): void => {
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  store({
+    villageId,
+    draft,
+    afterLogin: false,
+    expiresAt: midnight.getTime(),
+  });
+};
+
+export const dropDraft = (): void => {
   try {
-    const raw = sessionStorage.getItem(DRAFT_KEY);
-    sessionStorage.removeItem(DRAFT_KEY);
-    const value: unknown = raw === null ? null : JSON.parse(raw);
-    return isStoredDraft(value) && value.villageId === villageId
-      ? { senderName: value.senderName, story: value.story }
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // 지우지 못한 글은 기한이 지나면 무시된다.
+  }
+};
+
+// 기한이 지났거나 읽을 수 없는 글은 지운다. 다른 마을의 글은 그 마을에서 이어 쓰도록 둔다.
+export const readDraft = (
+  villageId: VillageId,
+  now: number = Date.now(),
+): KeptDraft | null => {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (raw === null) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!isStoredDraft(value) || value.expiresAt <= now) {
+      dropDraft();
+      return null;
+    }
+    return value.villageId === villageId
+      ? { draft: value.draft, afterLogin: value.afterLogin }
       : null;
   } catch {
+    dropDraft();
     return null;
   }
 };

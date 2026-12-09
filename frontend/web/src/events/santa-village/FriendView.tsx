@@ -20,7 +20,12 @@ import {
   type SceneSelection,
   type VillageWorld,
 } from './scene/engine/village';
-import { hasLoginHistory, keepDraft, takeDraft } from './session';
+import {
+  dropDraft,
+  hasLoginHistory,
+  keepDraftForLogin,
+  readDraft,
+} from './session';
 import Comic from './ui/Comic';
 import {
   barButtonStyle,
@@ -77,19 +82,17 @@ const FriendView = ({
   const [now, setNow] = useState((): number => Date.now());
   const owner = village.ownerNickname ?? COPY.ownerFallback;
 
+  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 그 밖의 글은 편지지를 열 때 다시 채운다.
   useEffect((): void => {
-    const draft = takeDraft(village.villageId);
-    if (!draft) return;
-    dispatch(
-      hasLoginHistory()
-        ? {
-            type: 'resume',
-            draft,
-            idempotencyKey: crypto.randomUUID(),
-            at: Date.now(),
-          }
-        : { type: 'write', draft },
-    );
+    const kept = readDraft(village.villageId);
+    if (!kept?.afterLogin || !hasLoginHistory()) return;
+    dropDraft();
+    dispatch({
+      type: 'resume',
+      draft: kept.draft,
+      idempotencyKey: crypto.randomUUID(),
+      at: Date.now(),
+    });
   }, [village.villageId]);
 
   useComicJob(state, dispatch);
@@ -256,7 +259,10 @@ const FriendView = ({
                 css={bigButton}
                 onClick={(): void => {
                   setLetterId(null);
-                  dispatch({ type: 'write', draft: EMPTY_DRAFT });
+                  dispatch({
+                    type: 'write',
+                    draft: readDraft(village.villageId)?.draft ?? EMPTY_DRAFT,
+                  });
                 }}
               >
                 <PaperCanvas draw={drawLetter} />
@@ -340,7 +346,7 @@ const FriendView = ({
               css={primaryButton}
               onClick={(): void => {
                 if (state.step !== 'joining') return;
-                keepDraft(village.villageId, state.draft);
+                keepDraftForLogin(village.villageId, state.draft);
                 rememberLoginReturnPath(`/village/${village.villageId}`);
                 void navigate('/login');
               }}
