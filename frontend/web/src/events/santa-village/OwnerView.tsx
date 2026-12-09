@@ -312,10 +312,11 @@ const OwnerView = ({
       />
       <ShareSheet
         shot={shot}
-        shareText={COPY.share.text(
-          letterCount,
-          `${window.location.origin}/village/${village?.villageId ?? ''}`,
-        )}
+        link={{
+          title: COPY.title(owner),
+          text: COPY.share.lines(letterCount),
+          url: `${window.location.origin}/village/${village?.villageId ?? ''}`,
+        }}
         onClose={(): void => dispatch({ type: 'close' })}
         onDone={say}
       />

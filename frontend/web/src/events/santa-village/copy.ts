@@ -151,13 +151,14 @@ export const SANTA_VILLAGE_COPY = {
   share: {
     heading: '내 마을 공유하기',
     imageAlt: '공유할 내 산타마을 사진',
-    sns: 'SNS에 공유하기',
+    photo: '사진으로 공유',
+    link: '링크로 공유',
     copyLink: '링크 복사',
     close: '닫기',
     saved: '사진을 저장했어요. 올리고 싶은 SNS에서 골라 주세요.',
     copied: '링크를 복사했어요.',
-    text: (count: number, url: string): string =>
-      `산타마을에 네컷만화 편지가 ${count}통 쌓였어요\n${count + 1}번째 편지 쓰러 가기\n\n${url}`,
+    lines: (count: number): string =>
+      `산타마을에 네컷만화 편지가 ${count}통 쌓였어요\n${count + 1}번째 편지 쓰러 가기`,
     story: {
       kicker: '하루들 크리스마스',
       headline: (count: number): string =>

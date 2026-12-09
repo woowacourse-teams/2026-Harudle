@@ -14,16 +14,23 @@ import {
 const COPY = SANTA_VILLAGE_COPY.share;
 const FILE_NAME = 'santa-village.jpg';
 
+export interface ShareLink {
+  readonly title: string;
+  // 링크 위에 보일 두 줄 소개다.
+  readonly text: string;
+  readonly url: string;
+}
+
 interface ShareSheetProps {
   readonly shot: Shot | null;
-  readonly shareText: string;
+  readonly link: ShareLink;
   readonly onClose: () => void;
   readonly onDone: (message: string) => void;
 }
 
-// 웹에서는 인스타그램 스토리를 바로 열 수 없다. 휴대폰의 공유 창에 사진을 넘기고, 공유 창이 없으면 사진을 저장한다.
-const ShareSheet = ({ shot, shareText, onClose, onDone }: ShareSheetProps) => {
-  const shareImage = async (): Promise<void> => {
+const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
+  // 웹에서는 인스타그램 스토리를 바로 열 수 없다. 휴대폰의 공유 창에 사진만 넘기고, 사진을 넘길 수 없으면 저장한다.
+  const sharePhoto = async (): Promise<void> => {
     if (!shot) return;
     const files = [new File([shot.blob], FILE_NAME, { type: 'image/jpeg' })];
     if (navigator.canShare?.({ files })) {
@@ -42,12 +49,24 @@ const ShareSheet = ({ shot, shareText, onClose, onDone }: ShareSheetProps) => {
   // 카카오톡이나 메시지에 붙여 넣으면 두 줄 소개가 링크 위에 보인다.
   const copyLink = async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(shareText);
+      await navigator.clipboard.writeText(`${link.text}\n\n${link.url}`);
     } catch {
       // 복사가 막힌 환경에서는 그냥 넘어간다.
     }
     onClose();
     onDone(COPY.copied);
+  };
+
+  const shareLink = async (): Promise<void> => {
+    if (!navigator.canShare?.(link)) {
+      await copyLink();
+      return;
+    }
+    try {
+      await navigator.share(link);
+    } catch {
+      // 공유 창을 그냥 닫았다.
+    }
   };
 
   return (
@@ -62,9 +81,16 @@ const ShareSheet = ({ shot, shareText, onClose, onDone }: ShareSheetProps) => {
         <button
           type="button"
           css={primaryButton}
-          onClick={(): void => void shareImage()}
+          onClick={(): void => void sharePhoto()}
         >
-          {COPY.sns}
+          {COPY.photo}
+        </button>
+        <button
+          type="button"
+          css={paperButton}
+          onClick={(): void => void shareLink()}
+        >
+          {COPY.link}
         </button>
         <button
           type="button"
