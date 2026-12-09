@@ -1112,7 +1112,9 @@ function build(host, events, on, removeListeners) {
   function setPending(choice) {
     const old = pending;
     if (!choice) { if (old) { pending = null; removePiece(old); } return; }
-    const scale = SIZE_SCALE[choice.size], spot = old ? [old.x, old.z] : freeSpot(choice.kind, scale), yaw = old && old.kind === choice.kind ? old.h.group.rotation.y : null;
+    const scale = SIZE_SCALE[choice.size];
+    if (old && old.size === scale && sameLook(choice, old)) { select(old); return; }   // 같은 조각을 다시 받으면(보내기 실패 뒤) 세우지 않고 그대로 둔다
+    const spot = old ? [old.x, old.z] : freeSpot(choice.kind, scale), yaw = old && old.kind === choice.kind ? old.h.group.rotation.y : null;
     if (old) removePiece(old);
     const p = addPiece({ kind: choice.kind, look: choice.look, size: scale, x: spot[0], z: spot[1], yaw, seed: 31, letter: true });
     applyMood(); H.fold(p.h, up, 0); for (const q of pieces) q.fresh = 0; p.fresh = 6;

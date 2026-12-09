@@ -228,6 +228,46 @@ test.describe('산타마을', () => {
       await expect(page.getByText('오늘 3번 더 만들 수 있어요')).toBeVisible();
     });
 
+    test('응답이 끊겨 다시 보내면 처음 보낸 조각만 남고 편지 수는 그대로다', async ({
+      page,
+    }) => {
+      await page.setExtraHTTPHeaders({
+        [MOCK_SCENARIO_HEADER]: SANTA_VILLAGE_SCENARIOS.sendLostOnce,
+      });
+      await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+      await villageBuilt(page);
+      await writeLetter(page);
+      await expect(page.getByText(drawing)).toBeVisible();
+      await placeSnowman(page);
+
+      await expect(
+        page.getByText('산타마을 요청을 처리하지 못했어요.'),
+      ).toBeVisible({ timeout: 40_000 });
+      await page.getByRole('button', { name: '고양이', exact: true }).click();
+      const resent = page.waitForResponse(
+        (response): boolean =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname.endsWith('/letters'),
+      );
+      await page.getByRole('button', { name: '여기에 놓기' }).click();
+      expect((await resent).status()).toBe(200);
+      await expect(
+        page.getByRole('dialog', { name: '네컷 편지를 보냈어요' }),
+      ).toBeVisible();
+
+      const village: unknown = await page.evaluate(
+        async (id): Promise<unknown> =>
+          (await fetch(`/api/v1/public/santa-villages/${id}`)).json(),
+        FRIEND_VILLAGE_ID,
+      );
+      expect(village).toMatchObject({ letterCount: 5 });
+      expect(village).toMatchObject({
+        pieces: expect.arrayContaining([
+          expect.objectContaining({ senderName: '유나', kind: 'snowman' }),
+        ]),
+      });
+    });
+
     test('받아 주지 않는 마을이면 안내 후 편지 쓰기를 끝낸다', async ({
       page,
     }) => {

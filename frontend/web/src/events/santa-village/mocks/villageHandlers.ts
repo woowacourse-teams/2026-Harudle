@@ -47,6 +47,7 @@ const pageFlag = (name: string): boolean =>
   new URLSearchParams(window.location.search).has(name);
 
 let freshApplied = false;
+let lostOnce = false;
 const myVillage = (): MockVillage | null => {
   if (pageFlag('fresh') && !freshApplied) {
     freshApplied = true;
@@ -273,6 +274,13 @@ export const villageHandlers = [
         seen: false,
       });
       saveMockVillages();
+      if (
+        scenarioIs(request, SANTA_VILLAGE_SCENARIOS.sendLostOnce) &&
+        !lostOnce
+      ) {
+        lostOnce = true;
+        return failure(request, 503, 'SERVICE_UNAVAILABLE');
+      }
       return respond(letterId);
     },
   ),
