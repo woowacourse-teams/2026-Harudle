@@ -4,20 +4,23 @@ import {
   getDiaryGenerationStatus,
 } from '../../domain/diary/diaryGenerate';
 import { getDiaryDetail } from '../../domain/diary/diaryDetail';
+import { RequestError } from '../../shared/api';
 import { DIARY_GENERATION_FAILURE_MESSAGES } from '../../shared/errorMessage';
 import { getToday } from '../../shared/utils';
 import { SANTA_VILLAGE_COPY } from './copy';
+import { MAX_POLLS, POLL_MS, shouldKeepPolling } from './flow/comicPoll';
 import type { FriendEvent, FriendState } from './flow/friendFlow';
-
-const POLL_MS = 3000;
 
 const today = (): string => {
   const { year, month, day } = getToday();
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 };
 
+// 서버가 알려 준 사유만 보여 주고, 응답을 읽지 못한 오류는 이벤트 문구로 바꾼다.
 const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : SANTA_VILLAGE_COPY.error.generation;
+  error instanceof RequestError
+    ? error.message
+    : SANTA_VILLAGE_COPY.error.generation;
 
 // 친구의 이야기를 하루들 네컷만화 생성에 그대로 맡긴다. 전역 생성 알림 저장소는 쓰지 않아 다른 화면으로 끌려가지 않는다.
 export const useComicJob = (
@@ -53,35 +56,49 @@ export const useComicJob = (
   useEffect((): (() => void) | undefined => {
     if (!generationId) return undefined;
     let active = true;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fail = (message: string): void =>
+      dispatch({ type: 'generationFailed', message });
     const check = async (): Promise<void> => {
-      const status = await getDiaryGenerationStatus({ generationId });
-      if (!active) return;
-      if (status.status === 'FAILED') {
-        dispatch({
-          type: 'generationFailed',
-          message: DIARY_GENERATION_FAILURE_MESSAGES[status.errorCode][0],
-        });
-        return;
+      attempts += 1;
+      try {
+        const status = await getDiaryGenerationStatus({ generationId });
+        if (!active) return;
+        if (status.status === 'FAILED') {
+          fail(DIARY_GENERATION_FAILURE_MESSAGES[status.errorCode][0]);
+          return;
+        }
+        if (status.status === 'SUCCEEDED') {
+          const detail = await getDiaryDetail({ diaryId: status.diaryId });
+          if (!active) return;
+          dispatch({
+            type: 'generationSucceeded',
+            comic: {
+              generationId,
+              title: detail.generation.title,
+              imageUrl: detail.generation.imageUrl,
+            },
+          });
+          return;
+        }
+        if (attempts >= MAX_POLLS) {
+          fail(SANTA_VILLAGE_COPY.error.generation);
+          return;
+        }
+      } catch (error: unknown) {
+        if (!active) return;
+        if (!shouldKeepPolling(error, attempts)) {
+          fail(messageOf(error));
+          return;
+        }
       }
-      if (status.status !== 'SUCCEEDED') return;
-      const detail = await getDiaryDetail({ diaryId: status.diaryId });
-      if (!active) return;
-      dispatch({
-        type: 'generationSucceeded',
-        comic: {
-          generationId,
-          title: detail.generation.title,
-          imageUrl: detail.generation.imageUrl,
-        },
-      });
+      timer = setTimeout((): void => void check(), POLL_MS);
     };
-    // 조회가 잠깐 실패해도 다음 주기에 다시 확인한다.
-    const timer = setInterval((): void => {
-      void check().catch((): void => {});
-    }, POLL_MS);
+    void check();
     return (): void => {
       active = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [generationId, dispatch]);
 };
