@@ -49,6 +49,7 @@ com.harudle
 | `generation` | 일일 생성 횟수, 멱등성, AI 생성 상태, 실패 및 고아 작업 복구 | `daily_generation_usage`, `generation_prompts`, `comic_generations` |
 | `feed` | 완성된 만화의 공개 게시·상세 조회와 피드 주소 공유 | `feeds` |
 | `share` | 기존 공유 링크 데이터와 일기 삭제 시 정리 코드 | `share_links` |
+| `event.santavillage` | 2026 크리스마스 산타마을 이벤트. 이벤트가 끝나면 패키지와 테이블을 지운다 | `santa_villages`, `santa_village_letters` |
 
 각 도메인은 구현 규모에 따라 `domain`, `application`, `presentation`, `infrastructure` 하위 패키지로 확장합니다.
 AI와 S3 같은 외부 시스템 연동은 독립 도메인으로 만들지 않고 `generation.infrastructure`의 어댑터로 둡니다. 보안 설정,
