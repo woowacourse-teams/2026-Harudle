@@ -58,3 +58,28 @@ export const rememberSuccessfulLogin = (
   }
   clearLoginAttemptProvider();
 };
+
+const RETURN_PATH_KEY = 'harudle.login-return-path';
+
+// 로그인을 시작한 화면이 같은 사이트 안의 경로를 남기면 로그인 뒤 그 화면으로 돌아간다.
+export const rememberLoginReturnPath = (path: string): void => {
+  try {
+    sessionStorage.setItem(RETURN_PATH_KEY, path);
+  } catch {
+    // 돌아갈 경로를 남기지 못하면 로그인 뒤 홈으로 간다.
+  }
+};
+
+export const takeLoginReturnPath = (): string => {
+  try {
+    const path = sessionStorage.getItem(RETURN_PATH_KEY);
+    sessionStorage.removeItem(RETURN_PATH_KEY);
+    if (path === null || !path.startsWith('/')) return '/';
+    const url = new URL(path, window.location.origin);
+    return url.origin === window.location.origin
+      ? `${url.pathname}${url.search}${url.hash}`
+      : '/';
+  } catch {
+    return '/';
+  }
+};

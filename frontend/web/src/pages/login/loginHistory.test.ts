@@ -3,8 +3,10 @@ import {
   clearLoginAttemptProvider,
   getLastSuccessfulLoginProvider,
   getLoginAttemptProvider,
+  rememberLoginReturnPath,
   rememberSuccessfulLogin,
   setLoginAttemptProvider,
+  takeLoginReturnPath,
 } from './loginHistory';
 
 beforeEach((): void => {
@@ -46,5 +48,24 @@ describe('로그인 방법 기록', () => {
       throw new Error('Storage blocked');
     });
     expect((): void => rememberSuccessfulLogin('apple')).not.toThrow();
+  });
+});
+
+describe('로그인 뒤 돌아갈 경로', () => {
+  it('남긴 경로로 한 번만 돌아간다', (): void => {
+    rememberLoginReturnPath('/village/abc?from=share');
+    expect(takeLoginReturnPath()).toBe('/village/abc?from=share');
+    expect(takeLoginReturnPath()).toBe('/');
+  });
+
+  it('다른 사이트로 가는 경로는 홈으로 바꾼다', (): void => {
+    for (const path of [
+      '//evil.example/x',
+      'https://evil.example',
+      '/\\evil.example',
+    ]) {
+      rememberLoginReturnPath(path);
+      expect(takeLoginReturnPath()).toBe('/');
+    }
   });
 });
