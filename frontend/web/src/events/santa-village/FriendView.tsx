@@ -3,7 +3,11 @@ import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
 import type { LetterId, Village } from './api/types';
-import { sendLetter, villageErrorMessage } from './api/villageApi';
+import {
+  isFinalSendError,
+  sendLetter,
+  villageErrorMessage,
+} from './api/villageApi';
 import { SANTA_VILLAGE_COPY } from './copy';
 import {
   friendReducer,
@@ -112,7 +116,8 @@ const FriendView = ({
   }, [world, choice]);
 
   useEffect((): void => {
-    if (state.step === 'browsing') world.setPending(null);
+    if (state.step === 'browsing' || state.step === 'stopped')
+      world.setPending(null);
   }, [world, state.step]);
 
   useEffect((): (() => void) | undefined => {
@@ -130,27 +135,34 @@ const FriendView = ({
       generationId: sending.comic.generationId,
       piece: { ...sending.choice, placement: sending.placement },
     })
-      .then((response): void => {
+      .then((sent): void => {
         if (!active) return;
-        world.commitPending(response.letterId);
+        // 이미 보낸 만화면 서버에 있는 처음 조각을 보여 주고, 방금 고른 조각은 치운다.
+        if (sent.created) world.commitPending(sent.letterId);
+        else world.setPending(null);
+        const known = village.pieces.some(
+          (piece) => piece.letterId === sent.letterId,
+        );
         onVillage({
           ...village,
           pieces: [
             ...village.pieces.filter(
-              (piece) => piece.letterId !== response.letterId,
+              (piece) => piece.letterId !== sent.letterId,
             ),
-            response.piece,
+            sent.piece,
           ],
-          letterCount: village.letterCount + 1,
+          letterCount: village.letterCount + (known ? 0 : 1),
         });
         dispatch({ type: 'sendSucceeded' });
       })
       .catch((error: unknown): void => {
-        if (active)
-          dispatch({
-            type: 'sendFailed',
-            message: villageErrorMessage(error, COPY.error.send),
-          });
+        if (!active) return;
+        world.clearHere();
+        dispatch({
+          type: 'sendFailed',
+          message: villageErrorMessage(error, COPY.error.send),
+          final: isFinalSendError(error),
+        });
       });
     return (): void => {
       active = false;
@@ -232,7 +244,8 @@ const FriendView = ({
           {state.step === 'browsing' ||
           state.step === 'writing' ||
           state.step === 'joining' ||
-          state.step === 'sent' ? (
+          state.step === 'sent' ||
+          state.step === 'stopped' ? (
             <>
               <p css={hintStyle}>
                 <PieceThumb kind="cabin" look={null} px={80} />
@@ -343,6 +356,25 @@ const FriendView = ({
             </button>
           </div>
         </div>
+      </PaperDialog>
+      <PaperDialog
+        open={state.step === 'stopped'}
+        labelledBy="santa-stopped"
+        onClose={(): void => dispatch({ type: 'closeStopped' })}
+      >
+        {state.step === 'stopped' && (
+          <div css={centerStyle}>
+            <h2 id="santa-stopped">{COPY.stopped.heading}</h2>
+            <p>{state.message}</p>
+            <button
+              type="button"
+              css={primaryButton}
+              onClick={(): void => dispatch({ type: 'closeStopped' })}
+            >
+              {COPY.stopped.close}
+            </button>
+          </div>
+        )}
       </PaperDialog>
       <PaperDialog
         open={state.step === 'sent'}

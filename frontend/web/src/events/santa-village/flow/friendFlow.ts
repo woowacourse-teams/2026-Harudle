@@ -55,7 +55,9 @@ export type FriendState =
       readonly step: 'sent';
       readonly senderName: string;
       readonly comic: FinishedComic;
-    };
+    }
+  // 다시 보내도 받아 주지 않는 오류로 편지 쓰기를 끝냈다.
+  | { readonly step: 'stopped'; readonly message: string };
 
 export type FriendEvent =
   | { readonly type: 'write'; readonly draft: Draft }
@@ -81,9 +83,14 @@ export type FriendEvent =
   | { readonly type: 'unchoosePiece' }
   | { readonly type: 'place'; readonly placement: Placement }
   | { readonly type: 'sendSucceeded' }
-  | { readonly type: 'sendFailed'; readonly message: string }
+  | {
+      readonly type: 'sendFailed';
+      readonly message: string;
+      readonly final: boolean;
+    }
   | { readonly type: 'cancel' }
-  | { readonly type: 'closeSent' };
+  | { readonly type: 'closeSent' }
+  | { readonly type: 'closeStopped' };
 
 export const INITIAL_FRIEND_STATE: FriendState = { step: 'browsing' };
 
@@ -195,19 +202,22 @@ export const friendReducer = (
           }
         : state;
     case 'sendFailed':
-      return state.step === 'sending'
-        ? {
+      if (state.step !== 'sending') return state;
+      return event.final
+        ? { step: 'stopped', message: event.message }
+        : {
             step: 'making',
             draft: state.draft,
             startedAt: state.startedAt,
             comic: { status: 'ready', ...state.comic },
             piece: { status: 'choosing', choice: state.choice },
             error: event.message,
-          }
-        : state;
+          };
     case 'cancel':
       return state.step === 'making' ? { step: 'browsing' } : state;
     case 'closeSent':
       return state.step === 'sent' ? { step: 'browsing' } : state;
+    case 'closeStopped':
+      return state.step === 'stopped' ? { step: 'browsing' } : state;
   }
 };

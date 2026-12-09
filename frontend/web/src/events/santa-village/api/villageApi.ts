@@ -13,7 +13,7 @@ import {
   type Mailbox,
   type MainPiece,
   type SendLetterRequest,
-  type SendLetterResponse,
+  type SentLetter,
   type Village,
   type VillageId,
   type VillagePatch,
@@ -78,11 +78,28 @@ export const updateMyVillage = async (patch: VillagePatch): Promise<Village> =>
 export const sendLetter = async (
   villageId: VillageId,
   request: SendLetterRequest,
-): Promise<SendLetterResponse> =>
-  parse(
-    await authFetch(`${BASE}/${villageId}/letters`, json('POST', request)),
-    isSendLetterResponse,
+): Promise<SentLetter> => {
+  const response = await authFetch(
+    `${BASE}/${villageId}/letters`,
+    json('POST', request),
   );
+  const sent = await parse(response, isSendLetterResponse);
+  return { ...sent, created: response.status === 201 };
+};
+
+// 다시 보내도 결과가 같은 오류다. 친구가 같은 조각을 다시 놓는 대신 편지 쓰기를 끝낸다.
+const FINAL_SEND_ERRORS: ReadonlySet<string> = new Set([
+  SANTA_VILLAGE_ERROR.NOT_FOUND,
+  SANTA_VILLAGE_ERROR.CLOSED,
+  SANTA_VILLAGE_ERROR.FULL,
+  SANTA_VILLAGE_ERROR.COMIC_ALREADY_SENT,
+  SANTA_VILLAGE_ERROR.OWN_VILLAGE,
+  SANTA_VILLAGE_ERROR.BLOCKED,
+  'VALIDATION_ERROR',
+]);
+
+export const isFinalSendError = (error: unknown): boolean =>
+  error instanceof RequestError && FINAL_SEND_ERRORS.has(error.problem.code);
 
 export const getMailbox = async (): Promise<Mailbox> =>
   parse(await authFetch(`${BASE}/me/letters`), isMailbox);

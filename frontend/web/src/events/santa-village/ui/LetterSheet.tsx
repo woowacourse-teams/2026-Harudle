@@ -34,19 +34,20 @@ const LetterSheet = ({
 }: LetterSheetProps) => {
   const [story, setStory] = useState(draft.story);
   const [senderName, setSenderName] = useState(draft.senderName);
-  const [tooShort, setTooShort] = useState(false);
-  const message = tooShort ? SANTA_VILLAGE_COPY.error.storyLength : error;
+  const [problem, setProblem] = useState<'storyLength' | 'senderName' | null>(
+    null,
+  );
+  const message = problem ? SANTA_VILLAGE_COPY.error[problem] : error;
 
   return (
     <PaperDialog open={open} labelledBy="santa-sheet" onClose={onClose}>
       <form
         onSubmit={(event): void => {
           event.preventDefault();
-          if (story.trim().length < STORY_MIN) {
-            setTooShort(true);
-            return;
-          }
-          onSubmit({ senderName: senderName.trim(), story: story.trim() });
+          const next = { senderName: senderName.trim(), story: story.trim() };
+          if (next.story.length < STORY_MIN) setProblem('storyLength');
+          else if (next.senderName.length === 0) setProblem('senderName');
+          else onSubmit(next);
         }}
       >
         <div css={dialogHeadStyle}>
@@ -65,7 +66,7 @@ const LetterSheet = ({
             placeholder={COPY.placeholder}
             onChange={(event): void => {
               setStory(event.target.value);
-              setTooShort(false);
+              setProblem(null);
             }}
           />
           <div css={signStyle}>
@@ -77,7 +78,10 @@ const LetterSheet = ({
               autoComplete="off"
               aria-label={COPY.name}
               placeholder={COPY.name}
-              onChange={(event): void => setSenderName(event.target.value)}
+              onChange={(event): void => {
+                setSenderName(event.target.value);
+                setProblem(null);
+              }}
             />
             <small aria-hidden="true">{COPY.count(story.length)}</small>
           </div>

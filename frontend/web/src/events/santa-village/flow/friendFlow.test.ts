@@ -85,15 +85,20 @@ describe('친구 편지 흐름', () => {
     });
   });
 
+  const placed: FriendEvent[] = [
+    ...writeAndSubmit(true),
+    { type: 'generationAccepted', generationId: 'g-1' },
+    { type: 'generationSucceeded', comic },
+    { type: 'choosePiece', choice },
+    { type: 'place', placement },
+  ];
+
   it('보내기에 실패하면 완성된 만화를 지닌 채 조각을 다시 놓게 한다', () => {
-    const state = run(
-      ...writeAndSubmit(true),
-      { type: 'generationAccepted', generationId: 'g-1' },
-      { type: 'generationSucceeded', comic },
-      { type: 'choosePiece', choice },
-      { type: 'place', placement },
-      { type: 'sendFailed', message: '실패' },
-    );
+    const state = run(...placed, {
+      type: 'sendFailed',
+      message: '실패',
+      final: false,
+    });
     expect(state).toEqual({
       step: 'making',
       draft,
@@ -101,6 +106,22 @@ describe('친구 편지 흐름', () => {
       comic: { status: 'ready', ...comic },
       piece: { status: 'choosing', choice },
       error: '실패',
+    });
+  });
+
+  it('다시 보내도 받아 주지 않는 오류면 편지 쓰기를 끝내고 닫으면 구경으로 돌아간다', () => {
+    const stopped = run(...placed, {
+      type: 'sendFailed',
+      message: '편지를 받는 기간이 끝났어요.',
+      final: true,
+    });
+    expect(stopped).toEqual({
+      step: 'stopped',
+      message: '편지를 받는 기간이 끝났어요.',
+    });
+    expect(friendReducer(stopped, { type: 'place', placement })).toBe(stopped);
+    expect(friendReducer(stopped, { type: 'closeStopped' })).toEqual({
+      step: 'browsing',
     });
   });
 

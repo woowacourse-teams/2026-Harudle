@@ -70,6 +70,10 @@ export const SANTA_VILLAGE_COPY = {
     login: '가입하고 계속하기',
     back: '글 고치러 돌아가기',
   },
+  stopped: {
+    heading: '편지를 보내지 못했어요',
+    close: '닫기',
+  },
   santa: {
     drawing: '산타가 네컷만화를 그리고 있어요',
     done: '네컷만화를 다 그렸어요!',
@@ -145,6 +149,7 @@ export const SANTA_VILLAGE_COPY = {
     send: '편지를 보내지 못했어요. 다시 놓아 주세요.',
     save: '편집한 내용을 저장하지 못했어요.',
     storyLength: '10자 이상 적어 주세요.',
+    senderName: '보내는 사람 이름을 적어 주세요.',
     codes: {
       SANTA_VILLAGE_NOT_FOUND:
         '마을을 찾을 수 없어요. 링크를 다시 확인해 주세요.',

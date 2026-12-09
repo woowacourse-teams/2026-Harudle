@@ -1147,6 +1147,7 @@ function build(host, events, on, removeListeners) {
     commitPending(id) { if (!pending) return; pending.pending = false; pending.id = id; pending = null; select(null); },
     turnSelected(deg) { if (!selected || !canTurn(selected)) return; selected.h.group.rotation.y = -deg * Math.PI / 180; syncLight(selected); events.onChange(); },
     deselect() { select(null); },
+    clearHere() { for (const q of pieces) q.fresh = 0; },
     edits() {
       const m = pieces.find((p) => p.main);
       return { mainYaw: m ? wrapYaw(m.h.group.rotation.y) : 0, placements: pieces.filter((p) => p.letter && !p.pending).map((p) => ({ id: p.id, placement: { x: p.x, z: p.z, yaw: wrapYaw(p.h.group.rotation.y) } })) };

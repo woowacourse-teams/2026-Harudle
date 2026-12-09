@@ -132,6 +132,11 @@ export interface SendLetterResponse {
   readonly piece: VillagePiece;
 }
 
+// 같은 만화로 다시 보내면 서버는 처음 만든 편지를 200으로 돌려준다.
+export interface SentLetter extends SendLetterResponse {
+  readonly created: boolean;
+}
+
 export interface VillagePatch {
   readonly main?: MainPiece;
   readonly placements?: readonly {

@@ -63,6 +63,8 @@ export interface VillageWorld {
   commitPending(id: LetterId): void;
   turnSelected(deg: number): void;
   deselect(): void;
+  // "여기에 놓였어요" 표시를 바로 내린다.
+  clearHere(): void;
   edits(): SceneEdits;
   focus(id: LetterId): void;
   wind(): boolean;
