@@ -51,7 +51,10 @@ public class SantaVillageService {
         try {
             return view(villages.saveAndFlush(SantaVillage.create(ownerUserId, main)));
         } catch (DataIntegrityViolationException exception) {
-            throw new SantaVillageAlreadyExistsException();
+            if (UniqueConstraint.violated(exception, "uq_santa_villages_owner")) {
+                throw new SantaVillageAlreadyExistsException();
+            }
+            throw exception;
         }
     }
 
@@ -68,7 +71,7 @@ public class SantaVillageService {
     public SantaVillageView updateMine(UUID ownerUserId, MainPiece main, Map<UUID, Placement> placements) {
         SantaVillage village = mine(ownerUserId);
         Map<UUID, SantaVillageLetter> movable = placements.isEmpty() ? Map.of() : letters
-                .findAllByVillageIdAndIdIn(village.getId(), placements.keySet()).stream()
+                .findVisibleByIds(village.getId(), placements.keySet()).stream()
                 .collect(Collectors.toMap(SantaVillageLetter::getId, Function.identity()));
         if (movable.size() != placements.size()) {
             throw new SantaVillageLetterNotFoundException();
@@ -85,7 +88,7 @@ public class SantaVillageService {
     }
 
     private SantaVillageView view(SantaVillage village) {
-        List<VillagePiece> pieces = letters.findAllByVillageIdOrderByCreatedAtAscIdAsc(village.getId()).stream()
+        List<VillagePiece> pieces = letters.findVisibleOldestFirst(village.getId()).stream()
                 .map(SantaVillageLetter::toPiece)
                 .toList();
         return new SantaVillageView(

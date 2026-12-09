@@ -1,5 +1,6 @@
 package com.harudle.event.santavillage.service;
 
+import com.harudle.block.service.BlockInteractionPolicy;
 import com.harudle.event.santavillage.domain.LetterAdmission;
 import com.harudle.event.santavillage.domain.LetterPiece;
 import com.harudle.event.santavillage.domain.SantaVillage;
@@ -10,6 +11,7 @@ import com.harudle.event.santavillage.repository.SantaVillageRepository;
 import com.harudle.event.santavillage.service.dto.Mailbox;
 import com.harudle.event.santavillage.service.dto.MailboxLetter;
 import com.harudle.event.santavillage.service.dto.SentLetter;
+import com.harudle.event.santavillage.service.exception.SantaVillageBlockedException;
 import com.harudle.event.santavillage.service.exception.SantaVillageComicAlreadySentException;
 import com.harudle.event.santavillage.service.exception.SantaVillageComicNotReadyException;
 import com.harudle.event.santavillage.service.exception.SantaVillageNotFoundException;
@@ -40,6 +42,7 @@ public class SantaVillageLetterService {
     private final SantaVillageLetterRepository letters;
     private final DiaryGenerationQueryRepository generations;
     private final ImageUrlProvider imageUrls;
+    private final BlockInteractionPolicy blocks;
     private final SantaVillageSchedule schedule;
     private final Clock clock;
 
@@ -48,6 +51,7 @@ public class SantaVillageLetterService {
             SantaVillageLetterRepository letters,
             DiaryGenerationQueryRepository generations,
             ImageUrlProvider imageUrls,
+            BlockInteractionPolicy blocks,
             SantaVillageSchedule schedule,
             @Qualifier("serviceClock") Clock clock
     ) {
@@ -55,14 +59,18 @@ public class SantaVillageLetterService {
         this.letters = letters;
         this.generations = generations;
         this.imageUrls = imageUrls;
+        this.blocks = blocks;
         this.schedule = schedule;
         this.clock = clock;
     }
 
-    /** 같은 생성으로 다시 보내면 마감이나 상한과 관계없이 먼저 만든 편지를 돌려준다. */
+    /** 같은 생성으로 다시 보내면 마감이나 상한과 관계없이 먼저 만든 편지를 돌려준다. 차단 관계면 다시 보내도 거절한다. */
     @Transactional
     public SentLetter send(UUID senderUserId, UUID villageId, String senderName, UUID generationId, LetterPiece piece) {
         SantaVillage village = villages.findByIdForUpdate(villageId).orElseThrow(SantaVillageNotFoundException::new);
+        if (blocks.lockAndIsBlocked(senderUserId, village.getOwnerUserId())) {
+            throw new SantaVillageBlockedException();
+        }
         var existing = letters.findByGenerationId(generationId);
         if (existing.isPresent()) {
             return resent(existing.get(), senderUserId, villageId);
@@ -71,7 +79,7 @@ public class SantaVillageLetterService {
                 village.getOwnerUserId(),
                 senderUserId,
                 schedule.isClosed(clock.instant()),
-                letters.countByVillageId(villageId)
+                letters.countVisible(villageId)
         );
         UUID diaryId = generations.findStatusSnapshotByIdAndUserId(generationId, senderUserId)
                 .filter(generation -> generation.status() == GenerationStatus.SUCCEEDED)
@@ -83,14 +91,17 @@ public class SantaVillageLetterService {
             return new SentLetter(true, letter.toPiece());
         } catch (DataIntegrityViolationException exception) {
             // 마을 잠금은 같은 마을 안에서만 줄 세운다. 같은 생성을 다른 마을에 동시에 보내면 여기서 막힌다.
-            throw new SantaVillageComicAlreadySentException();
+            if (UniqueConstraint.violated(exception, "uq_santa_village_letters_generation")) {
+                throw new SantaVillageComicAlreadySentException();
+            }
+            throw exception;
         }
     }
 
     public Mailbox getMailbox(UUID ownerUserId) {
         SantaVillage village = villages.findByOwnerUserId(ownerUserId)
                 .orElseThrow(SantaVillageNotFoundException::new);
-        List<SantaVillageLetter> received = letters.findAllByVillageIdOrderByCreatedAtDescIdDesc(village.getId());
+        List<SantaVillageLetter> received = letters.findVisibleNewestFirst(village.getId());
         boolean opened = schedule.isOpened(clock.instant());
         Map<UUID, DiaryGenerationSnapshot> comicsByDiary = received.isEmpty() ? Map.of() : generations
                 .findSnapshotsByDiaryIdInAndStatus(diaryIds(received), GenerationStatus.SUCCEEDED).stream()
@@ -135,12 +146,11 @@ public class SantaVillageLetterService {
             List<SantaVillageLetter> received,
             Map<UUID, DiaryGenerationSnapshot> comicsByDiary
     ) {
-        Set<UUID> activeDiaries = letters.findActiveDiaryIds(diaryIds(received));
         ImageUrlProvider responseUrls = imageUrls.forResponse();
         Map<UUID, MailboxLetter.Comic> comics = new HashMap<>();
         for (SantaVillageLetter letter : received) {
             DiaryGenerationSnapshot comic = comicsByDiary.get(letter.getDiaryId());
-            if (comic == null || comic.imageObjectKey() == null || !activeDiaries.contains(letter.getDiaryId())) {
+            if (comic == null || comic.imageObjectKey() == null) {
                 continue;
             }
             ImageAccessUrl url = responseUrls.createAccessUrl(comic.imageObjectKey());

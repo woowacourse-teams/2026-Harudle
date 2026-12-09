@@ -96,7 +96,7 @@ class SantaVillageApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("알 수 없는 종류, 7개 이상의 꾸밈과 범위 밖 방향은 400으로 거절한다")
+    @DisplayName("알 수 없는 종류, 7개 이상의 꾸밈, 범위 밖이나 빠진 방향은 400으로 거절한다")
     void rejectsInvalidMainPiece() {
         UUID owner = member();
 
@@ -109,7 +109,37 @@ class SantaVillageApiIntegrationTest {
         assertError(post(owner, VILLAGES, """
                 {"main": {"kind": "tree", "look": {}, "yaw": 3.2}}
                 """), 400, "VALIDATION_ERROR");
+        assertError(post(owner, VILLAGES, """
+                {"main": {"kind": "tree", "look": {}}}
+                """), 400, "VALIDATION_ERROR");
+        assertError(post(owner, VILLAGES, """
+                {"main": {"kind": "tree", "look": {}, "yaw": null}}
+                """), 400, "VALIDATION_ERROR");
         assertError(post(owner, VILLAGES, "{}"), 400, "VALIDATION_ERROR");
+    }
+
+    @Test
+    @DisplayName("조각 자리의 x, z, 방향이 빠지면 0으로 두지 않고 400으로 거절한다")
+    void rejectsPlacementWithMissingCoordinate() {
+        UUID owner = member();
+        String villageId = village(owner);
+        UUID friend = member();
+        String letterId = post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0.5))
+                .jsonPath().getString("letterId");
+
+        for (String placement : new String[] {"{\"z\": 1, \"yaw\": 0}", "{\"x\": 1, \"yaw\": 0}",
+                "{\"x\": 1, \"z\": 1}"}) {
+            assertError(post(friend, letters(villageId), """
+                    {"senderName": "유나", "generationId": "%s",
+                     "piece": {"kind": "cat", "look": {}, "size": "SMALL", "placement": %s}}
+                    """.formatted(comic(friend, "SUCCEEDED"), placement)), 400, "VALIDATION_ERROR");
+            assertError(patch(owner, """
+                    {"placements": [{"letterId": "%s", "placement": %s}]}
+                    """.formatted(letterId, placement)), 400, "VALIDATION_ERROR");
+        }
+        var unchanged = get(owner, VILLAGES + "/me");
+        assertThat(unchanged.jsonPath().getList("pieces")).hasSize(1);
+        assertThat(unchanged.jsonPath().getDouble("pieces[0].placement.yaw")).isEqualTo(0.5);
     }
 
     @Test
@@ -214,47 +244,111 @@ class SantaVillageApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("편지함은 개봉 전에 이미지 주소를 만들지 않고, 개봉 뒤에는 지우지 않은 만화만 연다")
+    @DisplayName("편지함은 개봉 전에 이미지 주소를 만들지 않고, 개봉 뒤에 만화를 연다")
     void mailboxOpensComicsOnlyAfterOpening() {
         UUID owner = member();
         String villageId = village(owner);
         UUID yuna = member();
-        UUID minho = member();
-        UUID kept = comic(yuna, "SUCCEEDED");
-        UUID deleted = comic(minho, "SUCCEEDED");
-        String keptLetter = post(yuna, letters(villageId), letter("유나", kept, "snowman", 0))
+        UUID comic = comic(yuna, "SUCCEEDED");
+        String letterId = post(yuna, letters(villageId), letter("유나", comic, "snowman", 0))
                 .jsonPath().getString("letterId");
-        String deletedLetter = post(minho, letters(villageId), letter("민호", deleted, "cat", 0))
-                .jsonPath().getString("letterId");
-        jdbc.update("""
-                UPDATE diaries SET deleted_at = CURRENT_TIMESTAMP
-                WHERE id = (SELECT diary_id FROM diary_generations WHERE id = ?)
-                """, deleted);
 
         var sealed = get(owner, VILLAGES + "/me/letters");
         assertThat(sealed.statusCode()).isEqualTo(200);
         assertThat(sealed.jsonPath().getBoolean("opened")).isFalse();
         assertThat(sealed.jsonPath().getString("opensAt")).isEqualTo("2026-12-25T00:00:00+09:00");
-        assertThat(sealed.jsonPath().getList("letters.letterId")).containsExactly(deletedLetter, keptLetter);
-        assertThat(sealed.jsonPath().getList("letters.senderName")).containsExactly("민호", "유나");
-        assertThat(sealed.jsonPath().getList("letters.title")).containsOnly("첫눈 오던 날");
-        assertThat(sealed.jsonPath().getList("letters.kind")).containsExactly("cat", "snowman");
-        assertThat(sealed.jsonPath().getList("letters.isNew")).containsOnly(true);
-        assertThat(sealed.jsonPath().getList("letters.comic")).containsOnly((Object) null);
+        assertThat(sealed.jsonPath().getList("letters.letterId")).containsExactly(letterId);
+        assertThat(sealed.jsonPath().getString("letters[0].senderName")).isEqualTo("유나");
+        assertThat(sealed.jsonPath().getString("letters[0].title")).isEqualTo("첫눈 오던 날");
+        assertThat(sealed.jsonPath().getString("letters[0].kind")).isEqualTo("snowman");
+        assertThat(sealed.jsonPath().getBoolean("letters[0].isNew")).isTrue();
+        assertThat(sealed.jsonPath().getString("letters[0].comic")).isNull();
         assertThat(sealed.jsonPath().getString("letters[0].createdAt")).isNotBlank();
         verifyNoInteractions(images);
 
         CLOCK.set(AFTER_OPENING);
         when(images.forResponse()).thenReturn(images);
-        when(images.createAccessUrl(imageKey(kept))).thenReturn(new ImageAccessUrl(
+        when(images.createAccessUrl(imageKey(comic))).thenReturn(new ImageAccessUrl(
                 URI.create("https://example.com/kept.png"), AFTER_OPENING.plusSeconds(900)));
 
         var opened = get(owner, VILLAGES + "/me/letters");
         assertThat(opened.jsonPath().getBoolean("opened")).isTrue();
-        assertThat(opened.jsonPath().getString("letters[0].comic")).isNull();
-        assertThat(opened.jsonPath().getString("letters[1].comic.imageUrl")).isEqualTo("https://example.com/kept.png");
-        assertThat(opened.jsonPath().getString("letters[1].comic.imageUrlExpiresAt")).isEqualTo("2026-12-24T15:15:00Z");
-        assertThat(opened.jsonPath().getString("letters[1].title")).isEqualTo("첫눈 오던 날");
+        assertThat(opened.jsonPath().getString("letters[0].comic.imageUrl")).isEqualTo("https://example.com/kept.png");
+        assertThat(opened.jsonPath().getString("letters[0].comic.imageUrlExpiresAt")).isEqualTo("2026-12-24T15:15:00Z");
+        assertThat(opened.jsonPath().getString("letters[0].title")).isEqualTo("첫눈 오던 날");
+    }
+
+    @Test
+    @DisplayName("친구가 일기를 지운 편지는 마을, 편지함, 조각 옮기기와 편지 수에서 보내지 않은 것처럼 빠진다")
+    void hidesLettersWhoseDiaryWasDeleted() {
+        UUID owner = member();
+        String villageId = village(owner);
+        UUID yuna = member();
+        UUID minho = member();
+        String first = post(yuna, letters(villageId), letter("유나", comic(yuna, "SUCCEEDED"), "snowman", 0))
+                .jsonPath().getString("letterId");
+        UUID deleted = comic(minho, "SUCCEEDED");
+        String deletedLetter = post(minho, letters(villageId), letter("민호", deleted, "cat", 0))
+                .jsonPath().getString("letterId");
+        String last = post(yuna, letters(villageId), letter("유나", comic(yuna, "SUCCEEDED"), "dog", 0))
+                .jsonPath().getString("letterId");
+        deleteDiaryOf(deleted);
+
+        var visited = RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId);
+        assertThat(visited.jsonPath().getList("pieces.letterId")).containsExactly(first, last);
+        assertThat(visited.jsonPath().getList("pieces.senderName")).containsOnly("유나");
+        assertThat(visited.jsonPath().getInt("letterCount")).isEqualTo(2);
+        var mine = get(owner, VILLAGES + "/me");
+        assertThat(mine.jsonPath().getList("pieces.letterId")).containsExactly(first, last);
+        assertThat(mine.jsonPath().getInt("letterCount")).isEqualTo(2);
+        var mailbox = get(owner, VILLAGES + "/me/letters");
+        assertThat(mailbox.jsonPath().getList("letters.letterId")).containsExactly(last, first);
+        assertThat(mailbox.jsonPath().getList("letters.senderName")).containsOnly("유나");
+        assertError(patch(owner, """
+                {"placements": [{"letterId": "%s", "placement": {"x": 0, "z": 0, "yaw": 0}}]}
+                """.formatted(deletedLetter)), 400, "SANTA_VILLAGE_LETTER_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("300통이 찬 마을은 편지를 거절하고, 그중 일기를 지운 편지는 상한에 세지 않는다")
+    void countsOnlyVisibleLettersTowardTheCap() {
+        UUID owner = member();
+        String villageId = village(owner);
+        UUID friend = member();
+        seedLetters(villageId, friend, 300);
+
+        assertError(post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0)), 409,
+                "SANTA_VILLAGE_FULL");
+
+        jdbc.update("""
+                UPDATE diaries SET deleted_at = CURRENT_TIMESTAMP
+                WHERE id = (SELECT diary_id FROM santa_village_letters WHERE village_id = ? LIMIT 1)
+                """, UUID.fromString(villageId));
+        assertThat(post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0))
+                .statusCode()).isEqualTo(201);
+    }
+
+    @Test
+    @DisplayName("주인이 차단했거나 주인을 차단한 회원은 편지를 보낼 수 없다")
+    void rejectsLettersBetweenBlockedMembers() {
+        UUID owner = member();
+        String villageId = village(owner);
+        UUID blockedByOwner = member();
+        UUID blockingOwner = member();
+        UUID friend = member();
+        block(owner, blockedByOwner);
+        block(blockingOwner, owner);
+
+        var rejected = post(blockedByOwner, letters(villageId),
+                letter("유나", comic(blockedByOwner, "SUCCEEDED"), "cat", 0));
+        assertError(rejected, 403, "SANTA_VILLAGE_BLOCKED");
+        assertThat(rejected.jsonPath().getString("detail")).isEqualTo("이 산타마을에는 편지를 보낼 수 없습니다.");
+        assertError(post(blockingOwner, letters(villageId), letter("민호", comic(blockingOwner, "SUCCEEDED"), "cat",
+                0)), 403, "SANTA_VILLAGE_BLOCKED");
+        assertThat(post(friend, letters(villageId), letter("지수", comic(friend, "SUCCEEDED"), "cat", 0))
+                .statusCode()).isEqualTo(201);
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getInt("letterCount"))
+                .isEqualTo(1);
     }
 
     @Test
@@ -343,6 +437,45 @@ class SantaVillageApiIntegrationTest {
                 """, generation, diary, promptId, UUID.randomUUID(), "a".repeat(64), status,
                 succeeded ? "첫눈 오던 날" : null, succeeded ? imageKey(generation) : null);
         return generation;
+    }
+
+    private void deleteDiaryOf(UUID generation) {
+        jdbc.update("""
+                UPDATE diaries SET deleted_at = CURRENT_TIMESTAMP
+                WHERE id = (SELECT diary_id FROM diary_generations WHERE id = ?)
+                """, generation);
+    }
+
+    private void block(UUID blocker, UUID blocked) {
+        jdbc.update("INSERT INTO user_blocks (id, blocker_id, blocked_id) VALUES (?, ?, ?)",
+                UUID.randomUUID(), blocker, blocked);
+    }
+
+    private void seedLetters(String villageId, UUID sender, int count) {
+        long promptId = jdbc.queryForObject("""
+                INSERT INTO generation_prompts (storyboard_prompt_text, image_style_prompt_text, image_asset_object_key)
+                VALUES ('스토리보드', '이미지', ?) RETURNING id
+                """, Long.class, "references/test/" + UUID.randomUUID() + ".png");
+        jdbc.update("""
+                WITH seed AS (
+                    SELECT gen_random_uuid() AS diary_id, gen_random_uuid() AS generation_id
+                    FROM generate_series(1, ?)
+                ), seeded_diaries AS (
+                    INSERT INTO diaries (id, user_id, diary_date, source_text)
+                    SELECT diary_id, ?, CURRENT_DATE, '일기' FROM seed
+                ), seeded_generations AS (
+                    INSERT INTO diary_generations (id, diary_id, prompt_id, idempotency_key, request_fingerprint,
+                        status, title, image_object_key)
+                    SELECT generation_id, diary_id, ?, gen_random_uuid(), repeat('a', 64), 'SUCCEEDED', '첫눈',
+                        'generated/santa-village-tests/' || generation_id || '.png'
+                    FROM seed
+                )
+                INSERT INTO santa_village_letters (id, village_id, sender_user_id, sender_name, generation_id,
+                    diary_id, piece_kind, piece_look, piece_size, x, z, yaw, created_at)
+                SELECT gen_random_uuid(), ?, ?, '유나', generation_id, diary_id, 'CAT', '{}'::jsonb, 'SMALL', 0, 0, 0,
+                    CURRENT_TIMESTAMP
+                FROM seed
+                """, count, sender, promptId, UUID.fromString(villageId), sender);
     }
 
     private static String imageKey(UUID generation) {

@@ -233,6 +233,11 @@ public enum ErrorType {
             "Own santa village",
             "내 산타마을에는 편지를 보낼 수 없습니다."
     ),
+    SANTA_VILLAGE_BLOCKED(
+            HttpStatus.FORBIDDEN,
+            "Santa village blocked",
+            "이 산타마을에는 편지를 보낼 수 없습니다."
+    ),
     SANTA_VILLAGE_COMIC_NOT_READY(
             HttpStatus.CONFLICT,
             "Santa village comic not ready",

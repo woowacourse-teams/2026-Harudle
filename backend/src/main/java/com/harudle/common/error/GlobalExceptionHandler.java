@@ -43,6 +43,7 @@ import com.harudle.event.santavillage.domain.exception.SantaVillageClosedExcepti
 import com.harudle.event.santavillage.domain.exception.SantaVillageFullException;
 import com.harudle.event.santavillage.domain.exception.SantaVillageOwnVillageException;
 import com.harudle.event.santavillage.service.exception.SantaVillageAlreadyExistsException;
+import com.harudle.event.santavillage.service.exception.SantaVillageBlockedException;
 import com.harudle.event.santavillage.service.exception.SantaVillageComicAlreadySentException;
 import com.harudle.event.santavillage.service.exception.SantaVillageComicNotReadyException;
 import com.harudle.event.santavillage.service.exception.SantaVillageLetterNotFoundException;
@@ -450,6 +451,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(SantaVillageOwnVillageException.class)
     ResponseEntity<ProblemDetail> handleSantaVillageOwnVillage(HttpServletRequest request) {
         return createResponse(ErrorType.SANTA_VILLAGE_OWN_VILLAGE, request);
+    }
+
+    @ExceptionHandler(SantaVillageBlockedException.class)
+    ResponseEntity<ProblemDetail> handleSantaVillageBlocked(HttpServletRequest request) {
+        return createResponse(ErrorType.SANTA_VILLAGE_BLOCKED, request);
     }
 
     @ExceptionHandler(SantaVillageComicNotReadyException.class)
