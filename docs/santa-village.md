@@ -1,0 +1,164 @@
+# 산타마을 크리스마스 이벤트 기획
+
+2026-12-09 기준 기획이다. 프로토타입은 `Harudle/prototypes/santa-village-final/`에 있다. 프로토타입은 버릴 코드이고, 이 문서의 계약이 FE와 BE의 기준이다.
+
+## 한 줄 요약
+
+주인이 앱에서 종이 공예 마을을 만들고 링크를 공유한다. 친구는 웹에서 이야기를 쓰고 가입한다. 이야기는 네컷만화가 되고, 친구가 고른 조각 하나가 주인의 마을에 선다. 주인은 12월 25일에 네컷만화 편지를 모두 연다.
+
+## 누가 무엇을 하나
+
+| 사람 | 하는 일 |
+| --- | --- |
+| 마을 주인 | 하루들 앱에서 마을을 만든다. 편지가 모이는 곳 다섯 가지(트리, 눈사람, 우체통, 테디베어, 산타) 중 하나를 고르고 꾸민다. 링크와 엽서 사진을 공유한다. 12월 25일 전에는 보낸 사람과 제목만 보고, 25일부터 만화를 본다. |
+| 친구 | 링크로 마을에 들어온다. 이야기를 쓰고, 처음 보낼 때 가입한다. 만화가 그려지는 동안 조각을 고르고 색, 크기, 방향을 정해 놓는다. |
+| 아무나 | 링크로 마을을 구경한다. 편지 내용은 볼 수 없다. |
+
+## 흐름
+
+### 주인
+
+1. 앱에서 `/village/new`를 연다. 이미 마을이 있으면 `/village/{villageId}`로 간다.
+2. 편지가 모이는 곳을 고르고 꾸민 뒤 "이 마을로 시작하기"를 누른다. 마을이 만들어진다.
+3. "내 마을 공유하기"로 엽서 사진을 SNS에 올리거나 링크를 복사한다.
+4. "마을 편집"에서 편지가 모이는 곳의 방향을 돌리고, 친구가 놓은 조각을 옮기거나 돌린다. 친구 조각은 지울 수 없다.
+5. 편지가 모이는 곳을 누르면 편지함이 열린다. 25일 전에는 봉한 봉투만 보이고, 25일부터 만화를 한 장씩 넘겨 본다.
+
+웹 브라우저(앱 밖)에서 `/village/new`를 열면 만들기 대신 앱 설치 안내를 보여 준다.
+
+### 친구
+
+1. `/village/{villageId}`를 연다. 로그인하지 않아도 마을이 보인다.
+2. "네컷만화 편지 쓰기"를 누르고 이야기와 이름(From.)을 쓴다.
+3. 로그인하지 않았으면 가입 화면으로 간다. 쓴 글은 브라우저에 남겨 두고, 로그인 뒤 마을로 돌아와 이어서 진행한다.
+4. 이야기로 하루들 네컷만화 생성을 시작한다. 기존 `POST /api/v1/diaries`를 그대로 쓴다. 만화는 친구의 하루들 기록에도 남고, 하루 생성 횟수를 쓴다.
+5. 그리는 동안 화면 구석의 산타가 진행 단계를 알려 준다. 친구는 조각을 고르고 색, 크기, 방향을 정해 자리를 잡는다.
+6. 만화가 다 그려지고 조각도 놓였으면 편지를 보낸다. 친구에게는 방금 만든 만화와 "앱에서 내 마을 만들기"를 보여 준다.
+
+## API 계약
+
+공통 사항은 다음과 같다.
+
+- 오류 응답은 기존과 같은 RFC 7807 `ProblemDetail`이고 `code` 필드로 구분한다.
+- 시각은 ISO 8601 문자열이다.
+- `villageId`, `letterId`는 UUID 문자열이다.
+- 개봉 시각 `opensAt`은 `2026-12-25T00:00:00+09:00`, 편지 마감 `closesAt`은 `2026-12-26T00:00:00+09:00`이다. 서버 환경 변수 `HARUDLE_SANTA_VILLAGE_OPENS_AT`, `HARUDLE_SANTA_VILLAGE_CLOSES_AT`으로 바꿀 수 있다.
+
+### 자료 모양
+
+```ts
+type MainKind = 'tree' | 'snowman' | 'mailbox' | 'teddy' | 'santa';
+
+type PieceKind =
+  | 'cabin' | 'cottage' | 'workshop' | 'gingerhouse'
+  | 'tree' | 'fir' | 'snowman' | 'lamp' | 'gifts' | 'reindeer' | 'santa' | 'sleigh'
+  | 'fence' | 'sign' | 'drift' | 'teddy' | 'gingerbread' | 'horse' | 'well' | 'globe'
+  | 'cake' | 'chimney' | 'candycane' | 'cocoa' | 'cat' | 'dog' | 'penguin' | 'lollipop';
+
+// 부분별 색과 선택. 키는 영문 소문자 1~12자, 값은 16자 이하 문자열, 불리언, 숫자. 최대 6개.
+type Look = Record<string, string | boolean | number>;
+
+type PieceSize = 'SMALL' | 'MEDIUM' | 'LARGE';   // 0.8배, 1배, 1.3배
+
+interface Placement { x: number; z: number; yaw: number }   // x -36~36, z -40~16, yaw -π~π
+
+interface MainPiece { kind: MainKind; look: Look; yaw: number }
+
+interface VillagePiece {
+  letterId: string;
+  senderName: string;
+  kind: PieceKind;
+  look: Look;
+  size: PieceSize;
+  placement: Placement;
+}
+```
+
+기본 풍경(집, 가로등, 울타리 같은 처음 조각)은 서버에 저장하지 않는다. FE가 고정 배치로 그린다.
+
+### 마을 보기 (공개)
+
+`GET /api/v1/public/santa-villages/{villageId}`
+
+로그인 없이 부른다. 토큰을 보내지 않는다.
+
+```json
+{
+  "villageId": "…",
+  "ownerNickname": "연준",
+  "main": { "kind": "teddy", "look": { "main": "#a8703f" }, "yaw": 0.22 },
+  "pieces": [ { "letterId": "…", "senderName": "유나", "kind": "snowman", "look": {}, "size": "MEDIUM", "placement": { "x": -8, "z": -1.5, "yaw": 0 } } ],
+  "letterCount": 4,
+  "opensAt": "2026-12-25T00:00:00+09:00",
+  "closesAt": "2026-12-26T00:00:00+09:00"
+}
+```
+
+없으면 404 `SANTA_VILLAGE_NOT_FOUND`. 주인의 공개 닉네임이 아직 없으면 `ownerNickname`은 `null`이다.
+
+### 내 마을 (주인)
+
+- `GET /api/v1/santa-villages/me`: 위와 같은 모양. 없으면 404 `SANTA_VILLAGE_NOT_FOUND`.
+- `POST /api/v1/santa-villages`: 본문 `{ "main": MainPiece }`. 201과 마을을 돌려준다. 이미 있으면 409 `SANTA_VILLAGE_ALREADY_EXISTS`. 한 회원에 마을 하나다.
+- `PATCH /api/v1/santa-villages/me`: 본문 `{ "main"?: MainPiece, "placements"?: [{ "letterId", "placement" }] }`. 편지가 모이는 곳을 바꾸거나 친구 조각을 옮긴다. 200과 바뀐 마을을 돌려준다. 다른 마을의 `letterId`가 섞이면 400 `SANTA_VILLAGE_LETTER_NOT_FOUND`이고 아무것도 바꾸지 않는다.
+
+### 편지 보내기 (친구)
+
+`POST /api/v1/santa-villages/{villageId}/letters`
+
+```json
+{
+  "senderName": "유나",
+  "generationId": "…",
+  "piece": { "kind": "snowman", "look": { "main": "#2f6d4f" }, "size": "LARGE", "placement": { "x": -8, "z": -1.5, "yaw": 0.3 } }
+}
+```
+
+- `senderName`은 1~12자다.
+- `generationId`는 보내는 사람의 생성이어야 하고 `SUCCEEDED`여야 한다. 아니면 409 `SANTA_VILLAGE_COMIC_NOT_READY`.
+- 자기 마을에는 보낼 수 없다. 403 `SANTA_VILLAGE_OWN_VILLAGE`.
+- 마감 뒤에는 409 `SANTA_VILLAGE_CLOSED`.
+- 한 마을의 편지는 300통까지다. 넘으면 409 `SANTA_VILLAGE_FULL`.
+- 같은 `generationId`로 두 번 보내면 처음 만든 편지를 그대로 돌려준다(200). 마감 뒤나 상한에 닿은 뒤에도 같다.
+- 같은 `generationId`를 다른 마을에 보내면 409 `SANTA_VILLAGE_COMIC_ALREADY_SENT`. 만화 하나는 편지 하나다.
+- 마을이 없으면 404 `SANTA_VILLAGE_NOT_FOUND`.
+- 응답은 201과 `{ "letterId", "piece": VillagePiece }`이다.
+
+### 편지함 (주인)
+
+`GET /api/v1/santa-villages/me/letters`
+
+```json
+{
+  "opened": false,
+  "opensAt": "2026-12-25T00:00:00+09:00",
+  "letters": [
+    { "letterId": "…", "senderName": "유나", "title": "첫눈 오던 날", "kind": "snowman", "look": {}, "isNew": true, "createdAt": "…", "comic": null }
+  ]
+}
+```
+
+- `opened`가 `false`면 `comic`은 항상 `null`이다. 서버는 개봉 전에 이미지 주소를 만들지 않는다.
+- `opened`가 `true`면 `comic`은 `{ "imageUrl", "imageUrlExpiresAt" }`다. 친구가 일기를 지웠으면 `comic`은 `null`이다.
+- `title`은 생성된 네컷만화의 제목이다. 친구가 쓴 이야기 원문은 이벤트 테이블에 저장하지 않고 응답에도 넣지 않는다. 원문은 암호화된 일기에만 있다.
+- 최신 편지가 먼저 온다.
+
+`POST /api/v1/santa-villages/me/letters/seen`: 지금까지 온 편지를 모두 읽음으로 바꾼다. 204.
+
+## 저장 구조 (BE)
+
+- `santa_villages`: `id`, `owner_user_id`(UNIQUE, users FK, 삭제 시 함께 삭제), `main_kind`, `main_look`(jsonb), `main_yaw`, `created_at`, `updated_at`.
+- `santa_village_letters`: `id`, `village_id`(FK, 함께 삭제), `sender_user_id`(users FK, 함께 삭제), `sender_name`, `generation_id`(UNIQUE), `diary_id`(diaries FK, 함께 삭제), `piece_kind`, `piece_look`(jsonb), `piece_size`, `x`, `z`, `yaw`, `seen_at`, `created_at`.
+- 회원 탈퇴 시 FK로 함께 지워지므로 탈퇴 코드를 고치지 않는다.
+
+## 격리 원칙
+
+- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 제품 코드에서 바꾸는 곳은 오류 종류 추가(`ErrorType`, `GlobalExceptionHandler`)뿐이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다.
+- FE 코드는 `frontend/web/src/events/santa-village/`에만 둔다. 제품 코드는 라우트 등록, MSW 등록, `three` 의존성, 로그인 뒤 돌아갈 경로만 건드린다.
+- 이벤트가 끝나면 두 폴더와 마이그레이션 테이블을 지우는 것으로 정리한다.
+
+## 열린 질문
+
+- 홈 화면에서 이벤트로 들어가는 카드는 이번 범위에 넣지 않았다. 앱 사용자가 `/village/new`를 어떻게 찾을지는 따로 정한다.
+- 친구의 만화가 친구 자신의 하루들 기록에도 남는다. 남기지 않으려면 BE에 별도 생성 경로가 필요하다.
+- 개봉 시각은 서버 시각(한국 시간) 기준이다. 해외 사용자도 한국 시간 25일 0시에 열린다.
