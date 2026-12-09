@@ -19,16 +19,21 @@ import com.harudle.generation.diary.domain.GenerationStatus;
 import com.harudle.generation.diary.repository.DiaryGenerationQueryRepository;
 import com.harudle.generation.diary.repository.DiaryGenerationSnapshot;
 import com.harudle.generation.diary.repository.DiaryGenerationStatusSnapshot;
+import com.harudle.generation.diary.service.port.ImageStorageException;
+import com.harudle.generation.diary.service.port.ImageStorageException.DiagnosticType;
 import com.harudle.generation.diary.service.port.ImageUrlProvider;
 import com.harudle.generation.diary.service.port.dto.ImageAccessUrl;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -37,6 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class SantaVillageLetterService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SantaVillageLetterService.class);
 
     private final SantaVillageRepository villages;
     private final SantaVillageLetterRepository letters;
@@ -153,10 +160,20 @@ public class SantaVillageLetterService {
             if (comic == null || comic.imageObjectKey() == null) {
                 continue;
             }
-            ImageAccessUrl url = responseUrls.createAccessUrl(comic.imageObjectKey());
-            comics.put(letter.getId(), new MailboxLetter.Comic(url.url(), url.expiresAt()));
+            try {
+                ImageAccessUrl url = responseUrls.createAccessUrl(comic.imageObjectKey());
+                comics.put(letter.getId(), new MailboxLetter.Comic(url.url(), url.expiresAt()));
+            } catch (ImageStorageException exception) {
+                logComicUnavailable(letter.getId(), exception);
+            }
         }
         return comics;
+    }
+
+    private static void logComicUnavailable(UUID letterId, ImageStorageException exception) {
+        DiagnosticType reason = Objects.requireNonNullElse(exception.diagnosticType(), DiagnosticType.OTHER);
+        var event = reason == DiagnosticType.REQUEST_VALIDATION_ERROR ? LOGGER.atError() : LOGGER.atWarn();
+        event.log("event=santa_village_comic_url_unavailable failureType={} letterId={}", reason, letterId);
     }
 
     private static Set<UUID> diaryIds(List<SantaVillageLetter> received) {

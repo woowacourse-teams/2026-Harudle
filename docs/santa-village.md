@@ -142,7 +142,9 @@ interface VillagePiece {
 
 - `opened`가 `false`면 `comic`은 항상 `null`이다. 서버는 개봉 전에 이미지 주소를 만들지 않는다.
 - `opened`가 `true`면 `comic`은 `{ "imageUrl", "imageUrlExpiresAt" }`다. 친구가 일기를 지운 편지는 목록에서 빠진다.
+- `opened`가 `true`여도 저장소 오류로 이미지 주소를 만들지 못한 편지는 `comic`이 `null`이다. 다른 편지는 그대로 온다. 서버는 편지 ID와 실패 종류만 로그에 남긴다.
 - `title`은 생성된 네컷만화의 제목이다. 친구가 쓴 이야기 원문은 이벤트 테이블에 저장하지 않고 응답에도 넣지 않는다. 원문은 암호화된 일기에만 있다.
+- `title`은 `null`일 수 있다. 편지에 연결된 일기의 성공한 생성 기록을 찾지 못하거나 그 기록에 제목이 없으면 `null`이다. 성공한 생성 기록을 찾지 못한 편지는 `comic`도 `null`이다.
 - 최신 편지가 먼저 온다.
 
 `POST /api/v1/santa-villages/me/letters/seen`: 지금까지 온 편지를 모두 읽음으로 바꾼다. 204.

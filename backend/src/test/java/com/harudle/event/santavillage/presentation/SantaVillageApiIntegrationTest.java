@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.harudle.auth.application.AccessTokenService;
+import com.harudle.generation.diary.service.port.ImageStorageException;
 import com.harudle.generation.diary.service.port.ImageUrlProvider;
 import com.harudle.generation.diary.service.port.dto.ImageAccessUrl;
 import com.harudle.support.MockMvcIntegrationTest;
@@ -276,6 +277,33 @@ class SantaVillageApiIntegrationTest {
         assertThat(opened.jsonPath().getString("letters[0].comic.imageUrl")).isEqualTo("https://example.com/kept.png");
         assertThat(opened.jsonPath().getString("letters[0].comic.imageUrlExpiresAt")).isEqualTo("2026-12-24T15:15:00Z");
         assertThat(opened.jsonPath().getString("letters[0].title")).isEqualTo("첫눈 오던 날");
+    }
+
+    @Test
+    @DisplayName("개봉 뒤 이미지 주소 하나를 만들지 못해도 그 편지만 만화 없이 오고 나머지는 연다")
+    void mailboxKeepsOtherComicsWhenOneImageUrlFails() {
+        UUID owner = member();
+        String villageId = village(owner);
+        UUID yuna = member();
+        UUID broken = comic(yuna, "SUCCEEDED");
+        UUID kept = comic(yuna, "SUCCEEDED");
+        String brokenLetter = post(yuna, letters(villageId), letter("유나", broken, "snowman", 0))
+                .jsonPath().getString("letterId");
+        String keptLetter = post(yuna, letters(villageId), letter("유나", kept, "cat", 0))
+                .jsonPath().getString("letterId");
+        CLOCK.set(AFTER_OPENING);
+        when(images.forResponse()).thenReturn(images);
+        when(images.createAccessUrl(imageKey(broken))).thenThrow(new ImageStorageException("서명 실패"));
+        when(images.createAccessUrl(imageKey(kept))).thenReturn(new ImageAccessUrl(
+                URI.create("https://example.com/kept.png"), AFTER_OPENING.plusSeconds(900)));
+
+        var mailbox = get(owner, VILLAGES + "/me/letters");
+
+        assertThat(mailbox.statusCode()).isEqualTo(200);
+        assertThat(mailbox.jsonPath().getList("letters.letterId")).containsExactly(keptLetter, brokenLetter);
+        assertThat(mailbox.jsonPath().getString("letters[0].comic.imageUrl")).isEqualTo("https://example.com/kept.png");
+        assertThat(mailbox.jsonPath().getString("letters[1].comic")).isNull();
+        assertThat(mailbox.jsonPath().getString("letters[1].title")).isEqualTo("첫눈 오던 날");
     }
 
     @Test

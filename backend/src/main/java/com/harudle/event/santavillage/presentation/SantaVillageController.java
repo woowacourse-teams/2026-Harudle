@@ -114,6 +114,7 @@ class SantaVillageController {
             ErrorType.VALIDATION_ERROR,
             ErrorType.UNAUTHORIZED,
             ErrorType.SANTA_VILLAGE_OWN_VILLAGE,
+            ErrorType.SANTA_VILLAGE_BLOCKED,
             ErrorType.SANTA_VILLAGE_NOT_FOUND,
             ErrorType.SANTA_VILLAGE_COMIC_NOT_READY,
             ErrorType.SANTA_VILLAGE_COMIC_ALREADY_SENT,
@@ -139,12 +140,12 @@ class SantaVillageController {
 
     @Operation(
             summary = "내 산타마을 편지함",
-            description = "받은 편지를 최신순으로 조회합니다. 개봉 시각 전에는 네컷만화 이미지 주소를 만들지 않습니다."
+            description = "받은 편지를 최신순으로 조회합니다. 개봉 시각 전에는 네컷만화 이미지 주소를 만들지 않습니다. "
+                    + "이미지 주소를 만들지 못한 편지는 comic 없이 돌려줍니다."
     )
     @ApiErrorResponses({
             ErrorType.UNAUTHORIZED,
-            ErrorType.SANTA_VILLAGE_NOT_FOUND,
-            ErrorType.IMAGE_STORAGE_ERROR
+            ErrorType.SANTA_VILLAGE_NOT_FOUND
     })
     @GetMapping("/me/letters")
     public Mailbox getMailbox(Authentication authentication) {

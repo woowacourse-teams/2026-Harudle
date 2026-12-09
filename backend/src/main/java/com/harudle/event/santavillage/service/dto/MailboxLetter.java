@@ -7,7 +7,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
 
-/** 편지함의 편지 하나. 개봉 전이거나 친구가 일기를 지웠으면 comic은 null이다. */
+/** 편지함의 편지 하나. 개봉 전이거나 이미지 주소를 만들지 못했으면 comic은 null이다. */
 public record MailboxLetter(
         UUID letterId,
         String senderName,
