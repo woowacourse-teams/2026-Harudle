@@ -53,14 +53,14 @@ const MailboxDialog = ({
               aria-label={COPY.sealedLabel(
                 letter.senderName,
                 PIECE_CATALOG[letter.kind].name,
-                letter.title,
+                SANTA_VILLAGE_COPY.letter.title(letter.title),
               )}
               onClick={(): void => onFocus(letter.letterId)}
             >
               <i>{COPY.seal}</i>
               <PieceThumb kind={letter.kind} look={letter.look} px={120} />
               <b>{letter.senderName}</b>
-              <span>{letter.title}</span>
+              <span>{SANTA_VILLAGE_COPY.letter.title(letter.title)}</span>
             </button>
           ))}
         </div>
@@ -87,7 +87,7 @@ const MailboxDialog = ({
                       )}
                       {letter.isNew && <span>{COPY.newTag}</span>}
                     </b>
-                    <h3>{letter.title}</h3>
+                    <h3>{SANTA_VILLAGE_COPY.letter.title(letter.title)}</h3>
                   </div>
                   <button
                     type="button"
@@ -96,15 +96,11 @@ const MailboxDialog = ({
                     {COPY.goTo}
                   </button>
                 </header>
-                {letter.comic ? (
-                  <Comic
-                    open
-                    imageUrl={letter.comic.imageUrl}
-                    title={letter.title}
-                  />
-                ) : (
-                  <p>{COPY.deletedComic}</p>
-                )}
+                <Comic
+                  open
+                  imageUrl={letter.comic.imageUrl}
+                  title={SANTA_VILLAGE_COPY.letter.title(letter.title)}
+                />
               </article>
             ))}
           </div>

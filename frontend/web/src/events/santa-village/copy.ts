@@ -92,6 +92,7 @@ export const SANTA_VILLAGE_COPY = {
     comicAlt: (title: string): string => `${title} 네컷만화`,
   },
   letter: {
+    title: (title: string | null): string => title ?? '제목 없는 네컷만화',
     whose: (sender: string, kind: string): string => `${sender}의 ${kind}`,
     ownerOnly: '네컷 편지는 마을 주인만 볼 수 있어요.',
     locked: (title: string, dDay: number): string =>
@@ -109,7 +110,6 @@ export const SANTA_VILLAGE_COPY = {
     seal: '25',
     goTo: '마을에서 보기',
     sealedComic: '아직 열리지 않은 네컷만화',
-    deletedComic: '보낸 사람이 지운 네컷만화예요.',
   },
   share: {
     heading: '내 마을 공유하기',
@@ -158,6 +158,7 @@ export const SANTA_VILLAGE_COPY = {
       SANTA_VILLAGE_FULL: '이 마을은 편지가 가득 찼어요.',
       SANTA_VILLAGE_COMIC_ALREADY_SENT:
         '이 네컷만화는 이미 다른 마을에 보냈어요. 새 이야기를 써 주세요.',
+      SANTA_VILLAGE_BLOCKED: '지금은 이 마을에 편지를 보낼 수 없어요.',
       VALIDATION_ERROR: '보낼 내용을 다시 확인해 주세요.',
     },
   },

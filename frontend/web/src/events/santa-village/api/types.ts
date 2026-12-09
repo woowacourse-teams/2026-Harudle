@@ -88,7 +88,8 @@ export interface Village {
 interface LetterBase {
   readonly letterId: LetterId;
   readonly senderName: string;
-  readonly title: string;
+  // 생성된 네컷만화에 제목이 없으면 null이다.
+  readonly title: string | null;
   readonly kind: PieceKind;
   readonly look: Look;
   readonly isNew: boolean;
@@ -104,9 +105,8 @@ export interface SealedLetter extends LetterBase {
   readonly comic: null;
 }
 
-// 친구가 일기를 지웠으면 열린 편지에도 만화가 없다.
 export interface OpenedLetter extends LetterBase {
-  readonly comic: Comic | null;
+  readonly comic: Comic;
 }
 
 export type Mailbox =
@@ -149,6 +149,7 @@ export const SANTA_VILLAGE_ERROR = {
   CLOSED: 'SANTA_VILLAGE_CLOSED',
   FULL: 'SANTA_VILLAGE_FULL',
   COMIC_ALREADY_SENT: 'SANTA_VILLAGE_COMIC_ALREADY_SENT',
+  BLOCKED: 'SANTA_VILLAGE_BLOCKED',
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -228,7 +229,7 @@ const isLetterBase = (value: unknown): value is LetterBase =>
   isRecord(value) &&
   isLetterId(value.letterId) &&
   typeof value.senderName === 'string' &&
-  typeof value.title === 'string' &&
+  (value.title === null || typeof value.title === 'string') &&
   isPieceKind(value.kind) &&
   isLook(value.look) &&
   typeof value.isNew === 'boolean' &&
@@ -238,9 +239,7 @@ const isSealedLetter = (value: unknown): value is SealedLetter =>
   isLetterBase(value) && isRecord(value) && value.comic === null;
 
 const isOpenedLetter = (value: unknown): value is OpenedLetter =>
-  isLetterBase(value) &&
-  isRecord(value) &&
-  (value.comic === null || isComic(value.comic));
+  isLetterBase(value) && isRecord(value) && isComic(value.comic);
 
 export const isMailbox = (value: unknown): value is Mailbox =>
   isRecord(value) &&

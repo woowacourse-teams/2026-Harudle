@@ -231,12 +231,16 @@ const OwnerView = ({
           )}
           body={
             mailbox?.opened
-              ? letter.title
-              : COPY.letter.locked(letter.title, dDay)
+              ? COPY.letter.title(letter.title)
+              : COPY.letter.locked(COPY.letter.title(letter.title), dDay)
           }
         >
           {mailbox?.opened && letter.comic ? (
-            <Comic open imageUrl={letter.comic.imageUrl} title={letter.title} />
+            <Comic
+              open
+              imageUrl={letter.comic.imageUrl}
+              title={COPY.letter.title(letter.title)}
+            />
           ) : (
             <Comic open={false} seed={comicSeed(letter.letterId)} />
           )}
