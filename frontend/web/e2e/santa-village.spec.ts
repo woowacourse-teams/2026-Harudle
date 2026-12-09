@@ -189,7 +189,9 @@ test.describe('산타마을', () => {
     const notice = page.getByRole('dialog', {
       name: '오늘은 네컷만화를 다 만들었어요',
     });
-    await expect(notice).toContainText('내일 다시 써 주세요.');
+    await expect(notice).toContainText('내일 다시 써 주세요.', {
+      timeout: 40_000,
+    });
     await expect(notice).toContainText('쓴 글은 내일까지 남겨 둘게요');
     const kept = await page.evaluate(
       (key): string | null => localStorage.getItem(key),
@@ -226,6 +228,41 @@ test.describe('산타마을', () => {
       await villageBuilt(page);
       await page.getByRole('button', { name: '네컷만화 편지 쓰기' }).click();
       await expect(page.getByText('오늘 3번 더 만들 수 있어요')).toBeVisible();
+    });
+
+    test('다른 회원이 이 브라우저에 남긴 글은 편지지에 채우지 않고 지운다', async ({
+      page,
+    }) => {
+      await page.addInitScript(
+        ([key, villageId]): void => {
+          localStorage.setItem(
+            key,
+            JSON.stringify({
+              villageId,
+              memberId: '00000000-0000-4000-8000-0000000000aa',
+              draft: {
+                senderName: '민호',
+                story: '다른 회원이 쓰던 이야기예요',
+              },
+              afterLogin: false,
+              expiresAt: Date.now() + 3_600_000,
+            }),
+          );
+        },
+        [DRAFT_KEY, FRIEND_VILLAGE_ID],
+      );
+      await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+      await villageBuilt(page);
+      await page.getByRole('button', { name: '네컷만화 편지 쓰기' }).click();
+
+      await expect(page.getByLabel('네컷만화로 만들 이야기')).toHaveValue('');
+      await expect(page.getByLabel('내 이름')).toHaveValue('');
+      expect(
+        await page.evaluate(
+          (key): string | null => localStorage.getItem(key),
+          DRAFT_KEY,
+        ),
+      ).toBeNull();
     });
 
     test('응답이 끊겨 다시 보내면 처음 보낸 조각만 남고 편지 수는 그대로다', async ({

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { isNativeApp } from '../../shared/bridge';
 import { isMswEnabled } from '../../shared/environment';
+import { getProfileViewer } from '../../domain/user/profile';
 import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
 import {
   getMyVillage,
@@ -29,7 +30,12 @@ type Visit =
   | { readonly status: 'failed'; readonly message: string }
   | { readonly status: 'creating' }
   | { readonly status: 'owner'; readonly village: Village }
-  | { readonly status: 'friend'; readonly village: Village };
+  | {
+      readonly status: 'friend';
+      readonly village: Village;
+      // 로그인하지 않았으면 null이다. 남겨 둔 글이 이 회원의 것인지 가린다.
+      readonly memberId: string | null;
+    };
 
 const NEW = 'new';
 
@@ -74,27 +80,28 @@ const VillageScreen = () => {
       }
       if (!isVillageId(villageId))
         return { status: 'failed', message: SANTA_VILLAGE_COPY.error.notFound };
-      const loggedIn = hasLoginHistory();
-      // 가입 창에서 약관에 동의하고 로그인했으면 돌아오자마자 그 동의를 남긴다.
-      if (loggedIn && readDraft(villageId)?.afterLogin)
-        await acceptRequiredTerms(controller.signal);
-      const [village, mine] = await Promise.all([
+      const [village, memberId] = await Promise.all([
         getVillage(villageId, controller.signal),
-        loggedIn ? findMyVillage() : Promise.resolve(null),
+        hasLoginHistory()
+          ? getProfileViewer(controller.signal).then(({ id }): string => id)
+          : Promise.resolve(null),
       ]);
-      return mine?.villageId === village.villageId
-        ? { status: 'owner', village: mine }
-        : { status: 'friend', village };
+      // 가입 창에서 약관에 동의하고 로그인했으면 돌아오자마자 그 동의를 남긴다.
+      if (memberId !== null && readDraft(villageId, memberId)?.afterLogin)
+        await acceptRequiredTerms(controller.signal);
+      const mine = memberId !== null ? await findMyVillage() : null;
+      if (mine?.villageId !== village.villageId)
+        return { status: 'friend', village, memberId };
+      // 자기 마을에 쓰던 글은 보낼 수 없으니 버린다.
+      if (readDraft(villageId, memberId)) {
+        dropDraft();
+        say(SANTA_VILLAGE_COPY.error.codes.SANTA_VILLAGE_OWN_VILLAGE);
+      }
+      return { status: 'owner', village: mine };
     };
     resolve()
       .then((next): void => {
-        if (!next || controller.signal.aborted) return;
-        // 자기 마을에 쓰던 글은 보낼 수 없으니 버린다.
-        if (next.status === 'owner' && readDraft(next.village.villageId)) {
-          dropDraft();
-          say(SANTA_VILLAGE_COPY.error.codes.SANTA_VILLAGE_OWN_VILLAGE);
-        }
-        setVisit(next);
+        if (next && !controller.signal.aborted) setVisit(next);
       })
       .catch((error: unknown): void => {
         if (controller.signal.aborted) return;
@@ -172,11 +179,10 @@ const VillageScreen = () => {
           setHandlers={setHandlers}
           world={world}
           village={visit.village}
+          memberId={visit.memberId}
           status={status}
           say={say}
-          onVillage={(next): void =>
-            setVisit({ status: 'friend', village: next })
-          }
+          onVillage={(next): void => setVisit({ ...visit, village: next })}
         />
       )}
     </div>

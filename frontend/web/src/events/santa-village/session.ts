@@ -23,6 +23,8 @@ export interface KeptDraft {
 
 interface StoredDraft extends KeptDraft {
   readonly villageId: string;
+  // 로그인하기 전에 쓴 글은 null이다. 로그인하고 돌아온 회원이 읽으면 그 회원의 ID를 붙인다.
+  readonly memberId: string | null;
   readonly expiresAt: number;
 }
 
@@ -34,6 +36,7 @@ const isDraft = (value: unknown): value is Draft =>
 const isStoredDraft = (value: unknown): value is StoredDraft =>
   isRecord(value) &&
   typeof value.villageId === 'string' &&
+  (value.memberId === null || typeof value.memberId === 'string') &&
   typeof value.expiresAt === 'number' &&
   typeof value.afterLogin === 'boolean' &&
   isDraft(value.draft);
@@ -52,11 +55,18 @@ export const keepDraftForLogin = (
   draft: Draft,
   now: number = Date.now(),
 ): void =>
-  store({ villageId, draft, afterLogin: true, expiresAt: now + LOGIN_WAIT_MS });
+  store({
+    villageId,
+    memberId: null,
+    draft,
+    afterLogin: true,
+    expiresAt: now + LOGIN_WAIT_MS,
+  });
 
 // 오늘 만들 수 있는 만화를 다 썼으면 다음 날이 될 때까지 글을 남겨 둔다.
 export const keepDraftUntilTomorrow = (
   villageId: VillageId,
+  memberId: string,
   draft: Draft,
   now: number = Date.now(),
 ): void => {
@@ -64,6 +74,7 @@ export const keepDraftUntilTomorrow = (
   midnight.setHours(24, 0, 0, 0);
   store({
     villageId,
+    memberId,
     draft,
     afterLogin: false,
     expiresAt: midnight.getTime(),
@@ -78,22 +89,29 @@ export const dropDraft = (): void => {
   }
 };
 
-// 기한이 지났거나 읽을 수 없는 글은 지운다. 다른 마을의 글은 그 마을에서 이어 쓰도록 둔다.
+// 기한이 지났거나 읽을 수 없는 글, 다른 회원이나 로그아웃한 회원의 글은 지운다.
+// 다른 마을의 글은 그 마을에서 이어 쓰도록 둔다. memberId는 로그인하지 않았으면 null이다.
 export const readDraft = (
   villageId: VillageId,
+  memberId: string | null,
   now: number = Date.now(),
 ): KeptDraft | null => {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (raw === null) return null;
     const value: unknown = JSON.parse(raw);
-    if (!isStoredDraft(value) || value.expiresAt <= now) {
+    if (
+      !isStoredDraft(value) ||
+      value.expiresAt <= now ||
+      (value.memberId !== null && value.memberId !== memberId)
+    ) {
       dropDraft();
       return null;
     }
-    return value.villageId === villageId
-      ? { draft: value.draft, afterLogin: value.afterLogin }
-      : null;
+    if (value.villageId !== villageId) return null;
+    if (value.memberId === null && memberId !== null)
+      store({ ...value, memberId });
+    return { draft: value.draft, afterLogin: value.afterLogin };
   } catch {
     dropDraft();
     return null;

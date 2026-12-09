@@ -24,7 +24,6 @@ import {
 } from './scene/engine/village';
 import {
   dropDraft,
-  hasLoginHistory,
   keepDraftForLogin,
   keepDraftUntilTomorrow,
   readDraft,
@@ -69,6 +68,8 @@ interface FriendViewProps {
   readonly setHandlers: VillageWorldHandle['setHandlers'];
   readonly world: VillageWorld;
   readonly village: Village;
+  // 로그인하지 않았으면 null이다.
+  readonly memberId: string | null;
   readonly status: string;
   readonly say: (text: string) => void;
   readonly onVillage: (village: Village) => void;
@@ -78,6 +79,7 @@ const FriendView = ({
   setHandlers,
   world,
   village,
+  memberId,
   status,
   say,
   onVillage,
@@ -103,8 +105,9 @@ const FriendView = ({
   // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 오늘 횟수를 다 썼으면 글을 내일까지 남긴다.
   // 그 밖의 글은 편지지를 열 때 다시 채운다.
   useEffect((): (() => void) | undefined => {
-    const kept = readDraft(village.villageId);
-    if (!kept?.afterLogin || !hasLoginHistory()) return undefined;
+    if (memberId === null) return undefined;
+    const kept = readDraft(village.villageId, memberId);
+    if (!kept?.afterLogin) return undefined;
     let active = true;
     void remainingToday().then((left): void => {
       if (!active) return;
@@ -123,13 +126,13 @@ const FriendView = ({
     return (): void => {
       active = false;
     };
-  }, [village.villageId]);
+  }, [village.villageId, memberId]);
 
   const [remaining, setRemaining] = useState<number | null>(null);
   const usageStep =
     state.step === 'browsing' || state.step === 'writing' ? state.step : null;
   useEffect((): (() => void) | undefined => {
-    if (!usageStep || !hasLoginHistory()) return undefined;
+    if (!usageStep || memberId === null) return undefined;
     let active = true;
     void remainingToday().then((left): void => {
       if (active) setRemaining(left);
@@ -137,12 +140,13 @@ const FriendView = ({
     return (): void => {
       active = false;
     };
-  }, [usageStep]);
+  }, [usageStep, memberId]);
 
   const limitedDraft = state.step === 'limited' ? state.draft : null;
   useEffect((): void => {
-    if (limitedDraft) keepDraftUntilTomorrow(village.villageId, limitedDraft);
-  }, [village.villageId, limitedDraft]);
+    if (limitedDraft && memberId !== null)
+      keepDraftUntilTomorrow(village.villageId, memberId, limitedDraft);
+  }, [village.villageId, memberId, limitedDraft]);
 
   useComicJob(state, dispatch);
 
@@ -312,7 +316,8 @@ const FriendView = ({
                   css={bigButton}
                   onClick={(): void => {
                     setLetterId(null);
-                    const kept = readDraft(village.villageId)?.draft ?? null;
+                    const kept =
+                      readDraft(village.villageId, memberId)?.draft ?? null;
                     dispatch(
                       remaining === 0
                         ? { type: 'limitReached', draft: kept }
@@ -381,11 +386,11 @@ const FriendView = ({
             dispatch({
               type: 'submit',
               draft,
-              loggedIn: hasLoginHistory(),
+              loggedIn: memberId !== null,
               idempotencyKey: crypto.randomUUID(),
               at: Date.now(),
             });
-            if (!hasLoginHistory()) return;
+            if (memberId === null) return;
             dropDraft();
             say(COPY.friend.started);
           }}
@@ -393,10 +398,10 @@ const FriendView = ({
       )}
       <JoinDialog
         open={state.step === 'joining'}
-        loggedIn={hasLoginHistory()}
+        loggedIn={memberId !== null}
         onAgree={(): void => {
           if (state.step !== 'joining') return;
-          if (!hasLoginHistory()) {
+          if (memberId === null) {
             keepDraftForLogin(village.villageId, state.draft);
             rememberLoginReturnPath(`/village/${village.villageId}`);
             void navigate('/login');
