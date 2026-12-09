@@ -38,7 +38,11 @@ const myPageItem: NavigationItem = {
   label: '프로필',
 };
 
-const BottomNavigation = () => {
+interface BottomNavigationProps {
+  readonly onActiveTabReselect?: () => void;
+}
+
+const BottomNavigation = ({ onActiveTabReselect }: BottomNavigationProps) => {
   const searchEntry = useSearchEntryAssignment();
   useSearchEntryExposure(searchEntry);
 
@@ -59,7 +63,11 @@ const BottomNavigation = () => {
   return (
     <nav css={bottomNavigationStyle}>
       {navigationItemList.map((item) => (
-        <BottomNavigationItem {...item} key={item.label} />
+        <BottomNavigationItem
+          {...item}
+          key={item.label}
+          onActiveTabReselect={onActiveTabReselect}
+        />
       ))}
     </nav>
   );

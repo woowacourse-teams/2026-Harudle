@@ -25,6 +25,16 @@
 근거를 찾을 수 없다면 구현을 진행하기 전에 사용자 또는 프론트엔드 담당자에게
 확인한다.
 
+아래 코드는 서비스 화면과 같은 기준으로 관리하지 않는다. 다른 코드를 구현할 때
+아래 코드를 따라야 할 기존 패턴의 근거로 삼지 않는다. 같은 패턴이 아래 위치에만
+있으면 새로운 방식으로 보고, 구현 전에 사용자 또는 프론트엔드 담당자에게 확인한다.
+
+- `web/src/pages/landing/`: 랜딩 화면
+- `web/src/pages/admin/`: 관리자 화면
+- `web/src/mocks/`: 개발 서버와 E2E에서만 켜는 MSW 목 서버
+- 실험이 끝나면 지울 PostHog 실험 코드. 예: `web/src/posthog/searchEntryExperiment.ts`,
+  `web/src/pages/feed/guest-trial/useGuestTrialExperiment.tsx`
+
 ## Clean-code review and intent
 
 클린코드 리뷰의 판단 기준을 이 문서에 직접 포함한다.

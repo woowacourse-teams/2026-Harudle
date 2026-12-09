@@ -1,5 +1,5 @@
 import { css } from '@emotion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import {
   Link,
   Navigate,
@@ -28,6 +28,9 @@ import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 import type { ModalHandle } from '../../shared/Modal';
 import PageHeader from '../../shared/PageHeader';
+import PullToRefresh, {
+  type PullToRefreshHandle,
+} from '../../shared/PullToRefresh';
 import VisuallyHidden from '../../shared/VisuallyHidden';
 import { theme } from '../../styles/theme';
 import ProfileEditModal from './ProfileEditModal';
@@ -40,6 +43,7 @@ import ProfileRelationshipModal, {
 import { ProfileUnavailableError } from './profileApi';
 import useMemberProfile from './useMemberProfile';
 import { PROFILE_PAGE_COPY } from './copy';
+import type { ProfileTabHandle } from './profileTabHandle';
 
 type Tab = 'feeds' | 'characters';
 
@@ -75,6 +79,7 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
   };
   // 캐시로 프로필과 그리드가 한 번에 그려지면 자식의 layout effect가 ref 연결보다 먼저 실행된다.
   // state로 받아 main이 연결된 뒤 그리드가 다시 렌더되게 해서 스크롤을 복원한다.
+  const pullToRefreshRef = useRef<PullToRefreshHandle>(null);
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(
     null,
   );
@@ -102,6 +107,7 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
             own={own}
             userId={own ? undefined : userId}
             scrollContainer={scrollContainer}
+            pullToRefreshRef={pullToRefreshRef}
           />
         </>
       )}
@@ -132,6 +138,9 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
 
   return (
     <BottomNavigationLayout
+      onActiveTabReselect={(): void =>
+        pullToRefreshRef.current?.scrollToTopAndRefresh()
+      }
       headerRight={
         hasLoginHistory ? (
           <Link
@@ -155,10 +164,12 @@ const ProfileIdentity = ({
   own,
   userId,
   scrollContainer,
+  pullToRefreshRef,
 }: {
   readonly own: boolean;
   readonly userId: string | undefined;
   readonly scrollContainer: HTMLElement | null;
+  readonly pullToRefreshRef: Ref<PullToRefreshHandle>;
 }) => {
   const { search } = useLocation();
   const [request, setRequest] = useState<ApiRequest<ProfileViewer>>(
@@ -232,6 +243,7 @@ const ProfileIdentity = ({
       userId={userId ?? viewer.id}
       viewer={viewer}
       scrollContainer={scrollContainer}
+      pullToRefreshRef={pullToRefreshRef}
       onProfileSaved={(profile): void => {
         const data: ProfileViewer = { ...viewer, editableProfile: profile };
         setViewerCache(data);
@@ -246,12 +258,14 @@ const ProfileContent = ({
   userId,
   viewer,
   scrollContainer,
+  pullToRefreshRef,
   onProfileSaved,
 }: {
   readonly own: boolean;
   readonly userId: string;
   readonly viewer: ProfileViewer;
   readonly scrollContainer: HTMLElement | null;
+  readonly pullToRefreshRef: Ref<PullToRefreshHandle>;
   readonly onProfileSaved: (profile: ProfileResponse) => void;
 }) => {
   const [params, setParams] = useSearchParams();
@@ -266,10 +280,16 @@ const ProfileContent = ({
   };
   const modalRef = useRef<ModalHandle>(null);
   const relationshipModalRef = useRef<RelationshipModalHandle>(null);
+  const activeTabRef = useRef<ProfileTabHandle>(null);
   const { request, execute, follow, toggleFollowing } = useMemberProfile(
     userId,
     viewer.id,
   );
+
+  // 상단 프로필과 지금 보고 있는 탭의 목록을 함께 다시 받는다.
+  const refresh = async (): Promise<void> => {
+    await Promise.all([execute(), activeTabRef.current?.refresh()]);
+  };
 
   if (request.status === 'loading' || request.status === 'idle')
     return <LoadingSpinner />;
@@ -296,7 +316,12 @@ const ProfileContent = ({
   const { nickname, profileImageUrl } = myProfile ?? profile;
 
   return (
-    <>
+    <PullToRefresh
+      ref={pullToRefreshRef}
+      onRefresh={refresh}
+      placement="inside-scroller"
+      loadingLabel={PROFILE_PAGE_COPY.refreshingStatus}
+    >
       <section css={[profileStyle, !own && memberProfileStyle]}>
         <div css={identityStyle}>
           <ProfileAvatar
@@ -410,11 +435,12 @@ const ProfileContent = ({
           <div css={panelStyle}>
             {tab === 'feeds' ? (
               <ProfileFeedGrid
+                ref={activeTabRef}
                 userId={userId}
                 scrollContainer={scrollContainer}
               />
             ) : (
-              <ProfileCharacters />
+              <ProfileCharacters ref={activeTabRef} />
             )}
           </div>
         </>
@@ -424,10 +450,14 @@ const ProfileContent = ({
             <span css={maskIconStyle(fourCutAlbumIcon)} />
             {PROFILE_PAGE_COPY.feeds}
           </h3>
-          <ProfileFeedGrid userId={userId} scrollContainer={scrollContainer} />
+          <ProfileFeedGrid
+            ref={activeTabRef}
+            userId={userId}
+            scrollContainer={scrollContainer}
+          />
         </section>
       )}
-    </>
+    </PullToRefresh>
   );
 };
 

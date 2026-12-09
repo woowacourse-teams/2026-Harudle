@@ -1,4 +1,5 @@
 import { css } from '@emotion/react';
+import { useEffect, useImperativeHandle, type Ref } from 'react';
 import { Link } from 'react-router';
 import ActionButton from '../../shared/ActionButton';
 import { FROM_APP_STATE } from '../../shared/appNavigation';
@@ -10,20 +11,47 @@ import { ProfileUnavailableError } from './profileApi';
 import useUserFeeds from './useUserFeeds';
 import useUserFeedsScrollRestore from './useUserFeedsScrollRestore';
 import { PROFILE_PAGE_COPY } from './copy';
+import type { ProfileTabHandle } from './profileTabHandle';
+import { useToastContext } from '../../shared/ToastContext';
 
 interface ProfileFeedGridProps {
   readonly userId: string;
   readonly scrollContainer: HTMLElement | null;
+  readonly ref?: Ref<ProfileTabHandle>;
 }
 
-const ProfileFeedGrid = ({ userId, scrollContainer }: ProfileFeedGridProps) => {
-  const { request, loadMoreRequest, execute, loadMore } = useUserFeeds(userId);
+const ProfileFeedGrid = ({
+  userId,
+  scrollContainer,
+  ref,
+}: ProfileFeedGridProps) => {
+  const {
+    request,
+    loadMoreRequest,
+    refreshRequest,
+    execute,
+    loadMore,
+    refresh,
+  } = useUserFeeds(userId);
+  const { addToast } = useToastContext();
+  useImperativeHandle(ref, (): ProfileTabHandle => ({ refresh }), [refresh]);
+
+  useEffect(() => {
+    if (refreshRequest.status === 'error') {
+      addToast(
+        { type: 'error', message: PROFILE_PAGE_COPY.refreshError },
+        2000,
+      );
+    }
+  }, [refreshRequest, addToast]);
+
   useUserFeedsScrollRestore({
     userId,
     scrollContainer,
     isListReady: request.status === 'success',
   });
   const isLoadingMore = loadMoreRequest.status === 'loading';
+  const isRefreshing = refreshRequest.status === 'loading';
   const loadMoreFailed = loadMoreRequest.status === 'error';
 
   if (request.status === 'idle' || request.status === 'loading')
@@ -84,7 +112,7 @@ const ProfileFeedGrid = ({ userId, scrollContainer }: ProfileFeedGridProps) => {
                   : PROFILE_PAGE_COPY.more
             }
             variant="secondary"
-            disabled={isLoadingMore}
+            disabled={isLoadingMore || isRefreshing}
             onClick={(): void => void loadMore()}
           />
         </div>

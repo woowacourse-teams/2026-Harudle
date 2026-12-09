@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   CategoryListResponse,
@@ -18,6 +18,7 @@ const categories: CategoryListResponse = [
 const mockGetCategoryList = jest.fn<typeof getCategoryList>();
 
 jest.mock('../../assets/icons/autorenew.svg', () => 'autorenew.svg');
+jest.mock('../../assets/icons/chevron-right.svg', () => 'chevron-right.svg');
 
 jest.mock('../../domain/category/categoryList', () => ({
   getCategoryList: (
@@ -101,5 +102,44 @@ describe('피드 카테고리 목록', () => {
     );
     expect(screen.getByRole('button', { name: '일상' })).toBeInTheDocument();
     expect(mockGetCategoryList).toHaveBeenCalledTimes(1);
+  });
+
+  it('가로로 넘칠 때 남은 방향의 화살표로 목록을 넘긴다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    render(
+      <FeedCategoryList
+        selectedCategoryId={undefined}
+        onCategoryChange={jest.fn()}
+      />,
+    );
+    const list = await screen.findByRole('list', { name: '카테고리' });
+    const scrollBy = jest.fn<HTMLElement['scrollBy']>();
+    Object.defineProperties(list, {
+      scrollWidth: { configurable: true, value: 500 },
+      clientWidth: { configurable: true, value: 200 },
+      scrollBy: { configurable: true, value: scrollBy },
+    });
+
+    // jsdom은 미디어 쿼리를 적용하지 않아 마우스 전용 화살표를 숨김으로 계산하므로 라벨로 찾는다.
+    fireEvent.scroll(list);
+    expect(
+      screen.queryByLabelText('이전 카테고리 보기'),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('다음 카테고리 보기'));
+    expect(scrollBy).toHaveBeenLastCalledWith({
+      left: 160,
+      behavior: 'smooth',
+    });
+
+    list.scrollLeft = 300;
+    fireEvent.scroll(list);
+    expect(
+      screen.queryByLabelText('다음 카테고리 보기'),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('이전 카테고리 보기'));
+    expect(scrollBy).toHaveBeenLastCalledWith({
+      left: -160,
+      behavior: 'smooth',
+    });
   });
 });

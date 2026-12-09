@@ -5,6 +5,7 @@ import { theme } from '../../styles/theme';
 import { FEED_COPY } from './copy';
 import FeedCategoryItem from './FeedCategoryItem';
 import FeedCategoryListSkeleton from './FeedCategoryListSkeleton';
+import FeedCategoryScrollList from './FeedCategoryScrollList';
 import useCategoryList from './useCategoryList';
 
 export interface FeedCategoryListProps {
@@ -49,14 +50,7 @@ const FeedCategoryList = ({
 
   return (
     <div css={feedCategoryListStyle}>
-      <ul
-        css={categoryOptionsStyle}
-        onWheel={(event): void => {
-          if (event.deltaX !== 0 || event.shiftKey || event.ctrlKey) return;
-          event.currentTarget.scrollLeft += event.deltaY;
-        }}
-        aria-label="카테고리"
-      >
+      <FeedCategoryScrollList>
         <FeedCategoryItem
           label={FEED_COPY.allCategories}
           isSelected={selectedCategoryId === undefined}
@@ -70,7 +64,7 @@ const FeedCategoryList = ({
             onSelect={() => onCategoryChange(category.id, category.name)}
           />
         ))}
-      </ul>
+      </FeedCategoryScrollList>
     </div>
   );
 };
@@ -84,20 +78,6 @@ const feedCategoryListStyle = css`
   min-width: 0;
   height: 48px;
   color: ${theme.colors.foreground.neutralMuted};
-`;
-
-const categoryOptionsStyle = css`
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  height: 48px;
-  overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 `;
 
 const categoryRetryButtonStyle = css`
