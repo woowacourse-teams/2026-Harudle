@@ -66,7 +66,7 @@ const VillageScreen = () => {
           void navigate('/login', { replace: true });
           return null;
         }
-        await acceptRequiredTerms();
+        await acceptRequiredTerms(controller.signal);
         const mine = await getMyVillage();
         if (!mine) return { status: 'creating' };
         void navigate(`/village/${mine.villageId}${search}`, { replace: true });
@@ -77,7 +77,7 @@ const VillageScreen = () => {
       const loggedIn = hasLoginHistory();
       // 가입 창에서 약관에 동의하고 로그인했으면 돌아오자마자 그 동의를 남긴다.
       if (loggedIn && readDraft(villageId)?.afterLogin)
-        await acceptRequiredTerms();
+        await acceptRequiredTerms(controller.signal);
       const [village, mine] = await Promise.all([
         getVillage(villageId, controller.signal),
         loggedIn ? findMyVillage() : Promise.resolve(null),
