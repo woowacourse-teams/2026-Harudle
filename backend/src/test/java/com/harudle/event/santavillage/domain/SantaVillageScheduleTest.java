@@ -1,6 +1,7 @@
 package com.harudle.event.santavillage.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -35,6 +36,17 @@ class SantaVillageScheduleTest {
 
         assertThat(schedule.opensAt()).isEqualTo(OffsetDateTime.parse("2026-12-20T09:00:00+09:00"));
         assertThat(schedule.closesAt()).isEqualTo(OffsetDateTime.parse("2026-12-21T09:00:00+09:00"));
+    }
+
+    @Test
+    @DisplayName("개봉 시각이 마감 시각보다 앞서지 않으면 설정을 거절해 앱이 시작하지 않는다")
+    void rejectsOpeningNotBeforeClosing() {
+        assertThatThrownBy(() -> bind(Map.of(
+                "harudle.santa-village.opens-at", "2026-12-26T00:00:00+09:00",
+                "harudle.santa-village.closes-at", "2026-12-26T00:00:00+09:00"
+        ))).hasRootCauseInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> bind(Map.of("harudle.santa-village.closes-at", "2026-12-24T00:00:00+09:00")))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
 
     private static SantaVillageSchedule bind(Map<String, String> properties) {

@@ -21,6 +21,9 @@ public record SantaVillageSchedule(
     public SantaVillageSchedule {
         opensAt = opensAt == null ? DEFAULT_OPENS_AT : opensAt;
         closesAt = closesAt == null ? DEFAULT_CLOSES_AT : closesAt;
+        if (!opensAt.isBefore(closesAt)) {
+            throw new IllegalArgumentException("산타마을 개봉 시각은 마감 시각보다 앞서야 합니다.");
+        }
     }
 
     public boolean isOpened(Instant now) {
