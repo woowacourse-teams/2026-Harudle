@@ -79,6 +79,7 @@ export type FriendEvent =
   | { readonly type: 'generationAccepted'; readonly generationId: string }
   | { readonly type: 'generationSucceeded'; readonly comic: FinishedComic }
   | { readonly type: 'generationFailed'; readonly message: string }
+  | { readonly type: 'termsRequired' }
   | { readonly type: 'choosePiece'; readonly choice: PieceChoice }
   | { readonly type: 'unchoosePiece' }
   | { readonly type: 'place'; readonly placement: Placement }
@@ -146,8 +147,9 @@ export const friendReducer = (
       return state.step === 'joining'
         ? { step: 'writing', draft: state.draft, error: null }
         : state;
+    // 로그인하고 돌아왔거나, 로그인한 채로 가입 창에서 약관에 동의했다.
     case 'resume':
-      return state.step === 'browsing'
+      return state.step === 'browsing' || state.step === 'joining'
         ? startMaking(event.draft, event.idempotencyKey, event.at)
         : state;
     case 'generationAccepted':
@@ -167,6 +169,10 @@ export const friendReducer = (
     case 'generationFailed':
       return state.step === 'making'
         ? { step: 'writing', draft: state.draft, error: event.message }
+        : state;
+    case 'termsRequired':
+      return state.step === 'making'
+        ? { step: 'joining', draft: state.draft }
         : state;
     case 'choosePiece':
       return state.step === 'making'

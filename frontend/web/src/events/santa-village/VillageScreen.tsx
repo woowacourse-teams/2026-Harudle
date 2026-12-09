@@ -14,7 +14,8 @@ import { isVillageId, type Village } from './api/types';
 import { SANTA_VILLAGE_COPY } from './copy';
 import FriendView from './FriendView';
 import OwnerView from './OwnerView';
-import { hasLoginHistory } from './session';
+import { acceptRequiredTerms, isTermsRequired } from './api/terms';
+import { dropDraft, hasLoginHistory, readDraft } from './session';
 import AppOnlyNotice from './ui/AppOnlyNotice';
 import Fab from './ui/Fab';
 import { STILL_LANDSCAPE, STILL_PORTRAIT } from './ui/loadingStill';
@@ -31,6 +32,16 @@ type Visit =
   | { readonly status: 'friend'; readonly village: Village };
 
 const NEW = 'new';
+
+// 약관 동의가 남은 회원은 친구로 본다. 편지를 보낼 때 가입 창에서 동의를 받는다.
+const findMyVillage = async (): Promise<Village | null> => {
+  try {
+    return await getMyVillage();
+  } catch (error: unknown) {
+    if (isTermsRequired(error)) return null;
+    throw error;
+  }
+};
 
 const VillageScreen = () => {
   const { villageId = NEW } = useParams();
@@ -55,6 +66,7 @@ const VillageScreen = () => {
           void navigate('/login', { replace: true });
           return null;
         }
+        await acceptRequiredTerms();
         const mine = await getMyVillage();
         if (!mine) return { status: 'creating' };
         void navigate(`/village/${mine.villageId}${search}`, { replace: true });
@@ -62,11 +74,13 @@ const VillageScreen = () => {
       }
       if (!isVillageId(villageId))
         return { status: 'failed', message: SANTA_VILLAGE_COPY.error.notFound };
+      const loggedIn = hasLoginHistory();
+      // 가입 창에서 약관에 동의하고 로그인했으면 돌아오자마자 그 동의를 남긴다.
+      if (loggedIn && readDraft(villageId)?.afterLogin)
+        await acceptRequiredTerms();
       const [village, mine] = await Promise.all([
         getVillage(villageId, controller.signal),
-        hasLoginHistory()
-          ? getMyVillage().catch((): null => null)
-          : Promise.resolve(null),
+        loggedIn ? findMyVillage() : Promise.resolve(null),
       ]);
       return mine?.villageId === village.villageId
         ? { status: 'owner', village: mine }
@@ -74,7 +88,13 @@ const VillageScreen = () => {
     };
     resolve()
       .then((next): void => {
-        if (next && !controller.signal.aborted) setVisit(next);
+        if (!next || controller.signal.aborted) return;
+        // 자기 마을에 쓰던 글은 보낼 수 없으니 버린다.
+        if (next.status === 'owner' && readDraft(next.village.villageId)) {
+          dropDraft();
+          say(SANTA_VILLAGE_COPY.error.codes.SANTA_VILLAGE_OWN_VILLAGE);
+        }
+        setVisit(next);
       })
       .catch((error: unknown): void => {
         if (controller.signal.aborted) return;
@@ -86,7 +106,7 @@ const VillageScreen = () => {
         });
       });
     return (): void => controller.abort();
-  }, [villageId, attempt, navigate, pathname, search]);
+  }, [villageId, attempt, navigate, pathname, search, say]);
 
   const village =
     visit.status === 'owner' || visit.status === 'friend'

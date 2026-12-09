@@ -67,7 +67,17 @@ export const SANTA_VILLAGE_COPY = {
     heading: '3초 만에 가입하고 보내요',
     description:
       '쓴 글은 그대로 남아 있어요. 가입하면 바로 만화를 그리기 시작해요.',
-    login: '가입하고 계속하기',
+    termsHeading: '약관에 동의하고 보내요',
+    termsDescription:
+      '쓴 글은 그대로 남아 있어요. 동의하면 바로 만화를 그리기 시작해요.',
+    consent: {
+      before: '계속하면 ',
+      terms: '이용약관',
+      and: '과 ',
+      privacy: '개인정보처리방침',
+      after: '에 동의하게 돼요',
+    },
+    login: '약관에 동의하고 계속하기',
     back: '글 고치러 돌아가기',
   },
   stopped: {

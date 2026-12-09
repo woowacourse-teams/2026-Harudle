@@ -7,6 +7,7 @@ import { getDiaryDetail } from '../../domain/diary/diaryDetail';
 import { RequestError } from '../../shared/api';
 import { DIARY_GENERATION_FAILURE_MESSAGES } from '../../shared/errorMessage';
 import { getToday } from '../../shared/utils';
+import { isTermsRequired } from './api/terms';
 import { SANTA_VILLAGE_COPY } from './copy';
 import { MAX_POLLS, POLL_MS, shouldKeepPolling } from './flow/comicPoll';
 import type { FriendEvent, FriendState } from './flow/friendFlow';
@@ -45,8 +46,12 @@ export const useComicJob = (
           });
       })
       .catch((error: unknown): void => {
-        if (active)
-          dispatch({ type: 'generationFailed', message: messageOf(error) });
+        if (!active) return;
+        dispatch(
+          isTermsRequired(error)
+            ? { type: 'termsRequired' }
+            : { type: 'generationFailed', message: messageOf(error) },
+        );
       });
     return (): void => {
       active = false;

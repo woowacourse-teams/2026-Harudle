@@ -8,6 +8,7 @@ import {
   sendLetter,
   villageErrorMessage,
 } from './api/villageApi';
+import { acceptRequiredTerms } from './api/terms';
 import { SANTA_VILLAGE_COPY } from './copy';
 import {
   friendReducer,
@@ -36,6 +37,7 @@ import {
   hintStyle,
   statusStyle,
 } from './ui/dock';
+import JoinDialog from './ui/JoinDialog';
 import LetterCard from './ui/LetterCard';
 import LetterSheet from './ui/LetterSheet';
 import Palette from './ui/Palette';
@@ -332,37 +334,33 @@ const FriendView = ({
           }}
         />
       )}
-      <PaperDialog
+      <JoinDialog
         open={state.step === 'joining'}
-        labelledBy="santa-join"
-        onClose={(): void => dispatch({ type: 'backToWriting' })}
-      >
-        <div css={centerStyle}>
-          <h2 id="santa-join">{COPY.join.heading}</h2>
-          <p>{COPY.join.description}</p>
-          <div css={stackStyle}>
-            <button
-              type="button"
-              css={primaryButton}
-              onClick={(): void => {
-                if (state.step !== 'joining') return;
-                keepDraftForLogin(village.villageId, state.draft);
-                rememberLoginReturnPath(`/village/${village.villageId}`);
-                void navigate('/login');
-              }}
-            >
-              {COPY.join.login}
-            </button>
-            <button
-              type="button"
-              css={plainButton}
-              onClick={(): void => dispatch({ type: 'backToWriting' })}
-            >
-              {COPY.join.back}
-            </button>
-          </div>
-        </div>
-      </PaperDialog>
+        loggedIn={hasLoginHistory()}
+        onAgree={(): void => {
+          if (state.step !== 'joining') return;
+          if (!hasLoginHistory()) {
+            keepDraftForLogin(village.villageId, state.draft);
+            rememberLoginReturnPath(`/village/${village.villageId}`);
+            void navigate('/login');
+            return;
+          }
+          const { draft } = state;
+          acceptRequiredTerms()
+            .then((): void =>
+              dispatch({
+                type: 'resume',
+                draft,
+                idempotencyKey: crypto.randomUUID(),
+                at: Date.now(),
+              }),
+            )
+            .catch((error: unknown): void =>
+              say(villageErrorMessage(error, COPY.error.request)),
+            );
+        }}
+        onBack={(): void => dispatch({ type: 'backToWriting' })}
+      />
       <PaperDialog
         open={state.step === 'stopped'}
         labelledBy="santa-stopped"

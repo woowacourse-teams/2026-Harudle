@@ -159,4 +159,21 @@ describe('친구 편지 흐름', () => {
       comic: { status: 'requesting', idempotencyKey: 'key-2' },
     });
   });
+
+  it('로그인한 친구에게 약관 동의가 필요하면 쓴 글을 지닌 채 가입 창으로 가고, 동의하면 다시 그린다', () => {
+    const joining = run(...writeAndSubmit(true), { type: 'termsRequired' });
+    expect(joining).toEqual({ step: 'joining', draft });
+    expect(
+      friendReducer(joining, {
+        type: 'resume',
+        draft,
+        idempotencyKey: 'key-3',
+        at: 2,
+      }),
+    ).toMatchObject({
+      step: 'making',
+      draft,
+      comic: { status: 'requesting', idempotencyKey: 'key-3' },
+    });
+  });
 });
