@@ -12,6 +12,7 @@ import { notificationHandlers } from './notificationHandlers';
 import { villageHandlers } from '../events/santa-village/mocks/villageHandlers';
 
 export const worker = setupWorker(
+  ...villageHandlers,
   ...adminModerationHandlers,
   ...adminPostcardHandlers,
   ...guestFeedTrialHandlers,
@@ -22,5 +23,4 @@ export const worker = setupWorker(
   ...characterHandlers,
   ...notificationHandlers,
   ...profileHandlers,
-  ...villageHandlers,
 );

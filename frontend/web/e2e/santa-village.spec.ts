@@ -1,9 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { AUTHENTICATED_STORAGE_STATE } from './auth';
+import {
+  MOCK_SCENARIO_HEADER,
+  MOCK_SCENARIOS,
+} from '../src/mocks/mockScenarios';
+import { SANTA_VILLAGE_SCENARIOS } from '../src/events/santa-village/mocks/villageScenarios';
 
 // 목 서버가 심어 둔 마을이다. 내 마을에는 편지가 4통 있다.
 const MY_VILLAGE_ID = '5a17a000-0000-4000-8000-000000000001';
 const FRIEND_VILLAGE_ID = '5a17a000-0000-4000-8000-000000000002';
+const STORY = '올해 겨울에 같이 눈사람 만들고 코코아 마신 날';
+const DRAFT_KEY = 'harudle.santa-village-draft';
 
 const villageBuilt = async (page: Page): Promise<void> => {
   await page.waitForFunction(
@@ -21,7 +28,7 @@ const villageBuilt = async (page: Page): Promise<void> => {
 };
 
 // 편지함은 편지가 모이는 곳을 눌러 연다. 그 발치에 붙은 편지 수 표시 바로 위를 누른다.
-const openMailbox = async (page: Page): Promise<void> => {
+const tapMain = async (page: Page): Promise<void> => {
   const badge = page.locator('.village-badges div').first();
   await expect(badge).toBeVisible();
   const box = await badge.boundingBox();
@@ -29,39 +36,225 @@ const openMailbox = async (page: Page): Promise<void> => {
   await page.mouse.click(box.x + box.width / 2, box.y - 40);
 };
 
+// 마을 좌표를 화면 좌표로 바꾼다. 장면이 띄워 둔 카메라를 쓴다.
+const screenOf = async (
+  page: Page,
+  x: number,
+  z: number,
+): Promise<{ x: number; y: number }> =>
+  page.evaluate(
+    ([px, pz]): { x: number; y: number } => {
+      const papercraft: unknown = Reflect.get(window, '__papercraft');
+      const camera: unknown =
+        typeof papercraft === 'object' && papercraft !== null
+          ? Reflect.get(papercraft, 'camera')
+          : null;
+      if (typeof camera !== 'object' || camera === null)
+        throw new Error('장면 카메라가 없어요.');
+      const position: unknown = Reflect.get(camera, 'position');
+      if (typeof position !== 'object' || position === null)
+        throw new Error('카메라 위치가 없어요.');
+      const Vector: unknown = Reflect.get(position, 'constructor');
+      if (typeof Vector !== 'function')
+        throw new Error('벡터를 만들 수 없어요.');
+      const point: unknown = Reflect.construct(Vector, [px, 1, pz]);
+      const projected: unknown = Reflect.apply(
+        Reflect.get(Object(point), 'project'),
+        point,
+        [camera],
+      );
+      const canvas = [...document.querySelectorAll('canvas')].sort(
+        (a, b): number =>
+          b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight,
+      )[0];
+      const rect = canvas.getBoundingClientRect();
+      const nx = Number(Reflect.get(Object(projected), 'x'));
+      const ny = Number(Reflect.get(Object(projected), 'y'));
+      return {
+        x: rect.left + (nx * 0.5 + 0.5) * rect.width,
+        y: rect.top + (-ny * 0.5 + 0.5) * rect.height,
+      };
+    },
+    [x, z],
+  );
+
+const writeLetter = async (page: Page): Promise<void> => {
+  await page.getByRole('button', { name: '네컷만화 편지 쓰기' }).click();
+  await page.getByLabel('네컷만화로 만들 이야기').fill(STORY);
+  await page.getByLabel('내 이름').fill('유나');
+  await page.getByRole('button', { name: '만화 그리기 시작' }).click();
+};
+
+const placeSnowman = async (page: Page): Promise<void> => {
+  await page.getByRole('button', { name: '눈사람', exact: true }).click();
+  await page.getByRole('button', { name: '대', exact: true }).click();
+  await page.getByRole('button', { name: '여기에 놓기' }).click();
+};
+
+const drawing = /산타가 네컷만화를 그리고 있어요|네컷만화를 다 그렸어요/;
+
 test.describe('산타마을', () => {
   test.setTimeout(180_000);
+  test.use({ viewport: { width: 390, height: 800 } });
 
-  test('친구는 편지를 쓰고 가입한 뒤 돌아와 조각을 놓아 보낸다', async ({
+  test('친구는 편지를 쓰고, 새 탭에서 로그인을 마쳐도 쓴 글로 돌아와 조각을 놓아 보낸다', async ({
     page,
+    context,
   }) => {
     await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
     await villageBuilt(page);
+    await writeLetter(page);
 
-    await page.getByRole('button', { name: '네컷만화 편지 쓰기' }).click();
-    await page
-      .getByLabel('네컷만화로 만들 이야기')
-      .fill('올해 겨울에 같이 눈사람 만들고 코코아 마신 날');
-    await page.getByLabel('내 이름').fill('유나');
-    await page.getByRole('button', { name: '만화 그리기 시작' }).click();
-    await page.getByRole('button', { name: '가입하고 계속하기' }).click();
-
+    const join = page.getByRole('dialog', { name: '3초 만에 가입하고 보내요' });
+    await expect(join).toContainText(
+      '계속하면 이용약관과 개인정보처리방침에 동의하게 돼요',
+    );
+    await expect(join.getByRole('link', { name: '이용약관' })).toHaveAttribute(
+      'href',
+      '/legal/terms',
+    );
+    await join
+      .getByRole('button', { name: '약관에 동의하고 계속하기' })
+      .click();
     await expect(page).toHaveURL('/login');
-    await page.getByRole('button', { name: '카카오로 계속하기' }).click();
-    await expect(page).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
-    await villageBuilt(page);
-    await expect(
-      page.getByText(/산타가 네컷만화를 그리고 있어요|네컷만화를 다 그렸어요/),
-    ).toBeVisible();
 
-    await page.getByRole('button', { name: '눈사람', exact: true }).click();
-    await page.getByRole('button', { name: '대', exact: true }).click();
-    await page.getByRole('button', { name: '여기에 놓기' }).click();
+    // 카카오 로그인이 새 탭에서 끝나는 경우다. 탭마다 따로인 sessionStorage에는 기대지 않는다.
+    const loginTab = await context.newPage();
+    await page.close();
+    await loginTab.goto('/login');
+    await loginTab.getByRole('button', { name: '카카오로 계속하기' }).click();
+    await expect(loginTab).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(loginTab);
+    await expect(loginTab.getByText(drawing)).toBeVisible();
 
-    const sent = page.getByRole('dialog', { name: '네컷 편지를 보냈어요' });
+    await placeSnowman(loginTab);
+    const sent = loginTab.getByRole('dialog', { name: '네컷 편지를 보냈어요' });
     await expect(sent).toBeVisible({ timeout: 40_000 });
     await expect(sent.getByRole('img')).toBeVisible();
     await expect(sent).toContainText('연준의 마을에 놓였어요');
+    expect(
+      await loginTab.evaluate(
+        (key): string | null => localStorage.getItem(key),
+        DRAFT_KEY,
+      ),
+    ).toBeNull();
+  });
+
+  test('약관 동의가 필요한 친구는 돌아오자마자 필수 약관이 수락되고 그 자리에서 이어 간다', async ({
+    page,
+  }) => {
+    await page.setExtraHTTPHeaders({
+      [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.agreementRequired,
+    });
+    const accepted: unknown[] = [];
+    page.on('request', (request): void => {
+      if (
+        new URL(request.url()).pathname === '/api/v1/me/agreements' &&
+        request.method() === 'PUT'
+      )
+        accepted.push(request.postDataJSON());
+    });
+
+    await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(page);
+    await writeLetter(page);
+    await page
+      .getByRole('button', { name: '약관에 동의하고 계속하기' })
+      .click();
+    await page.getByRole('button', { name: '카카오로 계속하기' }).click();
+
+    await expect(page).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(page);
+    await expect(page.getByText(drawing)).toBeVisible();
+    expect(accepted).toEqual([
+      expect.objectContaining({ accepted: true, ageConfirmed: true }),
+    ]);
+  });
+
+  test('오늘 횟수를 다 쓴 채 로그인하고 돌아오면 안내하고 쓴 글을 내일까지 남긴다', async ({
+    page,
+  }) => {
+    await page.setExtraHTTPHeaders({
+      [MOCK_SCENARIO_HEADER]: SANTA_VILLAGE_SCENARIOS.generationLimit,
+    });
+    await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(page);
+    await writeLetter(page);
+    await page
+      .getByRole('button', { name: '약관에 동의하고 계속하기' })
+      .click();
+    await page.getByRole('button', { name: '카카오로 계속하기' }).click();
+    await expect(page).toHaveURL(`/village/${FRIEND_VILLAGE_ID}`);
+
+    const notice = page.getByRole('dialog', {
+      name: '오늘은 네컷만화를 다 만들었어요',
+    });
+    await expect(notice).toContainText('내일 다시 써 주세요.');
+    await expect(notice).toContainText('쓴 글은 내일까지 남겨 둘게요');
+    const kept = await page.evaluate(
+      (key): string | null => localStorage.getItem(key),
+      DRAFT_KEY,
+    );
+    expect(kept).toContain(STORY);
+    expect(kept).toContain('"afterLogin":false');
+  });
+
+  test.describe('로그인한 친구', () => {
+    test.use({ storageState: AUTHENTICATED_STORAGE_STATE });
+
+    test('오늘 횟수가 0이면 편지지 대신 안내를 보여 준다', async ({ page }) => {
+      await page.setExtraHTTPHeaders({
+        [MOCK_SCENARIO_HEADER]: SANTA_VILLAGE_SCENARIOS.generationLimit,
+      });
+      const usage = page.waitForResponse(
+        (response): boolean =>
+          new URL(response.url()).pathname === '/api/v1/me/generation-usage',
+      );
+      await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+      await villageBuilt(page);
+      await usage;
+      await page.getByRole('button', { name: '네컷만화 편지 쓰기' }).click();
+
+      await expect(
+        page.getByRole('dialog', { name: '오늘은 네컷만화를 다 만들었어요' }),
+      ).toContainText('내일 다시 써 주세요.');
+      await expect(page.getByLabel('네컷만화로 만들 이야기')).toHaveCount(0);
+    });
+
+    test('편지지에 오늘 남은 횟수를 보여 준다', async ({ page }) => {
+      await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+      await villageBuilt(page);
+      await page.getByRole('button', { name: '네컷만화 편지 쓰기' }).click();
+      await expect(page.getByText('오늘 3번 더 만들 수 있어요')).toBeVisible();
+    });
+
+    test('받아 주지 않는 마을이면 안내 후 편지 쓰기를 끝낸다', async ({
+      page,
+    }) => {
+      await page.setExtraHTTPHeaders({
+        [MOCK_SCENARIO_HEADER]: SANTA_VILLAGE_SCENARIOS.sendBlocked,
+      });
+      await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+      await villageBuilt(page);
+      await writeLetter(page);
+      await expect(page.getByText(drawing)).toBeVisible();
+      await placeSnowman(page);
+
+      const stopped = page.getByRole('dialog', {
+        name: '편지를 보내지 못했어요',
+      });
+      await expect(stopped).toContainText(
+        '지금은 이 마을에 편지를 보낼 수 없어요.',
+        { timeout: 40_000 },
+      );
+      await stopped.getByRole('button', { name: '닫기' }).click();
+      await expect(
+        page.getByRole('button', { name: '네컷만화 편지 쓰기' }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: '여기에 놓기' }),
+      ).toHaveCount(0);
+    });
   });
 
   test.describe('마을 주인', () => {
@@ -70,7 +263,7 @@ test.describe('산타마을', () => {
     test('12월 25일 전에는 봉한 편지만 본다', async ({ page }) => {
       await page.goto(`/village/${MY_VILLAGE_ID}`);
       await villageBuilt(page);
-      await openMailbox(page);
+      await tapMain(page);
 
       const mailbox = page.getByRole('dialog', { name: /편지함 4통/ });
       await expect(mailbox).toBeVisible();
@@ -84,13 +277,87 @@ test.describe('산타마을', () => {
     test('편지가 열리면 네컷만화를 한 장씩 넘겨 본다', async ({ page }) => {
       await page.goto(`/village/${MY_VILLAGE_ID}?opened`);
       await villageBuilt(page);
-      await openMailbox(page);
+      await tapMain(page);
 
       const mailbox = page.getByRole('dialog', { name: /편지함 4통/ });
       await expect(mailbox.getByRole('img', { name: /네컷만화/ })).toHaveCount(
         4,
       );
       await expect(mailbox.getByText(/12월 25일에 열려요/)).toHaveCount(0);
+    });
+
+    test('앱에서 /village/new로 마을을 만든다', async ({ page }) => {
+      await page.goto('/village/new?app&fresh');
+      await villageBuilt(page);
+      await page
+        .getByRole('group', { name: '편지가 모이는 곳' })
+        .getByRole('button', { name: '눈사람' })
+        .click();
+      await page.getByRole('button', { name: '이 마을로 시작하기' }).click();
+
+      await expect(page).toHaveURL(`/village/${MY_VILLAGE_ID}`);
+      await expect(page.getByText(/마을이 생겼어요/)).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: '내 마을 공유하기' }),
+      ).toBeVisible();
+    });
+
+    test('옮기고 돌린 자리는 저장되고 새로고침해도 남는다', async ({
+      page,
+    }) => {
+      await page.goto(`/village/${MY_VILLAGE_ID}`);
+      await villageBuilt(page);
+      await page.getByRole('button', { name: '마을 편집' }).click();
+
+      // 목 마을의 서아가 놓은 눈사람을 끌어 옮긴다.
+      const from = await screenOf(page, -6.92, -1.5);
+      await page.mouse.click(from.x, from.y);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let step = 1; step <= 20; step += 1)
+        await page.mouse.move(from.x + step * 4, from.y + step * 6);
+      await page.mouse.up();
+      await page.getByRole('button', { name: '완료' }).click();
+
+      await tapMain(page);
+      const turn = page.getByRole('button', { name: '오른쪽으로 돌리기' });
+      await turn.click();
+      await turn.click();
+      await page.getByRole('button', { name: '완료' }).click();
+
+      const patch = page.waitForResponse(
+        (response): boolean =>
+          response.request().method() === 'PATCH' &&
+          new URL(response.url()).pathname === '/api/v1/santa-villages/me',
+      );
+      await page.getByRole('button', { name: '편집 끝' }).click();
+      const saved: unknown = await (await patch).json();
+      const sent: unknown = (await patch).request().postDataJSON();
+      expect(sent).toMatchObject({
+        main: { kind: 'teddy' },
+        placements: expect.arrayContaining([
+          expect.objectContaining({
+            letterId: '5a17a000-0000-4000-8000-000000000101',
+          }),
+        ]),
+      });
+
+      const reloaded = page.waitForResponse(
+        (response): boolean =>
+          response.request().method() === 'GET' &&
+          new URL(response.url()).pathname === '/api/v1/santa-villages/me',
+      );
+      await page.reload();
+      const after: unknown = await (await reloaded).json();
+      expect(after).toEqual(saved);
+      expect(after).not.toMatchObject({ main: { yaw: 0.22 } });
+      expect(after).toMatchObject({
+        pieces: expect.not.arrayContaining([
+          expect.objectContaining({
+            placement: expect.objectContaining({ x: -6.92, z: -1.5 }),
+          }),
+        ]),
+      });
     });
   });
 });

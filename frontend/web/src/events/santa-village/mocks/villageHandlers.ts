@@ -10,6 +10,7 @@ import {
   type MainPiece,
   type Placement,
 } from '../api/types';
+import { MOCK_SCENARIO_HEADER } from '../../../mocks/mockScenarios';
 import {
   CLOSES_AT,
   COMIC_IMAGES,
@@ -17,9 +18,11 @@ import {
   mockVillages,
   MY_VILLAGE_ID,
   OPENS_AT,
+  saveMockVillages,
   toVillage,
   type MockVillage,
 } from './villageMockState';
+import { SANTA_VILLAGE_SCENARIOS } from './villageScenarios';
 
 const failure = (request: Request, status: number, code: string): Response =>
   HttpResponse.json(
@@ -80,10 +83,33 @@ const isMainPiece = (value: unknown): value is MainPiece =>
   isLook(value.look) &&
   typeof value.yaw === 'number';
 
+const scenarioIs = (request: Request, scenario: string): boolean =>
+  request.headers.get(MOCK_SCENARIO_HEADER) === scenario;
+
 const readJson = async (request: Request): Promise<unknown> =>
   request.json().catch((): null => null);
 
+// 하루들 공용 목보다 앞에 등록한다. 상황 헤더가 없으면 공용 목으로 넘긴다.
 export const villageHandlers = [
+  http.get(
+    '/api/v1/me/generation-usage',
+    ({ request }): Response | undefined =>
+      scenarioIs(request, SANTA_VILLAGE_SCENARIOS.generationLimit)
+        ? HttpResponse.json({
+            usageDate: new Date().toISOString().slice(0, 10),
+            usedCount: 3,
+            limitCount: 3,
+            remainingCount: 0,
+          })
+        : undefined,
+  ),
+
+  http.post('/api/v1/diaries', ({ request }): Response | undefined =>
+    scenarioIs(request, SANTA_VILLAGE_SCENARIOS.generationLimit)
+      ? failure(request, 429, 'DAILY_GENERATION_LIMIT_EXCEEDED')
+      : undefined,
+  ),
+
   http.get(
     '/api/v1/public/santa-villages/:villageId',
     async ({ request, params }): Promise<Response> => {
@@ -125,6 +151,7 @@ export const villageHandlers = [
         main: body.main,
         letters: [],
       };
+      saveMockVillages();
       return HttpResponse.json(toVillage(mockVillages.mine), { status: 201 });
     },
   ),
@@ -168,6 +195,7 @@ export const villageHandlers = [
         );
         if (letter) letter.placement = placement;
       }
+      saveMockVillages();
       return HttpResponse.json(toVillage(village));
     },
   ),
@@ -182,6 +210,8 @@ export const villageHandlers = [
       if (!village) return failure(request, 404, SANTA_VILLAGE_ERROR.NOT_FOUND);
       if (village === mockVillages.mine)
         return failure(request, 403, SANTA_VILLAGE_ERROR.OWN_VILLAGE);
+      if (scenarioIs(request, SANTA_VILLAGE_SCENARIOS.sendBlocked))
+        return failure(request, 403, SANTA_VILLAGE_ERROR.BLOCKED);
       const body = await readJson(request);
       if (
         !isRecord(body) ||
@@ -242,6 +272,7 @@ export const villageHandlers = [
         createdAt: new Date().toISOString(),
         seen: false,
       });
+      saveMockVillages();
       return respond(letterId);
     },
   ),
@@ -285,6 +316,7 @@ export const villageHandlers = [
       const denied = unauthorized(request);
       if (denied) return denied;
       for (const letter of myVillage()?.letters ?? []) letter.seen = true;
+      saveMockVillages();
       return new HttpResponse(null, { status: 204 });
     },
   ),
