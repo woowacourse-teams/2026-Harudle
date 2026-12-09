@@ -229,7 +229,6 @@ const spin = keyframes`
   to { transform: rotate(360deg); }
 `;
 
-// 기다리는 동안 흐린 마을 사진 위에 스피너만 둔다. 다 세워지면 사진이 걷히며 진짜 마을에 초점이 맞는다.
 const loaderStyle = css`
   position: fixed;
   inset: 0;

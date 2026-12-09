@@ -10,7 +10,6 @@ interface PaletteProps {
   readonly onPick: (kind: PieceKind) => void;
 }
 
-// 조각 줄: 스크롤 막대 없이 옆으로 민다. 양 끝을 흐려 더 있다는 것을 알리고, 세워 둔 조각은 빨간 테두리로 표시한다.
 const Palette = ({ current, onPick }: PaletteProps) => (
   <div
     role="group"

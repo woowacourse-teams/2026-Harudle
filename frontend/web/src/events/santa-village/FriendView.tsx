@@ -73,7 +73,6 @@ const FriendView = ({
   const [now, setNow] = useState((): number => Date.now());
   const owner = village.ownerNickname ?? COPY.ownerFallback;
 
-  // 가입하고 돌아오면 남겨 둔 글로 바로 만화를 그리기 시작한다.
   useEffect((): void => {
     const draft = takeDraft(village.villageId);
     if (!draft) return;
@@ -122,7 +121,6 @@ const FriendView = ({
     return (): void => clearInterval(timer);
   }, [making]);
 
-  // 만화와 조각이 모두 준비되면 편지를 보낸다.
   const sending = state.step === 'sending' ? state : null;
   useEffect((): (() => void) | undefined => {
     if (!sending) return undefined;

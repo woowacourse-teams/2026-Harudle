@@ -13,7 +13,6 @@ interface FabProps {
   readonly onSaved: (message: string) => void;
 }
 
-// 떠 있는 단추: 사진 찍기(지금 보이는 모습 그대로, 글 없이)와 바람 불기(종이가 잠깐 누웠다가 다시 일어난다).
 const Fab = ({ world, onSaved }: FabProps) => {
   const [flash, setFlash] = useState(0);
   const [calm, setCalm] = useState(true);

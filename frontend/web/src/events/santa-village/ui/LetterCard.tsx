@@ -8,7 +8,6 @@ interface LetterCardProps {
   readonly children?: ReactNode;
 }
 
-// 마을의 편지 조각을 누르면 제목 아래에 보낸 사람과 편지 소식을 띄운다.
 const LetterCard = ({ heading, body, children }: LetterCardProps) => (
   <div css={letterStyle}>
     <b>{heading}</b>

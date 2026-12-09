@@ -76,7 +76,6 @@ const OwnerView = ({
     if (village) loadMailbox();
   }, [village, loadMailbox]);
 
-  // 장면은 이 흐름의 상태를 그대로 비춘다.
   useEffect((): void => {
     if (state.step === 'creating') {
       world.setMode('create');
@@ -185,7 +184,6 @@ const OwnerView = ({
   const closeMailbox = (): void => {
     dispatch({ type: 'close' });
     if (newCount === 0) return;
-    // 편지함을 한 번 열어 본 편지는 읽은 것으로 바꾼다.
     markLettersSeen()
       .then(loadMailbox)
       .catch((): void => {});

@@ -20,7 +20,6 @@ export const PAPER = {
   font: 'Pretendard, system-ui, -apple-system, sans-serif',
 } as const;
 
-// 큰 단추에 입히는 붉은 종이 결. 마을 조각과 같은 종이로 찍는다.
 export const PAPER_RED_URL = paperRedUrl();
 
 export const glass = css`
@@ -75,7 +74,6 @@ export const plainButton = css`
   text-decoration: underline;
 `;
 
-// 두꺼운 붉은 카드 한 장. 잘린 가장자리와 두께를 갖고, 누르면 카드처럼 눌린다.
 export const bigButton = css`
   appearance: none;
   display: flex;
@@ -139,7 +137,6 @@ interface PaperCanvasProps {
   readonly className?: string;
 }
 
-// 엔진이 종이 인쇄로 찍은 캔버스를 그대로 붙인다. draw가 바뀔 때만 다시 찍는다.
 export const PaperCanvas = ({ draw, className }: PaperCanvasProps) => {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect((): void => {

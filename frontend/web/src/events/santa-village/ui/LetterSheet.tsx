@@ -24,7 +24,6 @@ interface LetterSheetProps {
   readonly onSubmit: (draft: Draft) => void;
 }
 
-// 줄 그어진 편지지 한 장. 이야기를 쓰고 아래에 이름을 적는다.
 const LetterSheet = ({
   open,
   owner,

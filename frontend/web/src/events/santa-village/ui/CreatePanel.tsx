@@ -21,7 +21,6 @@ interface CreatePanelProps {
   readonly onStart: () => void;
 }
 
-// 마을 만들기: 아래에 붙는 판. 고르는 대로 위의 마을 한가운데에 바로 선다.
 const CreatePanel = ({
   main,
   saving,

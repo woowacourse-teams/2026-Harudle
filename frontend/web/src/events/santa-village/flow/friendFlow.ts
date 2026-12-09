@@ -11,7 +11,6 @@ export interface FinishedComic {
   readonly imageUrl: string;
 }
 
-// 만화는 생성 접수 전(generationId 없음), 그리는 중, 완성 순서로만 나아간다.
 export type ComicJob =
   | {
       readonly status: 'requesting';

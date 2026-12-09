@@ -5,7 +5,6 @@ import { card, PAPER, primaryButton } from './paper';
 
 const COPY = SANTA_VILLAGE_COPY.appOnly;
 
-// 마을은 앱에서만 만든다. 스토어를 알 수 없는 기기에서는 두 스토어를 모두 보여 준다.
 const AppOnlyNotice = () => {
   const store = getAppStore();
   const stores = store ? [store] : [APP_STORES.ios, APP_STORES.android];

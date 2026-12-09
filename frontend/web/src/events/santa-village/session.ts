@@ -26,7 +26,6 @@ const isStoredDraft = (value: unknown): value is StoredDraft =>
   'story' in value &&
   typeof value.story === 'string';
 
-// 가입하러 가는 동안 친구가 쓴 글을 이 탭에만 남긴다.
 export const keepDraft = (villageId: VillageId, draft: Draft): void => {
   try {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ villageId, ...draft }));

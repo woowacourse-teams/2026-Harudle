@@ -19,7 +19,6 @@ interface MailboxDialogProps {
   readonly onFocus: (letterId: LetterId) => void;
 }
 
-// 25일 전에는 밀랍으로 봉한 봉투가 두 줄로 놓이고, 25일부터는 편지를 한 장씩 옆으로 넘겨 본다.
 const MailboxDialog = ({
   open,
   owner,

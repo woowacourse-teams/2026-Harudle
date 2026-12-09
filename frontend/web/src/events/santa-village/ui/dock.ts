@@ -1,7 +1,6 @@
 import { css } from '@emotion/react';
 import { card, glass, PAPER, paperButton, primaryButton } from './paper';
 
-// 아래쪽 조작: 한 판에 몰아 두지 않고 따로 띄운다. 글과 작은 단추는 마을이 비치는 유리 조각, 큰 단추는 혼자 선다.
 export const dockStyle = css`
   position: fixed;
   left: 50%;

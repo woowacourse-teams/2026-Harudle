@@ -11,7 +11,6 @@ interface OptionRowProps {
   readonly onChoose: (value: LookValue) => void;
 }
 
-// 색은 견본 동그라미로, 나머지 선택은 글자 단추로 한 줄에 늘어놓는다.
 const OptionRow = ({
   label,
   swatch,

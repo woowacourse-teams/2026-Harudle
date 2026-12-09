@@ -10,7 +10,6 @@ interface SantaCornerProps {
   readonly stage: number;
 }
 
-// 만화를 그리는 동안 화면 구석에 산타가 나와 어디까지 그렸는지 알려 준다. 조각을 고르고 놓는 일을 가리지 않는다.
 const SantaCorner = ({ stage }: SantaCornerProps) => {
   const total = COPY.steps.length;
   const done = stage >= total;
