@@ -1,5 +1,5 @@
 import { css } from '@emotion/react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Route, Routes, useMatch } from 'react-router';
 
 import AgreementRoute from './AgreementRoute';
@@ -29,6 +29,11 @@ import SettingPage from './pages/setting/SettingPage';
 import type { NativePushControls } from './domain/push/NativePushRegistration';
 import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
 import DiaryGenerationNotice from './shared/DiaryGenerationNotice';
+import LoadingSpinner from './shared/LoadingSpinner';
+
+const SantaVillageRoutes = lazy(
+  () => import('./events/santa-village/SantaVillageRoutes'),
+);
 
 const App = () => {
   const [push, setPush] = useState<NativePushControls | null>(null);
@@ -65,6 +70,14 @@ const App = () => {
         {/* 모든 서비스 화면은 세션 복원 후 약관 동의를 확인한다. */}
         <Route element={<PublicFeedRoute onPushChange={setPush} />}>
           <Route path="/campus/connect" element={<CampusConnectPage />} />
+          <Route
+            path="/village/*"
+            element={
+              <Suspense fallback={<LoadingSpinner />}>
+                <SantaVillageRoutes />
+              </Suspense>
+            }
+          />
           <Route element={<AgreementRoute />}>
             <Route path="/" element={<FeedPage />} />
             <Route path="/search" element={<SearchPage />} />
