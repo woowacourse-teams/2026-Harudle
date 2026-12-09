@@ -1,0 +1,153 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { isVillageId, type Mailbox, type Village } from '../api/types';
+import { getMailbox, getMyVillage } from '../api/villageApi';
+import { isNativeApp } from '../../../shared/bridge';
+import SantaVillageEntry from './SantaVillageEntry';
+
+jest.mock('react-router', () => ({
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: ReactNode;
+  }) => <a href={to}>{children}</a>,
+}));
+jest.mock('../api/villageApi', () => ({
+  getMyVillage: jest.fn(),
+  getMailbox: jest.fn(),
+}));
+jest.mock('../../../shared/bridge', () => ({ isNativeApp: jest.fn() }));
+jest.mock('./village.webp', () => 'village.webp');
+jest.mock('./mailbox.webp', () => 'mailbox.webp');
+jest.mock('../../../assets/icons/arrow-right.svg', () => 'arrow.svg');
+jest.mock('../../../assets/icons/bottom-sheet-close.svg', () => 'close.svg');
+jest.mock('../../../assets/icons/event-available.svg', () => 'calendar.svg');
+jest.mock('../../../assets/icons/feed-category-chevron.svg', () => 'c.svg');
+jest.mock('../../../assets/icons/chevron-right.svg', () => 'chevron.svg');
+
+const mockGetMyVillage = jest.mocked(getMyVillage);
+const mockGetMailbox = jest.mocked(getMailbox);
+const mockIsNativeApp = jest.mocked(isNativeApp);
+
+const FOLD_KEY = 'harudle.santa-village-entry';
+const VILLAGE_ID = '5a17a000-0000-4000-8000-000000000001';
+if (!isVillageId(VILLAGE_ID)) throw new Error('마을 ID 형식이 잘못됐어요.');
+
+const VILLAGE: Village = {
+  villageId: VILLAGE_ID,
+  ownerNickname: '유나',
+  main: { kind: 'teddy', look: {}, yaw: 0 },
+  pieces: [],
+  letterCount: 3,
+  opensAt: '2026-12-25T00:00:00+09:00',
+  closesAt: '2026-12-31T23:59:59+09:00',
+};
+const SEALED_MAILBOX: Mailbox = {
+  opened: false,
+  opensAt: VILLAGE.opensAt,
+  letters: [],
+};
+
+const logIn = (): void => {
+  localStorage.setItem('harudle.has-completed-oauth', 'true');
+};
+
+const renderEntry = (): void => {
+  render(
+    <ul>
+      <SantaVillageEntry />
+    </ul>,
+  );
+};
+
+beforeEach((): void => {
+  localStorage.clear();
+  mockIsNativeApp.mockReturnValue(true);
+  mockGetMyVillage.mockResolvedValue(null);
+  mockGetMailbox.mockResolvedValue(SEALED_MAILBOX);
+  HTMLDialogElement.prototype.showModal = function showModal(): void {
+    this.setAttribute('open', '');
+  };
+});
+
+describe('산타마을 홈 카드', () => {
+  it('로그인하지 않았으면 내 마을을 묻지 않고 앱에서는 만들기 화면으로 보낸다', () => {
+    renderEntry();
+
+    expect(screen.getByRole('link', { name: /마을 만들기/ })).toHaveAttribute(
+      'href',
+      '/village/new',
+    );
+    expect(mockGetMyVillage).not.toHaveBeenCalled();
+  });
+
+  it('웹에서 누르면 앱 설치 안내 시트를 연다', async () => {
+    mockIsNativeApp.mockReturnValue(false);
+    renderEntry();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /앱에서 마을 만들기/ }),
+    );
+
+    const sheet = screen.getByRole('dialog');
+    expect(sheet).toHaveAttribute('open');
+    expect(sheet).toHaveTextContent('산타마을은 하루들 앱에서 만들 수 있어요');
+    expect(
+      screen.getAllByRole('link', { name: /에서 받기|하루들 앱 받기/ }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('내 마을을 불러오지 못하면 마을이 없는 카드로 보여 준다', async () => {
+    logIn();
+    mockGetMyVillage.mockRejectedValue(new Error('network'));
+    renderEntry();
+
+    expect(
+      await screen.findByRole('link', { name: /마을 만들기/ }),
+    ).toHaveAttribute('href', '/village/new');
+  });
+
+  it('마을 주인은 새 편지 수와 함께 내 마을로 간다', async () => {
+    logIn();
+    mockGetMyVillage.mockResolvedValue(VILLAGE);
+    renderEntry();
+
+    const link = await screen.findByRole('link', { name: /내 산타마을 보기/ });
+    expect(link).toHaveAttribute('href', `/village/${VILLAGE_ID}`);
+    expect(link).toHaveTextContent('편지 3통이 쌓였어요');
+  });
+
+  it('카드를 접으면 띠로 남고, 마을이 없으면 띠도 닫을 수 있다', async () => {
+    renderEntry();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: '산타마을 카드 접기' }),
+    );
+    expect(screen.getByRole('link', { name: /산타마을 만들기/ })).toBeVisible();
+    expect(localStorage.getItem(FOLD_KEY)).toBe('band');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: '산타마을 안내 닫기' }),
+    );
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    expect(localStorage.getItem(FOLD_KEY)).toBe('hidden');
+  });
+
+  it('마을 주인은 띠를 닫을 수 없고, 전에 닫았어도 띠가 남는다', async () => {
+    logIn();
+    localStorage.setItem(FOLD_KEY, 'hidden');
+    mockGetMyVillage.mockResolvedValue(VILLAGE);
+    renderEntry();
+
+    expect(
+      await screen.findByRole('link', { name: /내 산타마을/ }),
+    ).toHaveAttribute('href', `/village/${VILLAGE_ID}`);
+    expect(
+      screen.queryByRole('button', { name: '산타마을 안내 닫기' }),
+    ).not.toBeInTheDocument();
+  });
+});

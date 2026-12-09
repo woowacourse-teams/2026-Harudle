@@ -53,6 +53,10 @@ const FeedItemList = ({
 };
 
 let mockUseFeedList: typeof useFeedList;
+jest.mock('../../events/santa-village/entry/SantaVillageEntry', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('./useFeedList', () => ({
   __esModule: true,
   default: (
