@@ -32,7 +32,9 @@ export const useComicJob = (
   const job = state.step === 'making' ? state.comic : null;
   const story = state.step === 'making' ? state.draft.story : '';
   const idempotencyKey =
-    job?.status === 'requesting' ? job.idempotencyKey : null;
+    state.step === 'making' && job?.status === 'requesting'
+      ? state.draft.idempotencyKey
+      : null;
   const generationId = job?.status === 'drawing' ? job.generationId : null;
 
   useEffect((): (() => void) | undefined => {

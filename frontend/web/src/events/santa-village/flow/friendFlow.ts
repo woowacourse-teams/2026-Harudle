@@ -1,8 +1,14 @@
 import type { PieceChoice, Placement } from '../api/types';
 
-export interface Draft {
+export interface DraftText {
   readonly senderName: string;
   readonly story: string;
+}
+
+export interface Draft extends DraftText {
+  // 이 이야기로 보낸 만화 요청의 키다. 서버가 받았는지 모르는 동안 다시 그리면 같은 키를 보내
+  // 만화를 한 번만 만든다. 아직 보내지 않았거나 서버가 받은 뒤에는 null이다.
+  readonly idempotencyKey: string | null;
 }
 
 export interface FinishedComic {
@@ -12,10 +18,7 @@ export interface FinishedComic {
 }
 
 export type ComicJob =
-  | {
-      readonly status: 'requesting';
-      readonly idempotencyKey: string;
-    }
+  | { readonly status: 'requesting' }
   | { readonly status: 'drawing'; readonly generationId: string }
   | ({ readonly status: 'ready' } & FinishedComic);
 
@@ -68,7 +71,7 @@ export type FriendEvent =
   | { readonly type: 'closeSheet' }
   | {
       readonly type: 'submit';
-      readonly draft: Draft;
+      readonly text: DraftText;
       readonly loggedIn: boolean;
       readonly idempotencyKey: string;
       readonly at: number;
@@ -77,6 +80,7 @@ export type FriendEvent =
   | {
       readonly type: 'resume';
       readonly draft: Draft;
+      // 남긴 글에 키가 없을 때 쓴다.
       readonly idempotencyKey: string;
       readonly at: number;
     }
@@ -102,15 +106,24 @@ export type FriendEvent =
 
 export const INITIAL_FRIEND_STATE: FriendState = { step: 'browsing' };
 
+// 이야기가 그대로면 앞서 보낸 요청의 키를 이어 쓰고, 바뀌었으면 새 만화이므로 새 키를 쓴다.
+const keyFor = (draft: Draft, text: DraftText, freshKey: string): Draft => ({
+  ...text,
+  idempotencyKey:
+    draft.idempotencyKey !== null && draft.story === text.story
+      ? draft.idempotencyKey
+      : freshKey,
+});
+
 const startMaking = (
   draft: Draft,
-  idempotencyKey: string,
+  freshKey: string,
   startedAt: number,
 ): FriendState => ({
   step: 'making',
-  draft,
+  draft: { ...draft, idempotencyKey: draft.idempotencyKey ?? freshKey },
   startedAt,
-  comic: { status: 'requesting', idempotencyKey },
+  comic: { status: 'requesting' },
   piece: { status: 'choosing', choice: null },
   error: null,
   confirmingCancel: false,
@@ -146,11 +159,13 @@ export const friendReducer = (
         : state;
     case 'closeSheet':
       return state.step === 'writing' ? { step: 'browsing' } : state;
-    case 'submit':
+    case 'submit': {
       if (state.step !== 'writing') return state;
+      const draft = keyFor(state.draft, event.text, event.idempotencyKey);
       return event.loggedIn
-        ? startMaking(event.draft, event.idempotencyKey, event.at)
-        : { step: 'joining', draft: event.draft };
+        ? startMaking(draft, event.idempotencyKey, event.at)
+        : { step: 'joining', draft };
+    }
     case 'backToWriting':
       return state.step === 'joining'
         ? { step: 'writing', draft: state.draft, error: null }
@@ -164,6 +179,7 @@ export const friendReducer = (
       return state.step === 'making' && state.comic.status === 'requesting'
         ? {
             ...state,
+            draft: { ...state.draft, idempotencyKey: null },
             comic: { status: 'drawing', generationId: event.generationId },
           }
         : state;

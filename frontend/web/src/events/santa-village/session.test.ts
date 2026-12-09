@@ -4,6 +4,7 @@ import {
   dropDraft,
   keepDraftForLogin,
   keepDraftUntilTomorrow,
+  keepRequestedDraft,
   readDraft,
 } from './session';
 
@@ -15,7 +16,11 @@ const VILLAGE = villageIdOf('5a17a000-0000-4000-8000-000000000002');
 const OTHER = villageIdOf('5a17a000-0000-4000-8000-000000000001');
 const ME = 'member-a';
 const NEXT = 'member-b';
-const draft = { senderName: '유나', story: '첫눈 오던 날 같이 만든 눈사람' };
+const draft = {
+  senderName: '유나',
+  story: '첫눈 오던 날 같이 만든 눈사람',
+  idempotencyKey: null,
+};
 const MINUTE = 60_000;
 const stored = (): string | null =>
   localStorage.getItem('harudle.santa-village-draft');
@@ -88,5 +93,15 @@ describe('산타마을 편지 글의 주인', () => {
     keepDraftUntilTomorrow(VILLAGE, ME, draft, 0);
     expect(readDraft(VILLAGE, null, 1)).toBeNull();
     expect(stored()).toBeNull();
+  });
+
+  it('만화 요청의 결과를 모르는 글은 멱등성 키와 함께 30분 남는다', () => {
+    const requested = { ...draft, idempotencyKey: 'key-1' };
+    keepRequestedDraft(VILLAGE, ME, requested, 0);
+    expect(readDraft(VILLAGE, ME, 29 * MINUTE)).toEqual({
+      draft: requested,
+      afterLogin: false,
+    });
+    expect(readDraft(VILLAGE, ME, 30 * MINUTE)).toBeNull();
   });
 });

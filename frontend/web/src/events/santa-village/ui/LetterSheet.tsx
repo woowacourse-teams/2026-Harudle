@@ -1,7 +1,7 @@
 import { css } from '@emotion/react';
 import { useState } from 'react';
 import { SANTA_VILLAGE_COPY } from '../copy';
-import type { Draft } from '../flow/friendFlow';
+import type { Draft, DraftText } from '../flow/friendFlow';
 import {
   dialogHeadStyle,
   PAPER,
@@ -23,7 +23,7 @@ interface LetterSheetProps {
   readonly remaining: number | null;
   readonly error: string | null;
   readonly onClose: () => void;
-  readonly onSubmit: (draft: Draft) => void;
+  readonly onSubmit: (text: DraftText) => void;
 }
 
 const LetterSheet = ({

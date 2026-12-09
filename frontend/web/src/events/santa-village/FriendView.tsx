@@ -26,6 +26,7 @@ import {
   dropDraft,
   keepDraftForLogin,
   keepDraftUntilTomorrow,
+  keepRequestedDraft,
   readDraft,
 } from './session';
 import Comic from './ui/Comic';
@@ -61,7 +62,7 @@ const COPY = SANTA_VILLAGE_COPY;
 const STAGE_MS = 6000;
 // setTimeout이 받는 가장 긴 대기 시간이다.
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
-const EMPTY_DRAFT: Draft = { senderName: '', story: '' };
+const EMPTY_DRAFT: Draft = { senderName: '', story: '', idempotencyKey: null };
 const drawLetter = (): HTMLCanvasElement => iconCanvas('letter', 150);
 
 interface FriendViewProps {
@@ -115,7 +116,6 @@ const FriendView = ({
         dispatch({ type: 'limitReached', draft: kept.draft });
         return;
       }
-      dropDraft();
       dispatch({
         type: 'resume',
         draft: kept.draft,
@@ -147,6 +147,21 @@ const FriendView = ({
     if (limitedDraft && memberId !== null)
       keepDraftUntilTomorrow(village.villageId, memberId, limitedDraft);
   }, [village.villageId, memberId, limitedDraft]);
+
+  const requested =
+    state.step === 'making' && state.comic.status === 'requesting'
+      ? state.draft
+      : null;
+  useEffect((): void => {
+    if (requested && memberId !== null)
+      keepRequestedDraft(village.villageId, memberId, requested);
+  }, [village.villageId, memberId, requested]);
+
+  const accepted =
+    state.step === 'making' && state.comic.status !== 'requesting';
+  useEffect((): void => {
+    if (accepted) dropDraft();
+  }, [accepted]);
 
   useComicJob(state, dispatch);
 
@@ -382,17 +397,15 @@ const FriendView = ({
           remaining={remaining}
           error={state.error}
           onClose={(): void => dispatch({ type: 'closeSheet' })}
-          onSubmit={(draft): void => {
+          onSubmit={(text): void => {
             dispatch({
               type: 'submit',
-              draft,
+              text,
               loggedIn: memberId !== null,
               idempotencyKey: crypto.randomUUID(),
               at: Date.now(),
             });
-            if (memberId === null) return;
-            dropDraft();
-            say(COPY.friend.started);
+            if (memberId !== null) say(COPY.friend.started);
           }}
         />
       )}

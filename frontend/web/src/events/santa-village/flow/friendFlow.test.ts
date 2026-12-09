@@ -7,7 +7,10 @@ import {
   type FriendState,
 } from './friendFlow';
 
-const draft = { senderName: '유나', story: '첫눈 오던 날 같이 만든 눈사람' };
+const text = { senderName: '유나', story: '첫눈 오던 날 같이 만든 눈사람' };
+const draft = { ...text, idempotencyKey: 'key-1' };
+// 서버가 만화 요청을 받은 뒤에는 키를 다시 쓰지 않는다.
+const accepted = { ...text, idempotencyKey: null };
 const choice: PieceChoice = { kind: 'snowman', look: {}, size: 'LARGE' };
 const placement = { x: -8, z: -1.5, yaw: 0.3 };
 const comic = { generationId: 'g-1', title: '첫눈', imageUrl: '/comic.jpg' };
@@ -16,8 +19,8 @@ const run = (...events: FriendEvent[]): FriendState =>
   events.reduce(friendReducer, INITIAL_FRIEND_STATE);
 
 const writeAndSubmit = (loggedIn: boolean): FriendEvent[] => [
-  { type: 'write', draft: { senderName: '', story: '' } },
-  { type: 'submit', draft, loggedIn, idempotencyKey: 'key-1', at: 1 },
+  { type: 'write', draft: { senderName: '', story: '', idempotencyKey: null } },
+  { type: 'submit', text, loggedIn, idempotencyKey: 'key-1', at: 1 },
 ];
 
 describe('친구 편지 흐름', () => {
@@ -51,7 +54,7 @@ describe('친구 편지 흐름', () => {
       ),
     ).toEqual({
       step: 'sending',
-      draft,
+      draft: accepted,
       startedAt: 1,
       comic,
       choice,
@@ -69,7 +72,7 @@ describe('친구 편지 흐름', () => {
     );
     expect(state).toEqual({
       step: 'sending',
-      draft,
+      draft: accepted,
       startedAt: 1,
       comic,
       choice,
@@ -101,7 +104,7 @@ describe('친구 편지 흐름', () => {
     });
     expect(state).toEqual({
       step: 'making',
-      draft,
+      draft: accepted,
       startedAt: 1,
       comic: { status: 'ready', ...comic },
       piece: { status: 'choosing', choice },
@@ -152,12 +155,12 @@ describe('친구 편지 흐름', () => {
 
   it('가입하고 돌아오면 저장한 글로 바로 만화를 그리기 시작한다', () => {
     expect(
-      run({ type: 'resume', draft, idempotencyKey: 'key-2', at: 1 }),
+      run({ type: 'resume', draft: accepted, idempotencyKey: 'key-2', at: 1 }),
     ).toMatchObject({
       step: 'making',
-      draft,
+      draft: { ...text, idempotencyKey: 'key-2' },
       startedAt: 1,
-      comic: { status: 'requesting', idempotencyKey: 'key-2' },
+      comic: { status: 'requesting' },
     });
   });
 
@@ -174,7 +177,7 @@ describe('친구 편지 흐름', () => {
     ).toMatchObject({
       step: 'making',
       draft,
-      comic: { status: 'requesting', idempotencyKey: 'key-3' },
+      comic: { status: 'requesting' },
     });
   });
 
@@ -201,5 +204,59 @@ describe('친구 편지 흐름', () => {
     expect(friendReducer(asking, { type: 'cancel' })).toEqual({
       step: 'browsing',
     });
+  });
+
+  it('만화 요청의 응답을 받지 못하고 같은 이야기로 다시 그리면 처음 키를 다시 보낸다', () => {
+    expect(
+      run(
+        ...writeAndSubmit(true),
+        { type: 'generationFailed', message: '연결이 끊겼어요' },
+        {
+          type: 'submit',
+          text,
+          loggedIn: true,
+          idempotencyKey: 'key-2',
+          at: 2,
+        },
+      ),
+    ).toMatchObject({
+      step: 'making',
+      draft,
+      comic: { status: 'requesting' },
+    });
+  });
+
+  it('이야기를 고쳐 다시 그리면 새 만화이므로 새 키를 쓴다', () => {
+    const story = '둘째 날 같이 만든 눈오리';
+    expect(
+      run(
+        ...writeAndSubmit(true),
+        { type: 'generationFailed', message: '연결이 끊겼어요' },
+        {
+          type: 'submit',
+          text: { ...text, story },
+          loggedIn: true,
+          idempotencyKey: 'key-2',
+          at: 2,
+        },
+      ),
+    ).toMatchObject({ draft: { story, idempotencyKey: 'key-2' } });
+  });
+
+  it('서버가 만화 요청을 받은 뒤 그리기에 실패하면 다시 그릴 때 새 키를 쓴다', () => {
+    expect(
+      run(
+        ...writeAndSubmit(true),
+        { type: 'generationAccepted', generationId: 'g-1' },
+        { type: 'generationFailed', message: '못 그렸어요' },
+        {
+          type: 'submit',
+          text,
+          loggedIn: true,
+          idempotencyKey: 'key-2',
+          at: 2,
+        },
+      ),
+    ).toMatchObject({ draft: { idempotencyKey: 'key-2' } });
   });
 });

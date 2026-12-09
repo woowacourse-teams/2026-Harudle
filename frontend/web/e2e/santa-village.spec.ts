@@ -243,6 +243,7 @@ test.describe('산타마을', () => {
               draft: {
                 senderName: '민호',
                 story: '다른 회원이 쓰던 이야기예요',
+                idempotencyKey: null,
               },
               afterLogin: false,
               expiresAt: Date.now() + 3_600_000,

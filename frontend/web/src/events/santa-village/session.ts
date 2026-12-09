@@ -31,7 +31,8 @@ interface StoredDraft extends KeptDraft {
 const isDraft = (value: unknown): value is Draft =>
   isRecord(value) &&
   typeof value.senderName === 'string' &&
-  typeof value.story === 'string';
+  typeof value.story === 'string' &&
+  (value.idempotencyKey === null || typeof value.idempotencyKey === 'string');
 
 const isStoredDraft = (value: unknown): value is StoredDraft =>
   isRecord(value) &&
@@ -80,6 +81,21 @@ export const keepDraftUntilTomorrow = (
     expiresAt: midnight.getTime(),
   });
 };
+
+// 서버가 만화 요청을 받았는지 모르는 동안 글과 키를 남긴다. 새로고침한 뒤 같은 이야기로 다시 그려도 만화를 한 번만 만든다.
+export const keepRequestedDraft = (
+  villageId: VillageId,
+  memberId: string,
+  draft: Draft,
+  now: number = Date.now(),
+): void =>
+  store({
+    villageId,
+    memberId,
+    draft,
+    afterLogin: false,
+    expiresAt: now + LOGIN_WAIT_MS,
+  });
 
 export const dropDraft = (): void => {
   try {
