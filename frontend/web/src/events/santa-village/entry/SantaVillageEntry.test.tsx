@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { isVillageId, type Mailbox, type Village } from '../api/types';
@@ -52,8 +52,18 @@ const SEALED_MAILBOX: Mailbox = {
   letters: [],
 };
 
+const LOGIN_KEY = 'harudle.has-completed-oauth';
 const logIn = (): void => {
-  localStorage.setItem('harudle.has-completed-oauth', 'true');
+  localStorage.setItem(LOGIN_KEY, 'true');
+};
+
+// 다른 탭에서 로그인 표시를 바꾸면 이 탭에는 storage 이벤트만 온다.
+const changeLoginInOtherTab = (loggedIn: boolean): void => {
+  act((): void => {
+    if (loggedIn) logIn();
+    else localStorage.removeItem(LOGIN_KEY);
+    window.dispatchEvent(new StorageEvent('storage', { key: LOGIN_KEY }));
+  });
 };
 
 const renderEntry = (): void => {
@@ -147,6 +157,32 @@ describe('산타마을 홈 카드', () => {
     expect(
       screen.queryByRole('button', { name: '산타마을 안내 닫기' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('다른 탭에서 로그아웃하면 내 마을 대신 만들기 카드를 보여 준다', async () => {
+    logIn();
+    mockGetMyVillage.mockResolvedValue(VILLAGE);
+    renderEntry();
+    await screen.findByRole('link', { name: /내 산타마을 보기/ });
+
+    changeLoginInOtherTab(false);
+
+    expect(screen.getByRole('link', { name: /마을 만들기/ })).toHaveAttribute(
+      'href',
+      '/village/new',
+    );
+    expect(screen.queryByText('편지 3통이 쌓였어요')).not.toBeInTheDocument();
+  });
+
+  it('다른 탭에서 로그인하면 내 마을을 불러온다', async () => {
+    mockGetMyVillage.mockResolvedValue(VILLAGE);
+    renderEntry();
+
+    changeLoginInOtherTab(true);
+
+    expect(
+      await screen.findByRole('link', { name: /내 산타마을 보기/ }),
+    ).toHaveAttribute('href', `/village/${VILLAGE_ID}`);
   });
 
   it('카드를 접으면 띠로 남고, 마을이 없으면 띠도 닫을 수 있다', async () => {

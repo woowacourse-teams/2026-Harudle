@@ -7,7 +7,7 @@ import { isNativeApp } from '../../../shared/bridge';
 import { theme } from '../../../styles/theme';
 import { getMailbox, getMyVillage } from '../api/villageApi';
 import { SANTA_VILLAGE_COPY } from '../copy';
-import { hasLoginHistory } from '../session';
+import { hasLoginHistory, LOGIN_HISTORY_KEY } from '../session';
 import { storeLinks } from '../ui/appStores';
 import {
   bandText,
@@ -53,23 +53,35 @@ const loadEntryState = async (): Promise<EntryState> => {
 };
 
 const Entry = () => {
-  const [state, setState] = useState<EntryState | null>(() =>
-    hasLoginHistory() ? null : INVITE,
-  );
+  const [loggedIn, setLoggedIn] = useState(hasLoginHistory);
+  const [mine, setMine] = useState<EntryState | null>(null);
   const [fold, setFold] = useState<Fold>(readFold);
   const sheetRef = useRef<BottomSheetHandle>(null);
   const inApp = isNativeApp();
 
+  // 다른 탭에서 로그인하거나 로그아웃하면 그 회원의 마을을 다시 읽는다.
+  useEffect((): (() => void) => {
+    const syncLogin = (event: StorageEvent): void => {
+      if (event.key !== LOGIN_HISTORY_KEY) return;
+      setLoggedIn(hasLoginHistory());
+      setMine(null);
+    };
+    window.addEventListener('storage', syncLogin);
+    return (): void => window.removeEventListener('storage', syncLogin);
+  }, []);
+
   useEffect((): (() => void) | undefined => {
-    if (!hasLoginHistory()) return undefined;
+    if (!loggedIn) return undefined;
     let active = true;
     void loadEntryState().then((next): void => {
-      if (active) setState(next);
+      if (active) setMine(next);
     });
     return (): void => {
       active = false;
     };
-  }, []);
+  }, [loggedIn]);
+
+  const state = loggedIn ? mine : INVITE;
 
   const changeFold = (next: Fold): void => {
     saveFold(next);
