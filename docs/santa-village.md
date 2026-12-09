@@ -149,6 +149,19 @@ interface VillagePiece {
 
 `POST /api/v1/santa-villages/me/letters/seen`: 지금까지 온 편지를 모두 읽음으로 바꾼다. 204.
 
+### 링크 미리보기
+
+카카오톡 같은 메신저에 `https://www.harudle.com/village/{villageId}`를 붙이면 하루들 공통 카드 대신 그 마을의 카드가 보인다. 구조는 [피드 공유 미리보기](../backend/docs/feed-open-graph.md)와 같다.
+
+- Frontend Nginx가 알려진 공유 수집기의 `/village/{villageId}` 요청만 `GET /api/v1/public/santa-villages/{villageId}/preview`로 보낸다. 일반 브라우저는 기존 React 화면을 받는다.
+- 경로 설정은 `frontend/nginx/default.conf`에 있다. 수집기 목록은 피드의 `$feed_preview_bot`을 함께 쓴다. `/village/{villageId}`의 두 응답에는 `Vary: User-Agent`를 붙인다. 산타마을 부분은 "산타마을 이벤트 전용" 주석으로 표시했다. 이벤트가 끝나면 그 블록들과 `deploy/scripts/test_feed_preview_proxy.py`의 `test_santa_village_*` 테스트를 함께 지운다.
+- 백엔드를 먼저 배포한 뒤 Nginx 설정이 들어간 프론트 이미지를 배포한다.
+- 수집기는 OG 태그만 담은 HTML을 받는다. 제목은 `{주인 닉네임}의 산타마을`이고, 닉네임이 없으면 `하루들 산타마을`이다. 설명은 `네컷만화 편지가 {N}통 쌓였어요. {N+1}번째 편지를 써 주세요`이고, 편지가 없으면 `첫 네컷만화 편지를 기다리고 있어요`다. N은 마을 보기의 `letterCount`와 같아서 친구가 지운 일기의 편지는 세지 않는다. 편지 내용은 넣지 않는다.
+- `og:url`과 이미지 주소는 `FEED_PUBLIC_BASE_URL`의 도메인으로 만든다. 요청의 Host 헤더를 쓰지 않는다.
+- 이 HTML에 브라우저로 직접 들어오면 해시로 허용한 스크립트가 `/village/{villageId}`로 보낸다.
+- HTML과 404 `SANTA_VILLAGE_NOT_FOUND`는 `Cache-Control: no-store`다. 편지 수가 바뀌면 다음 수집에 반영된다.
+- `og:image`는 `GET /api/v1/public/santa-villages/preview-image`다. 모든 마을이 같은 1200×630 JPEG를 쓰고 `Cache-Control: public, max-age=86400`이다. 파일은 `backend/src/main/resources/santa-village/preview.jpg`다.
+
 ## 저장 구조 (BE)
 
 - `santa_villages`: `id`, `owner_user_id`(UNIQUE, users FK, 삭제 시 함께 삭제), `main_kind`, `main_look`(jsonb), `main_yaw`, `created_at`, `updated_at`.
@@ -157,9 +170,10 @@ interface VillagePiece {
 
 ## 격리 원칙
 
-- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 제품 코드에서 바꾸는 곳은 오류 종류 추가(`ErrorType`, `GlobalExceptionHandler`)뿐이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다.
+- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 제품 코드에서 바꾸는 곳은 오류 종류 추가(`ErrorType`, `GlobalExceptionHandler`)뿐이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 링크 미리보기의 공개 도메인은 기존 `FeedUrlProperties`에서 읽는다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다.
 - FE 코드는 `frontend/web/src/events/santa-village/`에만 둔다. 제품 코드는 라우트 등록, MSW 등록, `three` 의존성, 로그인 뒤 돌아갈 경로만 건드린다.
-- 이벤트가 끝나면 두 폴더와 마이그레이션 테이블을 지우는 것으로 정리한다.
+- Nginx는 `frontend/nginx/default.conf`에 "산타마을 이벤트 전용" 블록만 더한다.
+- 이벤트가 끝나면 두 폴더, 마이그레이션 테이블과 Nginx의 산타마을 블록을 지우는 것으로 정리한다.
 
 ## 열린 질문
 
