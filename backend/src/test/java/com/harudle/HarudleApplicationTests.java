@@ -113,6 +113,8 @@ class HarudleApplicationTests extends ServiceIntegrationTestSupport {
                 "push_registrations",
                 "refresh_tokens",
                 "reports",
+                "santa_village_letters",
+                "santa_villages",
                 "share_links",
                 "user_blocks",
                 "user_characters",
