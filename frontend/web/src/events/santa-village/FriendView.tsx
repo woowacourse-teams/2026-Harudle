@@ -5,6 +5,7 @@ import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
 import type { LetterId, Village } from './api/types';
 import {
   isFinalSendError,
+  remainingToday,
   sendLetter,
   villageErrorMessage,
 } from './api/villageApi';
@@ -25,6 +26,7 @@ import {
   dropDraft,
   hasLoginHistory,
   keepDraftForLogin,
+  keepDraftUntilTomorrow,
   readDraft,
 } from './session';
 import Comic from './ui/Comic';
@@ -40,6 +42,7 @@ import {
 import JoinDialog from './ui/JoinDialog';
 import LetterCard from './ui/LetterCard';
 import LetterSheet from './ui/LetterSheet';
+import NoticeDialog from './ui/NoticeDialog';
 import Palette from './ui/Palette';
 import {
   bigButton,
@@ -57,6 +60,8 @@ import { toSceneLetters, type VillageWorldHandle } from './useVillageWorld';
 
 const COPY = SANTA_VILLAGE_COPY;
 const STAGE_MS = 6000;
+// setTimeout이 받는 가장 긴 대기 시간이다.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const EMPTY_DRAFT: Draft = { senderName: '', story: '' };
 const drawLetter = (): HTMLCanvasElement => iconCanvas('letter', 150);
 
@@ -83,19 +88,61 @@ const FriendView = ({
   const [letterId, setLetterId] = useState<LetterId | null>(null);
   const [now, setNow] = useState((): number => Date.now());
   const owner = village.ownerNickname ?? COPY.ownerFallback;
+  // 마감 뒤에는 쓰기 버튼을 숨겨 생성 횟수를 쓰지 않게 한다.
+  const closesAt = Date.parse(village.closesAt);
+  const closed = now >= closesAt;
+  useEffect((): (() => void) | undefined => {
+    if (closed) return undefined;
+    const timer = setTimeout(
+      (): void => setNow(Date.now()),
+      Math.min(closesAt - Date.now(), MAX_TIMEOUT_MS),
+    );
+    return (): void => clearTimeout(timer);
+  }, [closesAt, closed]);
 
-  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 그 밖의 글은 편지지를 열 때 다시 채운다.
-  useEffect((): void => {
+  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 오늘 횟수를 다 썼으면 글을 내일까지 남긴다.
+  // 그 밖의 글은 편지지를 열 때 다시 채운다.
+  useEffect((): (() => void) | undefined => {
     const kept = readDraft(village.villageId);
-    if (!kept?.afterLogin || !hasLoginHistory()) return;
-    dropDraft();
-    dispatch({
-      type: 'resume',
-      draft: kept.draft,
-      idempotencyKey: crypto.randomUUID(),
-      at: Date.now(),
+    if (!kept?.afterLogin || !hasLoginHistory()) return undefined;
+    let active = true;
+    void remainingToday().then((left): void => {
+      if (!active) return;
+      if (left === 0) {
+        dispatch({ type: 'limitReached', draft: kept.draft });
+        return;
+      }
+      dropDraft();
+      dispatch({
+        type: 'resume',
+        draft: kept.draft,
+        idempotencyKey: crypto.randomUUID(),
+        at: Date.now(),
+      });
     });
+    return (): void => {
+      active = false;
+    };
   }, [village.villageId]);
+
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const usageStep =
+    state.step === 'browsing' || state.step === 'writing' ? state.step : null;
+  useEffect((): (() => void) | undefined => {
+    if (!usageStep || !hasLoginHistory()) return undefined;
+    let active = true;
+    void remainingToday().then((left): void => {
+      if (active) setRemaining(left);
+    });
+    return (): void => {
+      active = false;
+    };
+  }, [usageStep]);
+
+  const limitedDraft = state.step === 'limited' ? state.draft : null;
+  useEffect((): void => {
+    if (limitedDraft) keepDraftUntilTomorrow(village.villageId, limitedDraft);
+  }, [village.villageId, limitedDraft]);
 
   useComicJob(state, dispatch);
 
@@ -121,7 +168,7 @@ const FriendView = ({
   }, [world, choice]);
 
   useEffect((): void => {
-    if (state.step === 'browsing' || state.step === 'stopped')
+    if (state.step !== 'making' && state.step !== 'sending')
       world.setPending(null);
   }, [world, state.step]);
 
@@ -250,34 +297,41 @@ const FriendView = ({
           state.step === 'writing' ||
           state.step === 'joining' ||
           state.step === 'sent' ||
-          state.step === 'stopped' ? (
-            <>
-              <p css={hintStyle}>
-                <PieceThumb kind="cabin" look={null} px={80} />
-                {COPY.friend.hint}
-              </p>
-              <button
-                type="button"
-                css={bigButton}
-                onClick={(): void => {
-                  setLetterId(null);
-                  dispatch({
-                    type: 'write',
-                    draft: readDraft(village.villageId)?.draft ?? EMPTY_DRAFT,
-                  });
-                }}
-              >
-                <PaperCanvas draw={drawLetter} />
-                {COPY.friend.write}
-              </button>
-            </>
+          state.step === 'stopped' ||
+          state.step === 'limited' ? (
+            closed ? (
+              <p css={hintStyle}>{COPY.friend.closed}</p>
+            ) : (
+              <>
+                <p css={hintStyle}>
+                  <PieceThumb kind="cabin" look={null} px={80} />
+                  {COPY.friend.hint}
+                </p>
+                <button
+                  type="button"
+                  css={bigButton}
+                  onClick={(): void => {
+                    setLetterId(null);
+                    const kept = readDraft(village.villageId)?.draft ?? null;
+                    dispatch(
+                      remaining === 0
+                        ? { type: 'limitReached', draft: kept }
+                        : { type: 'write', draft: kept ?? EMPTY_DRAFT },
+                    );
+                  }}
+                >
+                  <PaperCanvas draw={drawLetter} />
+                  {COPY.friend.write}
+                </button>
+              </>
+            )
           ) : (
             <>
               {state.step === 'making' && (
                 <button
                   type="button"
                   css={barButtonStyle}
-                  onClick={(): void => dispatch({ type: 'cancel' })}
+                  onClick={(): void => dispatch({ type: 'askCancel' })}
                 >
                   {COPY.friend.cancel}
                 </button>
@@ -320,6 +374,7 @@ const FriendView = ({
           open
           owner={owner}
           draft={state.draft}
+          remaining={remaining}
           error={state.error}
           onClose={(): void => dispatch({ type: 'closeSheet' })}
           onSubmit={(draft): void => {
@@ -330,7 +385,9 @@ const FriendView = ({
               idempotencyKey: crypto.randomUUID(),
               at: Date.now(),
             });
-            if (hasLoginHistory()) say(COPY.friend.started);
+            if (!hasLoginHistory()) return;
+            dropDraft();
+            say(COPY.friend.started);
           }}
         />
       )}
@@ -361,25 +418,47 @@ const FriendView = ({
         }}
         onBack={(): void => dispatch({ type: 'backToWriting' })}
       />
-      <PaperDialog
+      <NoticeDialog
         open={state.step === 'stopped'}
-        labelledBy="santa-stopped"
-        onClose={(): void => dispatch({ type: 'closeStopped' })}
+        id="santa-stopped"
+        heading={COPY.stopped.heading}
+        primary={{
+          label: COPY.notice.close,
+          onClick: (): void => dispatch({ type: 'closeNotice' }),
+        }}
+        onClose={(): void => dispatch({ type: 'closeNotice' })}
       >
-        {state.step === 'stopped' && (
-          <div css={centerStyle}>
-            <h2 id="santa-stopped">{COPY.stopped.heading}</h2>
-            <p>{state.message}</p>
-            <button
-              type="button"
-              css={primaryButton}
-              onClick={(): void => dispatch({ type: 'closeStopped' })}
-            >
-              {COPY.stopped.close}
-            </button>
-          </div>
-        )}
-      </PaperDialog>
+        {state.step === 'stopped' && <p>{state.message}</p>}
+      </NoticeDialog>
+      <NoticeDialog
+        open={state.step === 'limited'}
+        id="santa-limited"
+        heading={COPY.limit.heading}
+        primary={{
+          label: COPY.notice.close,
+          onClick: (): void => dispatch({ type: 'closeNotice' }),
+        }}
+        onClose={(): void => dispatch({ type: 'closeNotice' })}
+      >
+        <p>{COPY.limit.description}</p>
+        {limitedDraft && <p>{COPY.limit.kept}</p>}
+      </NoticeDialog>
+      <NoticeDialog
+        open={state.step === 'making' && state.confirmingCancel}
+        id="santa-cancel"
+        heading={COPY.cancel.heading}
+        primary={{
+          label: COPY.cancel.keep,
+          onClick: (): void => dispatch({ type: 'keepMaking' }),
+        }}
+        secondary={{
+          label: COPY.cancel.confirm,
+          onClick: (): void => dispatch({ type: 'cancel' }),
+        }}
+        onClose={(): void => dispatch({ type: 'keepMaking' })}
+      >
+        <p>{COPY.cancel.description}</p>
+      </NoticeDialog>
       <PaperDialog
         open={state.step === 'sent'}
         labelledBy="santa-sent"

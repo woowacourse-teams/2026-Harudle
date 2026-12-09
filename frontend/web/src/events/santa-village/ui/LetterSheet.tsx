@@ -19,6 +19,8 @@ interface LetterSheetProps {
   readonly open: boolean;
   readonly owner: string;
   readonly draft: Draft;
+  // 로그인한 친구가 오늘 더 만들 수 있는 수다. 모르면 null이다.
+  readonly remaining: number | null;
   readonly error: string | null;
   readonly onClose: () => void;
   readonly onSubmit: (draft: Draft) => void;
@@ -28,6 +30,7 @@ const LetterSheet = ({
   open,
   owner,
   draft,
+  remaining,
   error,
   onClose,
   onSubmit,
@@ -94,6 +97,9 @@ const LetterSheet = ({
         <button type="submit" css={[primaryButton, submitStyle]}>
           {COPY.submit}
         </button>
+        {remaining !== null && (
+          <p css={remainingStyle}>{COPY.remaining(remaining)}</p>
+        )}
       </form>
     </PaperDialog>
   );
@@ -185,4 +191,11 @@ const submitStyle = css`
   height: 48px;
   margin-top: 14px;
   font-size: 16px;
+`;
+
+const remainingStyle = css`
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: ${PAPER.muted};
+  text-align: center;
 `;

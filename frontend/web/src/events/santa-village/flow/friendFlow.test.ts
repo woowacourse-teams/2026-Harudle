@@ -106,6 +106,7 @@ describe('친구 편지 흐름', () => {
       comic: { status: 'ready', ...comic },
       piece: { status: 'choosing', choice },
       error: '실패',
+      confirmingCancel: false,
     });
   });
 
@@ -120,7 +121,7 @@ describe('친구 편지 흐름', () => {
       message: '편지를 받는 기간이 끝났어요.',
     });
     expect(friendReducer(stopped, { type: 'place', placement })).toBe(stopped);
-    expect(friendReducer(stopped, { type: 'closeStopped' })).toEqual({
+    expect(friendReducer(stopped, { type: 'closeNotice' })).toEqual({
       step: 'browsing',
     });
   });
@@ -174,6 +175,31 @@ describe('친구 편지 흐름', () => {
       step: 'making',
       draft,
       comic: { status: 'requesting', idempotencyKey: 'key-3' },
+    });
+  });
+
+  it('오늘 횟수를 다 쓴 채 로그인하고 돌아오면 쓴 글을 지닌 채 안내한다', () => {
+    const limited = run({ type: 'limitReached', draft });
+    expect(limited).toEqual({ step: 'limited', draft });
+    expect(friendReducer(limited, { type: 'closeNotice' })).toEqual({
+      step: 'browsing',
+    });
+  });
+
+  it('만화를 요청하다 횟수가 모자라면 쓴 글을 지닌 채 안내한다', () => {
+    expect(
+      run(...writeAndSubmit(true), { type: 'limitReached', draft: null }),
+    ).toEqual({ step: 'limited', draft });
+  });
+
+  it('그리는 중에는 오늘 횟수가 빠진다고 알린 뒤에만 그만둔다', () => {
+    const making = run(...writeAndSubmit(true));
+    expect(friendReducer(making, { type: 'cancel' })).toBe(making);
+    const asking = friendReducer(making, { type: 'askCancel' });
+    expect(asking).toMatchObject({ step: 'making', confirmingCancel: true });
+    expect(friendReducer(asking, { type: 'keepMaking' })).toEqual(making);
+    expect(friendReducer(asking, { type: 'cancel' })).toEqual({
+      step: 'browsing',
     });
   });
 });

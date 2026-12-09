@@ -1,5 +1,6 @@
 import { useEffect, type Dispatch } from 'react';
 import {
+  DIARY_GENERATION_ERROR_CODE,
   generateDiary,
   getDiaryGenerationStatus,
 } from '../../domain/diary/diaryGenerate';
@@ -47,11 +48,14 @@ export const useComicJob = (
       })
       .catch((error: unknown): void => {
         if (!active) return;
-        dispatch(
-          isTermsRequired(error)
-            ? { type: 'termsRequired' }
-            : { type: 'generationFailed', message: messageOf(error) },
-        );
+        if (isTermsRequired(error)) dispatch({ type: 'termsRequired' });
+        else if (
+          error instanceof RequestError &&
+          error.problem.code ===
+            DIARY_GENERATION_ERROR_CODE.DAILY_LIMIT_EXCEEDED
+        )
+          dispatch({ type: 'limitReached', draft: null });
+        else dispatch({ type: 'generationFailed', message: messageOf(error) });
       });
     return (): void => {
       active = false;

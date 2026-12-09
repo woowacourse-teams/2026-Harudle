@@ -42,6 +42,8 @@ export type FriendState =
       readonly comic: ComicJob;
       readonly piece: PieceStep;
       readonly error: string | null;
+      // 그만두기 전에 오늘 횟수가 빠진다고 알리는 중이다.
+      readonly confirmingCancel: boolean;
     }
   | {
       readonly step: 'sending';
@@ -57,7 +59,9 @@ export type FriendState =
       readonly comic: FinishedComic;
     }
   // 다시 보내도 받아 주지 않는 오류로 편지 쓰기를 끝냈다.
-  | { readonly step: 'stopped'; readonly message: string };
+  | { readonly step: 'stopped'; readonly message: string }
+  // 오늘 만들 수 있는 만화를 다 썼다. 쓰던 글이 있으면 내일까지 남긴다.
+  | { readonly step: 'limited'; readonly draft: Draft | null };
 
 export type FriendEvent =
   | { readonly type: 'write'; readonly draft: Draft }
@@ -89,9 +93,12 @@ export type FriendEvent =
       readonly message: string;
       readonly final: boolean;
     }
+  | { readonly type: 'limitReached'; readonly draft: Draft | null }
+  | { readonly type: 'askCancel' }
+  | { readonly type: 'keepMaking' }
   | { readonly type: 'cancel' }
   | { readonly type: 'closeSent' }
-  | { readonly type: 'closeStopped' };
+  | { readonly type: 'closeNotice' };
 
 export const INITIAL_FRIEND_STATE: FriendState = { step: 'browsing' };
 
@@ -106,6 +113,7 @@ const startMaking = (
   comic: { status: 'requesting', idempotencyKey },
   piece: { status: 'choosing', choice: null },
   error: null,
+  confirmingCancel: false,
 });
 
 // 만화와 조각이 모두 준비되면 바로 보낸다. 어느 쪽이 먼저 끝나도 같은 규칙으로 넘어간다.
@@ -218,12 +226,31 @@ export const friendReducer = (
             comic: { status: 'ready', ...state.comic },
             piece: { status: 'choosing', choice: state.choice },
             error: event.message,
+            confirmingCancel: false,
           };
+    case 'limitReached':
+      if (state.step === 'browsing')
+        return { step: 'limited', draft: event.draft };
+      return state.step === 'making'
+        ? { step: 'limited', draft: state.draft }
+        : state;
+    case 'askCancel':
+      return state.step === 'making'
+        ? { ...state, confirmingCancel: true }
+        : state;
+    case 'keepMaking':
+      return state.step === 'making'
+        ? { ...state, confirmingCancel: false }
+        : state;
     case 'cancel':
-      return state.step === 'making' ? { step: 'browsing' } : state;
+      return state.step === 'making' && state.confirmingCancel
+        ? { step: 'browsing' }
+        : state;
     case 'closeSent':
       return state.step === 'sent' ? { step: 'browsing' } : state;
-    case 'closeStopped':
-      return state.step === 'stopped' ? { step: 'browsing' } : state;
+    case 'closeNotice':
+      return state.step === 'stopped' || state.step === 'limited'
+        ? { step: 'browsing' }
+        : state;
   }
 };

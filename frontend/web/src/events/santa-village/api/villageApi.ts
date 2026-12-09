@@ -3,6 +3,7 @@ import {
   isProblemDetails,
   RequestError,
 } from '../../../shared/api';
+import { getGenerationUsage } from '../../../domain/generationUsage';
 import { authFetch } from '../../../shared/auth';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import {
@@ -122,3 +123,10 @@ export const villageErrorMessage = (
   );
   return known ? known[1] : error.message;
 };
+
+// 오늘 더 만들 수 있는 네컷만화 수다. 확인하지 못하면 null이고, 그때는 서버가 생성 요청에서 막는다.
+export const remainingToday = async (): Promise<number | null> =>
+  getGenerationUsage().then(
+    (usage): number => usage.remainingCount,
+    (): null => null,
+  );

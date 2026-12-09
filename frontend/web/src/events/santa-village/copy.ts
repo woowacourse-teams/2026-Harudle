@@ -42,6 +42,7 @@ export const SANTA_VILLAGE_COPY = {
     here: '↑ 여기에 놓였어요',
     started: '산타가 만화를 그리기 시작했어요.',
     mailboxOwnerOnly: '편지함은 마을 주인만 열 수 있어요.',
+    closed: '편지를 받는 기간이 끝났어요.',
   },
   tools: {
     done: '완료',
@@ -61,6 +62,7 @@ export const SANTA_VILLAGE_COPY = {
     from: 'From.',
     name: '내 이름',
     count: (length: number): string => `${length} / 300`,
+    remaining: (count: number): string => `오늘 ${count}번 더 만들 수 있어요`,
     submit: '만화 그리기 시작',
   },
   join: {
@@ -80,9 +82,18 @@ export const SANTA_VILLAGE_COPY = {
     login: '약관에 동의하고 계속하기',
     back: '글 고치러 돌아가기',
   },
-  stopped: {
-    heading: '편지를 보내지 못했어요',
-    close: '닫기',
+  notice: { close: '닫기' },
+  stopped: { heading: '편지를 보내지 못했어요' },
+  limit: {
+    heading: '오늘은 네컷만화를 다 만들었어요',
+    description: '내일 다시 써 주세요.',
+    kept: '쓴 글은 내일까지 남겨 둘게요. 편지지를 다시 열면 이어서 쓸 수 있어요.',
+  },
+  cancel: {
+    heading: '편지 쓰기를 그만둘까요?',
+    description: '이미 시작한 네컷만화는 오늘 횟수에서 빠져요.',
+    keep: '계속 만들기',
+    confirm: '그만두기',
   },
   santa: {
     drawing: '산타가 네컷만화를 그리고 있어요',
