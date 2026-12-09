@@ -107,7 +107,7 @@ test.describe('산타마을', () => {
 
     const join = page.getByRole('dialog', { name: '3초 만에 가입하고 보내요' });
     await expect(join).toContainText(
-      '계속하면 이용약관과 개인정보처리방침에 동의하게 돼요',
+      '계속하면 만 14세 이상이며 이용약관과 개인정보처리방침에 동의하게 돼요',
     );
     await expect(join.getByRole('link', { name: '이용약관' })).toHaveAttribute(
       'href',

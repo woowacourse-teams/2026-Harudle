@@ -42,7 +42,8 @@
 - 오류 응답은 기존과 같은 RFC 7807 `ProblemDetail`이고 `code` 필드로 구분한다.
 - 시각은 ISO 8601 문자열이다.
 - `villageId`, `letterId`는 UUID 문자열이다.
-- 개봉 시각 `opensAt`은 `2026-12-25T00:00:00+09:00`, 편지 마감 `closesAt`은 `2026-12-26T00:00:00+09:00`이다. 서버 환경 변수 `HARUDLE_SANTA_VILLAGE_OPENS_AT`, `HARUDLE_SANTA_VILLAGE_CLOSES_AT`으로 바꿀 수 있다.
+- 개봉 시각 `opensAt`은 `2026-12-25T00:00:00+09:00`, 편지 마감 `closesAt`은 `2026-12-26T00:00:00+09:00`이다. 서버 환경 변수 `HARUDLE_SANTA_VILLAGE_OPENS_AT`, `HARUDLE_SANTA_VILLAGE_CLOSES_AT`으로 바꿀 수 있다. 개봉 시각이 마감 시각보다 앞서지 않으면 서버가 시작하지 않는다.
+- 친구가 일기를 지우면 그 편지는 보낸 적 없는 편지처럼 사라진다. 마을의 `pieces`와 `letterCount`, 편지함, 조각 옮기기, 300통 상한 계산에서 모두 빠진다.
 
 ### 자료 모양
 
@@ -60,7 +61,7 @@ type Look = Record<string, string | boolean | number>;
 
 type PieceSize = 'SMALL' | 'MEDIUM' | 'LARGE';   // 0.8배, 1배, 1.3배
 
-interface Placement { x: number; z: number; yaw: number }   // x -36~36, z -40~16, yaw -π~π
+interface Placement { x: number; z: number; yaw: number }   // x -36~36, z -40~16, yaw -π~π. 세 값 모두 필수
 
 interface MainPiece { kind: MainKind; look: Look; yaw: number }
 
@@ -100,7 +101,7 @@ interface VillagePiece {
 
 - `GET /api/v1/santa-villages/me`: 위와 같은 모양. 없으면 404 `SANTA_VILLAGE_NOT_FOUND`.
 - `POST /api/v1/santa-villages`: 본문 `{ "main": MainPiece }`. 201과 마을을 돌려준다. 이미 있으면 409 `SANTA_VILLAGE_ALREADY_EXISTS`. 한 회원에 마을 하나다.
-- `PATCH /api/v1/santa-villages/me`: 본문 `{ "main"?: MainPiece, "placements"?: [{ "letterId", "placement" }] }`. 편지가 모이는 곳을 바꾸거나 친구 조각을 옮긴다. 200과 바뀐 마을을 돌려준다. 다른 마을의 `letterId`가 섞이면 400 `SANTA_VILLAGE_LETTER_NOT_FOUND`이고 아무것도 바꾸지 않는다.
+- `PATCH /api/v1/santa-villages/me`: 본문 `{ "main"?: MainPiece, "placements"?: [{ "letterId", "placement" }] }`. 편지가 모이는 곳을 바꾸거나 친구 조각을 옮긴다. 200과 바뀐 마을을 돌려준다. 다른 마을의 `letterId`나 친구가 일기를 지운 편지가 섞이면 400 `SANTA_VILLAGE_LETTER_NOT_FOUND`이고 아무것도 바꾸지 않는다.
 
 ### 편지 보내기 (친구)
 
@@ -117,8 +118,9 @@ interface VillagePiece {
 - `senderName`은 1~12자다.
 - `generationId`는 보내는 사람의 생성이어야 하고 `SUCCEEDED`여야 한다. 아니면 409 `SANTA_VILLAGE_COMIC_NOT_READY`.
 - 자기 마을에는 보낼 수 없다. 403 `SANTA_VILLAGE_OWN_VILLAGE`.
+- 주인과 보내는 사람 중 한 명이라도 상대를 차단했으면 403 `SANTA_VILLAGE_BLOCKED`. 피드 반응과 팔로우처럼 차단 방향을 가리지 않는다. 같은 `generationId`로 다시 보내도 거절한다. 안내 문구는 차단 사실을 드러내지 않는다.
 - 마감 뒤에는 409 `SANTA_VILLAGE_CLOSED`.
-- 한 마을의 편지는 300통까지다. 넘으면 409 `SANTA_VILLAGE_FULL`.
+- 한 마을의 편지는 300통까지다. 넘으면 409 `SANTA_VILLAGE_FULL`. 친구가 일기를 지운 편지는 세지 않는다.
 - 같은 `generationId`로 두 번 보내면 처음 만든 편지를 그대로 돌려준다(200). 마감 뒤나 상한에 닿은 뒤에도 같다.
 - 같은 `generationId`를 다른 마을에 보내면 409 `SANTA_VILLAGE_COMIC_ALREADY_SENT`. 만화 하나는 편지 하나다.
 - 마을이 없으면 404 `SANTA_VILLAGE_NOT_FOUND`.
@@ -139,8 +141,10 @@ interface VillagePiece {
 ```
 
 - `opened`가 `false`면 `comic`은 항상 `null`이다. 서버는 개봉 전에 이미지 주소를 만들지 않는다.
-- `opened`가 `true`면 `comic`은 `{ "imageUrl", "imageUrlExpiresAt" }`다. 친구가 일기를 지웠으면 `comic`은 `null`이다.
+- `opened`가 `true`면 `comic`은 `{ "imageUrl", "imageUrlExpiresAt" }`다. 친구가 일기를 지운 편지는 목록에서 빠진다.
+- `opened`가 `true`여도 저장소 오류로 이미지 주소를 만들지 못한 편지는 `comic`이 `null`이다. 다른 편지는 그대로 온다. 서버는 편지 ID와 실패 종류만 로그에 남긴다.
 - `title`은 생성된 네컷만화의 제목이다. 친구가 쓴 이야기 원문은 이벤트 테이블에 저장하지 않고 응답에도 넣지 않는다. 원문은 암호화된 일기에만 있다.
+- `title`은 `null`일 수 있다. 편지에 연결된 일기의 성공한 생성 기록을 찾지 못하거나 그 기록에 제목이 없으면 `null`이다. 성공한 생성 기록을 찾지 못한 편지는 `comic`도 `null`이다.
 - 최신 편지가 먼저 온다.
 
 `POST /api/v1/santa-villages/me/letters/seen`: 지금까지 온 편지를 모두 읽음으로 바꾼다. 204.
@@ -148,12 +152,12 @@ interface VillagePiece {
 ## 저장 구조 (BE)
 
 - `santa_villages`: `id`, `owner_user_id`(UNIQUE, users FK, 삭제 시 함께 삭제), `main_kind`, `main_look`(jsonb), `main_yaw`, `created_at`, `updated_at`.
-- `santa_village_letters`: `id`, `village_id`(FK, 함께 삭제), `sender_user_id`(users FK, 함께 삭제), `sender_name`, `generation_id`(UNIQUE), `diary_id`(diaries FK, 함께 삭제), `piece_kind`, `piece_look`(jsonb), `piece_size`, `x`, `z`, `yaw`, `seen_at`, `created_at`.
-- 회원 탈퇴 시 FK로 함께 지워지므로 탈퇴 코드를 고치지 않는다.
+- `santa_village_letters`: `id`, `village_id`(FK, 함께 삭제), `sender_user_id`(users FK, 함께 삭제), `sender_name`, `generation_id`(UNIQUE), `diary_id`(diaries FK, 탈퇴로 일기 행이 지워질 때 함께 삭제), `piece_kind`, `piece_look`(jsonb), `piece_size`, `x`, `z`, `yaw`, `seen_at`, `created_at`.
+- 회원 탈퇴 시 FK로 함께 지워지므로 탈퇴 코드를 고치지 않는다. 일기를 지울 때는 `diaries.deleted_at`만 채워지고 행이 남아 FK가 동작하지 않는다. 그래서 편지 조회 쿼리가 `deleted_at`이 비어 있는 일기의 편지만 읽는다.
 
 ## 격리 원칙
 
-- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 제품 코드에서 바꾸는 곳은 오류 종류 추가(`ErrorType`, `GlobalExceptionHandler`)뿐이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다.
+- BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 제품 코드에서 바꾸는 곳은 오류 종류 추가(`ErrorType`, `GlobalExceptionHandler`)뿐이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다.
 - FE 코드는 `frontend/web/src/events/santa-village/`에만 둔다. 제품 코드는 라우트 등록, MSW 등록, `three` 의존성, 로그인 뒤 돌아갈 경로만 건드린다.
 - 이벤트가 끝나면 두 폴더와 마이그레이션 테이블을 지우는 것으로 정리한다.
 

@@ -73,7 +73,7 @@ export const SANTA_VILLAGE_COPY = {
     termsDescription:
       '쓴 글은 그대로 남아 있어요. 동의하면 바로 만화를 그리기 시작해요.',
     consent: {
-      before: '계속하면 ',
+      before: '계속하면 만 14세 이상이며 ',
       terms: '이용약관',
       and: '과 ',
       privacy: '개인정보처리방침',
