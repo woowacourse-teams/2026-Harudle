@@ -440,45 +440,65 @@ test.describe('산타마을', () => {
       ]);
     });
 
+    // 하루들 앱을 흉내 낸다. 받은 요청을 모아 두고, 사진 저장과 공유 창 열기에는 바로 성공으로 답한다.
+    const stubApp = (page: Page, features?: string[]): Promise<void> =>
+      page.addInitScript((bridgeFeatures?: string[]): void => {
+        const sent: unknown[] = [];
+        Object.defineProperty(window, '__sentToApp', { value: sent });
+        Object.defineProperty(window, 'isHarudleApp', { value: true });
+        if (bridgeFeatures)
+          Object.defineProperty(window, 'harudleBridgeFeatures', {
+            value: bridgeFeatures,
+          });
+        Object.defineProperty(navigator, 'canShare', { value: undefined });
+        Object.defineProperty(window, 'ReactNativeWebView', {
+          value: {
+            postMessage: (data: string): void => {
+              const message: unknown = JSON.parse(data);
+              sent.push(message);
+              const type: unknown = Reflect.get(Object(message), 'type');
+              const reply =
+                type === 'image.save'
+                  ? { type: 'image.result', payload: { status: 'success' } }
+                  : type === 'share.open'
+                    ? { type: 'share.result', payload: { status: 'shared' } }
+                    : null;
+              if (!reply) return;
+              window.dispatchEvent(
+                new CustomEvent('harudle:message', {
+                  detail: { id: Reflect.get(Object(message), 'id'), ...reply },
+                }),
+              );
+            },
+          },
+        });
+      }, features);
+
+    const sentToApp = (page: Page, type: string): Promise<unknown[]> =>
+      page.evaluate((wanted): unknown[] => {
+        const sent: unknown = Reflect.get(window, '__sentToApp');
+        return Array.isArray(sent)
+          ? sent.filter(
+              (message: unknown): boolean =>
+                Reflect.get(Object(message), 'type') === wanted,
+            )
+          : [];
+      }, type);
+
+    const photoUploaded = (page: Page) =>
+      page.waitForResponse(
+        (response): boolean =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/v1/santa-villages/photos',
+      );
+
     test.describe('공유 창이 없는 앱', () => {
       test.beforeEach(async ({ page }): Promise<void> => {
-        await page.addInitScript((): void => {
-          const sent: unknown[] = [];
-          Object.defineProperty(window, '__sentToApp', { value: sent });
-          Object.defineProperty(window, 'isHarudleApp', { value: true });
-          Object.defineProperty(navigator, 'canShare', { value: undefined });
-          Object.defineProperty(window, 'ReactNativeWebView', {
-            value: {
-              postMessage: (data: string): void => {
-                const message: unknown = JSON.parse(data);
-                sent.push(message);
-                if (Reflect.get(Object(message), 'type') !== 'image.save')
-                  return;
-                window.dispatchEvent(
-                  new CustomEvent('harudle:message', {
-                    detail: {
-                      id: Reflect.get(Object(message), 'id'),
-                      type: 'image.result',
-                      payload: { status: 'success' },
-                    },
-                  }),
-                );
-              },
-            },
-          });
-        });
+        await stubApp(page);
       });
 
       const savedInApp = (page: Page): Promise<unknown[]> =>
-        page.evaluate((): unknown[] => {
-          const sent: unknown = Reflect.get(window, '__sentToApp');
-          return Array.isArray(sent)
-            ? sent.filter(
-                (message: unknown): boolean =>
-                  Reflect.get(Object(message), 'type') === 'image.save',
-              )
-            : [];
-        });
+        sentToApp(page, 'image.save');
 
       test('사진으로 공유하면 사진을 올린 주소로 앱 사진첩에 저장하고 스토리 안내를 보여 준다', async ({
         page,
@@ -487,12 +507,7 @@ test.describe('산타마을', () => {
         await villageBuilt(page);
         await page.getByRole('button', { name: '내 마을 공유하기' }).click();
 
-        const upload = page.waitForResponse(
-          (response): boolean =>
-            response.request().method() === 'POST' &&
-            new URL(response.url()).pathname ===
-              '/api/v1/santa-villages/photos',
-        );
+        const upload = photoUploaded(page);
         await page.getByRole('button', { name: '사진으로 공유' }).click();
         // 목 서버는 photo 부분이 JPEG 파일일 때만 201을 준다. 브라우저는 파일 본문을 Playwright에 보여 주지 않는다.
         const uploaded = await upload;
@@ -541,6 +556,87 @@ test.describe('산타마을', () => {
         await expect(
           page.getByRole('button', { name: '사진 찍기' }),
         ).toBeEnabled();
+      });
+
+      test('링크 복사 단추 하나만 있고, 소개 없이 마을 주소만 복사한다', async ({
+        page,
+      }) => {
+        await page.addInitScript((): void => {
+          const copied: string[] = [];
+          Object.defineProperty(window, '__copied', { value: copied });
+          Object.defineProperty(navigator, 'clipboard', {
+            value: {
+              writeText: (text: string): Promise<void> => {
+                copied.push(text);
+                return Promise.resolve();
+              },
+            },
+          });
+        });
+        await page.goto(`/village/${MY_VILLAGE_ID}`);
+        await villageBuilt(page);
+        await page.getByRole('button', { name: '내 마을 공유하기' }).click();
+
+        await expect(
+          page.getByRole('button', { name: '링크 공유' }),
+        ).toHaveCount(0);
+        await page.getByRole('button', { name: '링크 복사' }).click();
+
+        await expect(page.getByText('링크를 복사했어요.')).toBeVisible();
+        expect(
+          await page.evaluate((): unknown => Reflect.get(window, '__copied')),
+        ).toEqual([`http://localhost:5173/village/${MY_VILLAGE_ID}`]);
+        expect(await sentToApp(page, 'share.open')).toEqual([]);
+      });
+    });
+
+    test.describe('공유 창을 여는 앱', () => {
+      test.beforeEach(async ({ page }): Promise<void> => {
+        await stubApp(page, ['share.open']);
+        await page.goto(`/village/${MY_VILLAGE_ID}`);
+        await villageBuilt(page);
+        await page.getByRole('button', { name: '내 마을 공유하기' }).click();
+      });
+
+      test('사진으로 공유하면 사진을 올린 https 주소로 앱 공유 창을 연다', async ({
+        page,
+      }) => {
+        const upload = photoUploaded(page);
+        await page.getByRole('button', { name: '사진으로 공유' }).click();
+        expect((await upload).status()).toBe(201);
+
+        await expect
+          .poll((): Promise<unknown[]> => sentToApp(page, 'share.open'))
+          .toEqual([
+            expect.objectContaining({
+              payload: {
+                imageUrl:
+                  'https://cdn.harudle.example/santa-village/photos/mock.jpg',
+              },
+            }),
+          ]);
+        expect(await sentToApp(page, 'image.save')).toEqual([]);
+        await expect(page.getByText(/사진을 저장했어요/)).toHaveCount(0);
+      });
+
+      test('링크 공유는 두 줄 소개와 마을 주소로 앱 공유 창을 연다', async ({
+        page,
+      }) => {
+        await expect(
+          page.getByRole('button', { name: '링크 복사' }),
+        ).toHaveCount(0);
+        await page.getByRole('button', { name: '링크 공유' }).click();
+
+        await expect
+          .poll((): Promise<unknown[]> => sentToApp(page, 'share.open'))
+          .toEqual([
+            expect.objectContaining({
+              payload: {
+                text: '산타마을에 네컷만화 편지가 4통 쌓였어요\n5번째 편지 쓰러 가기',
+                url: `http://localhost:5173/village/${MY_VILLAGE_ID}`,
+              },
+            }),
+          ]);
       });
     });
 

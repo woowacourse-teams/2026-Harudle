@@ -1,9 +1,11 @@
 import { css } from '@emotion/react';
 import { useState } from 'react';
 import { isNativeApp } from '../../../shared/bridge';
+import { uploadPhoto } from '../api/villageApi';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import type { Shot } from '../flow/ownerFlow';
 import { copyText } from './clipboard';
+import { canShareNatively, shareNatively } from './nativeShare';
 import {
   PAPER,
   PaperDialog,
@@ -19,7 +21,7 @@ const FILE_NAME = 'santa-village.jpg';
 
 export interface ShareLink {
   readonly title: string;
-  // 링크 위에 보일 두 줄 소개다.
+  // 공유 창에만 넘기는 두 줄 소개다. 복사할 때는 링크 미리보기와 겹쳐서 넣지 않는다.
   readonly text: string;
   readonly url: string;
 }
@@ -32,12 +34,33 @@ interface ShareSheetProps {
 }
 
 const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
-  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const native = canShareNatively();
+  const linkShareable = native || navigator.canShare?.(link) === true;
 
-  // 웹에서는 인스타그램 스토리를 바로 열 수 없다. 휴대폰의 공유 창에 사진만 넘기고, 사진을 넘길 수 없으면 저장한다.
-  const sharePhoto = async (): Promise<void> => {
-    if (!shot) return;
-    const files = [new File([shot.blob], FILE_NAME, { type: 'image/jpeg' })];
+  const finish = (message: string): void => {
+    onClose();
+    onDone(message);
+  };
+
+  const run = (action: () => Promise<void>): void => {
+    setBusy(true);
+    void action().finally((): void => setBusy(false));
+  };
+
+  // 앱의 공유 창은 https 주소의 사진만 받아서, 사진을 올려 받은 주소를 넘긴다.
+  // 웹에서는 휴대폰의 공유 창에 사진만 넘기고, 사진을 넘길 수 없으면 저장한다.
+  const sharePhoto = async (photo: Blob): Promise<void> => {
+    if (native) {
+      try {
+        const { imageUrl } = await uploadPhoto(photo);
+        await shareNatively({ imageUrl });
+      } catch {
+        finish(COPY.shareFailed);
+      }
+      return;
+    }
+    const files = [new File([photo], FILE_NAME, { type: 'image/jpeg' })];
     if (navigator.canShare?.({ files })) {
       try {
         await navigator.share({ files });
@@ -46,36 +69,34 @@ const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
       }
       return;
     }
-    setSaving(true);
     try {
-      await savePhoto(shot.blob, FILE_NAME);
-      onClose();
-      onDone(isNativeApp() ? COPY.savedForStory : COPY.saved);
+      await savePhoto(photo, FILE_NAME);
+      finish(isNativeApp() ? COPY.savedForStory : COPY.saved);
     } catch (error: unknown) {
-      onClose();
-      onDone(photoSaveFailure(error));
-    } finally {
-      setSaving(false);
+      finish(photoSaveFailure(error));
     }
   };
 
-  // 카카오톡이나 메시지에 붙여 넣으면 두 줄 소개가 링크 위에 보인다.
-  const copyLink = async (): Promise<void> => {
-    const copied = await copyText(`${link.text}\n\n${link.url}`);
-    onClose();
-    onDone(copied ? COPY.copied : COPY.copyFailed);
-  };
-
+  // 링크만 복사한다. 소개 글을 붙이면 카카오톡 미리보기와 겹치고 인스타그램 링크 스티커에 넣을 수 없다.
   const shareLink = async (): Promise<void> => {
-    if (!navigator.canShare?.(link)) {
-      await copyLink();
+    if (native) {
+      try {
+        await shareNatively({ text: link.text, url: link.url });
+      } catch {
+        finish(COPY.shareFailed);
+      }
       return;
     }
-    try {
-      await navigator.share(link);
-    } catch {
-      // 공유 창을 그냥 닫았다.
+    if (linkShareable) {
+      try {
+        await navigator.share(link);
+      } catch {
+        // 공유 창을 그냥 닫았다.
+      }
+      return;
     }
+    const copied = await copyText(link.url);
+    finish(copied ? COPY.copied : COPY.copyFailed);
   };
 
   return (
@@ -90,24 +111,20 @@ const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
         <button
           type="button"
           css={primaryButton}
-          disabled={saving}
-          onClick={(): void => void sharePhoto()}
+          disabled={busy}
+          onClick={(): void => {
+            if (shot) run(() => sharePhoto(shot.blob));
+          }}
         >
           {COPY.photo}
         </button>
         <button
           type="button"
           css={paperButton}
-          onClick={(): void => void shareLink()}
+          disabled={busy}
+          onClick={(): void => run(shareLink)}
         >
-          {COPY.link}
-        </button>
-        <button
-          type="button"
-          css={paperButton}
-          onClick={(): void => void copyLink()}
-        >
-          {COPY.copyLink}
+          {linkShareable ? COPY.link : COPY.copyLink}
         </button>
         <button type="button" css={plainButton} onClick={onClose}>
           {COPY.close}
