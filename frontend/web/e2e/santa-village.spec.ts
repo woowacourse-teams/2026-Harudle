@@ -380,6 +380,42 @@ test.describe('산타마을', () => {
       ).toBeVisible();
     });
 
+    test('약관 동의가 남은 주인은 동의 단추를 누른 뒤에만 약관을 수락하고 마을을 만든다', async ({
+      page,
+    }) => {
+      await page.setExtraHTTPHeaders({
+        [MOCK_SCENARIO_HEADER]: MOCK_SCENARIOS.agreementRequired,
+      });
+      const accepted: unknown[] = [];
+      page.on('request', (request): void => {
+        if (
+          new URL(request.url()).pathname === '/api/v1/me/agreements' &&
+          request.method() === 'PUT'
+        )
+          accepted.push(request.postDataJSON());
+      });
+
+      await page.goto('/village/new?app&fresh');
+      await villageBuilt(page);
+      const consent = page.getByRole('dialog', {
+        name: '약관에 동의하고 마을을 만들어요',
+      });
+      await expect(consent).toContainText(
+        '계속하면 만 14세 이상이며 이용약관과 개인정보처리방침에 동의하게 돼요',
+      );
+      expect(accepted).toEqual([]);
+
+      await consent
+        .getByRole('button', { name: '약관에 동의하고 계속하기' })
+        .click();
+      await expect(
+        page.getByRole('group', { name: '편지가 모이는 곳' }),
+      ).toBeVisible({ timeout: 40_000 });
+      expect(accepted).toEqual([
+        expect.objectContaining({ accepted: true, ageConfirmed: true }),
+      ]);
+    });
+
     test('옮기고 돌린 자리는 저장되고 새로고침해도 남는다', async ({
       page,
     }) => {

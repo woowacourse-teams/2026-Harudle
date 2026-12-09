@@ -12,8 +12,8 @@ const COPY = SANTA_VILLAGE_COPY.join;
 
 interface JoinDialogProps {
   readonly open: boolean;
-  // 로그인했지만 약관 동의가 남은 친구는 가입 대신 동의만 한다.
-  readonly loggedIn: boolean;
+  // signup은 로그인하지 않은 친구, terms는 약관 동의만 남은 친구, village는 마을을 만들려는 주인이다.
+  readonly purpose: 'signup' | 'terms' | 'village';
   readonly onAgree: () => void;
   readonly onBack: () => void;
 }
@@ -25,11 +25,12 @@ const LegalLink = ({ to, label }: { to: string; label: string }) => (
   </a>
 );
 
-const JoinDialog = ({ open, loggedIn, onAgree, onBack }: JoinDialogProps) => (
+// 동의는 이 창의 단추를 누를 때만 받는다.
+const JoinDialog = ({ open, purpose, onAgree, onBack }: JoinDialogProps) => (
   <PaperDialog open={open} labelledBy="santa-join" onClose={onBack}>
     <div css={centerStyle}>
-      <h2 id="santa-join">{loggedIn ? COPY.termsHeading : COPY.heading}</h2>
-      <p>{loggedIn ? COPY.termsDescription : COPY.description}</p>
+      <h2 id="santa-join">{COPY[purpose].heading}</h2>
+      <p>{COPY[purpose].description}</p>
       <p css={consentStyle}>
         {COPY.consent.before}
         <LegalLink to="/legal/terms" label={COPY.consent.terms} />
@@ -42,7 +43,7 @@ const JoinDialog = ({ open, loggedIn, onAgree, onBack }: JoinDialogProps) => (
           {COPY.login}
         </button>
         <button type="button" css={plainButton} onClick={onBack}>
-          {COPY.back}
+          {COPY[purpose].back}
         </button>
       </div>
     </div>

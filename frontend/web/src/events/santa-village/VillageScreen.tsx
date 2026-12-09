@@ -15,10 +15,15 @@ import { isVillageId, type Village } from './api/types';
 import { SANTA_VILLAGE_COPY } from './copy';
 import FriendView from './FriendView';
 import OwnerView from './OwnerView';
-import { acceptRequiredTerms, isTermsRequired } from './api/terms';
+import {
+  acceptRequiredTerms,
+  hasPendingTerms,
+  isTermsRequired,
+} from './api/terms';
 import { dropDraft, hasLoginHistory, readDraft } from './session';
 import AppOnlyNotice from './ui/AppOnlyNotice';
 import Fab from './ui/Fab';
+import JoinDialog from './ui/JoinDialog';
 import { STILL_LANDSCAPE, STILL_PORTRAIT } from './ui/loadingStill';
 import { card, glass, PAPER, paperButton } from './ui/paper';
 import { useStatus } from './useStatus';
@@ -28,6 +33,8 @@ type Visit =
   | { readonly status: 'loading' }
   | { readonly status: 'appOnly' }
   | { readonly status: 'failed'; readonly message: string }
+  // 마을을 만들려는 주인에게 약관 동의가 남았다. 동의 단추를 눌러야 만든다.
+  | { readonly status: 'consenting' }
   | { readonly status: 'creating' }
   | { readonly status: 'owner'; readonly village: Village }
   | {
@@ -72,7 +79,8 @@ const VillageScreen = () => {
           void navigate('/login', { replace: true });
           return null;
         }
-        await acceptRequiredTerms(controller.signal);
+        if (await hasPendingTerms(controller.signal))
+          return { status: 'consenting' };
         const mine = await getMyVillage();
         if (!mine) return { status: 'creating' };
         void navigate(`/village/${mine.villageId}${search}`, { replace: true });
@@ -148,6 +156,25 @@ const VillageScreen = () => {
       )}
       {world && village && <Fab world={world} onSaved={say} />}
       {visit.status === 'appOnly' && <AppOnlyNotice />}
+      <JoinDialog
+        open={visit.status === 'consenting'}
+        purpose="village"
+        onAgree={(): void => {
+          setVisit({ status: 'loading' });
+          acceptRequiredTerms()
+            .then((): void => setAttempt((count): number => count + 1))
+            .catch((error: unknown): void =>
+              setVisit({
+                status: 'failed',
+                message: villageErrorMessage(
+                  error,
+                  SANTA_VILLAGE_COPY.error.request,
+                ),
+              }),
+            );
+        }}
+        onBack={(): void => void navigate('/', { replace: true })}
+      />
       {visit.status === 'failed' && (
         <div role="alert" css={failStyle}>
           <p>{visit.message}</p>

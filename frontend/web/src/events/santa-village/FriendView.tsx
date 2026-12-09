@@ -411,7 +411,7 @@ const FriendView = ({
       )}
       <JoinDialog
         open={state.step === 'joining'}
-        loggedIn={memberId !== null}
+        purpose={memberId === null ? 'signup' : 'terms'}
         onAgree={(): void => {
           if (state.step !== 'joining') return;
           if (memberId === null) {
