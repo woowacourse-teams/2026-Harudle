@@ -4,6 +4,8 @@ export const FEED_COPY = {
     '피드는 로그인 없이 볼 수 있어요.\n네컷만화를 만들려면 로그인해 주세요.',
   allCategories: '전체',
   categoryGroupLabel: '피드 카테고리',
+  previousCategories: '이전 카테고리 보기',
+  nextCategories: '다음 카테고리 보기',
   categoryLoadError: '카테고리를 불러오지 못했어요. 다시 시도해 주세요.',
   retry: '다시 시도',
   sortLabel: '피드 정렬',
