@@ -50,4 +50,31 @@ describe('마을 주인 흐름', () => {
       }),
     ).toEqual({ step: 'viewing' });
   });
+
+  it('바꾼 자리를 저장하는 동안에는 다시 편집하지 않고, 저장이 끝나야 다음 편집을 연다', () => {
+    const viewing = run({ type: 'createRequested' }, { type: 'created' });
+    const edits: OwnerEvent[] = [
+      { type: 'startEdit' },
+      { type: 'changed' },
+      { type: 'finishEdit' },
+    ];
+    const saving = edits.reduce(ownerReducer, viewing);
+    expect(saving).toEqual({ step: 'saving' });
+    expect(ownerReducer(saving, { type: 'startEdit' })).toBe(saving);
+    expect(ownerReducer(saving, { type: 'openMailbox' })).toBe(saving);
+    expect(ownerReducer(saving, { type: 'saveFailed' })).toEqual({
+      step: 'viewing',
+    });
+    expect(
+      ownerReducer(ownerReducer(saving, { type: 'saved' }), {
+        type: 'startEdit',
+      }),
+    ).toEqual({ step: 'editing', selection: null, dirty: false });
+  });
+
+  it('바꾼 것이 없으면 저장하지 않고 바로 편집을 마친다', () => {
+    const viewing = run({ type: 'createRequested' }, { type: 'created' });
+    const edits: OwnerEvent[] = [{ type: 'startEdit' }, { type: 'finishEdit' }];
+    expect(edits.reduce(ownerReducer, viewing)).toEqual({ step: 'viewing' });
+  });
 });

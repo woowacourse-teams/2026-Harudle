@@ -18,6 +18,8 @@ export type OwnerState =
       readonly selection: SceneSelection | null;
       readonly dirty: boolean;
     }
+  // 편집한 자리를 서버에 저장하는 중이다. 끝나기 전에는 다시 편집하지 않아 늦게 온 응답이 다음 편집을 덮지 않는다.
+  | { readonly step: 'saving' }
   | { readonly step: 'mailbox' }
   | { readonly step: 'sharing'; readonly shot: Shot };
 
@@ -39,6 +41,8 @@ export type OwnerEvent =
   | { readonly type: 'select'; readonly selection: SceneSelection | null }
   | { readonly type: 'changed' }
   | { readonly type: 'finishEdit' }
+  | { readonly type: 'saved' }
+  | { readonly type: 'saveFailed' }
   | { readonly type: 'openMailbox' }
   | { readonly type: 'openShare'; readonly shot: Shot }
   | { readonly type: 'close' };
@@ -85,7 +89,11 @@ export const ownerReducer = (
     case 'changed':
       return state.step === 'editing' ? { ...state, dirty: true } : state;
     case 'finishEdit':
-      return state.step === 'editing' ? { step: 'viewing' } : state;
+      if (state.step !== 'editing') return state;
+      return state.dirty ? { step: 'saving' } : { step: 'viewing' };
+    case 'saved':
+    case 'saveFailed':
+      return state.step === 'saving' ? { step: 'viewing' } : state;
     case 'openMailbox':
       return state.step === 'viewing' ? { step: 'mailbox' } : state;
     case 'openShare':

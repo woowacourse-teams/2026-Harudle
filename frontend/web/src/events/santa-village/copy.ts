@@ -28,6 +28,7 @@ export const SANTA_VILLAGE_COPY = {
     editDone: '편집 끝',
     editStart: '조각을 눌러 옮기거나 돌려 보세요.',
     editSaved: '편집을 마쳤어요.',
+    editSaving: '저장하는 중…',
     share: '내 마을 공유하기',
     newLetters: (count: number): string => `새 네컷 편지 ${count}통`,
     mailboxBadge: (count: number): string => `편지함 ${count}통`,

@@ -155,10 +155,12 @@ const OwnerView = ({
       })),
     })
       .then((next): void => {
+        dispatch({ type: 'saved' });
         onVillage(next);
         say(COPY.owner.editSaved);
       })
       .catch((error: unknown): void => {
+        dispatch({ type: 'saveFailed' });
         // 저장하지 못한 자리는 서버의 마을로 되돌린다.
         world.setMain(village.main);
         world.setLetters(toSceneLetters(village));
@@ -273,6 +275,7 @@ const OwnerView = ({
           <button
             type="button"
             css={glassButtonStyle}
+            disabled={state.step === 'saving'}
             onClick={(): void => {
               if (state.step === 'editing') finishEdit();
               else {
@@ -282,7 +285,11 @@ const OwnerView = ({
               }
             }}
           >
-            {state.step === 'editing' ? COPY.owner.editDone : COPY.owner.edit}
+            {state.step === 'editing'
+              ? COPY.owner.editDone
+              : state.step === 'saving'
+                ? COPY.owner.editSaving
+                : COPY.owner.edit}
           </button>
           {state.step !== 'editing' && (
             <button type="button" css={bigButton} onClick={share}>
