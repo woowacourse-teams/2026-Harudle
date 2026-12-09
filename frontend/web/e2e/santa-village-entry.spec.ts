@@ -3,11 +3,15 @@ import { AUTHENTICATED_STORAGE_STATE } from './auth';
 
 const CARD = '나만의 산타마을';
 const MY_VILLAGE_ID = '5a17a000-0000-4000-8000-000000000001';
+// 목 서버는 지금 시각으로 편지함 개봉을 정하므로 실행 날짜와 상관없이 같은 결과를 보도록 시계를 고정한다.
+const BEFORE_OPEN = new Date('2026-12-20T12:00:00+09:00');
+const AFTER_OPEN = new Date('2026-12-25T12:00:00+09:00');
 
 test.describe('홈 피드의 산타마을 카드', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(BEFORE_OPEN);
     await page.addInitScript((): void => {
       localStorage.setItem('harudle.guest-trial.guide-seen', 'true');
     });
@@ -59,6 +63,20 @@ test.describe('홈 피드의 산타마을 카드', () => {
       await expect(
         page.getByRole('link', { name: /내 산타마을.*새 편지/ }),
       ).toBeVisible();
+    });
+
+    test('12월 25일이 지나 피드를 새로고침하면 편지가 열렸다고 알린다', async ({
+      page,
+    }) => {
+      await page.goto('/');
+      const card = page.getByRole('region', { name: CARD });
+      await expect(card).toContainText(/새 편지 \d통이 왔어요/);
+
+      await page.clock.setFixedTime(AFTER_OPEN);
+      await page.getByRole('button', { name: '홈' }).click();
+
+      await expect(card).toContainText('네컷 편지가 열렸어요');
+      await expect(card).not.toContainText('12월 25일 개봉');
     });
   });
 

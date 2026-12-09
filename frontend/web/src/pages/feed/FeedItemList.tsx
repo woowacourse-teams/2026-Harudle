@@ -85,7 +85,9 @@ const FeedItemList = ({
       }}
     >
       <ul aria-label="피드">
-        {categoryId === undefined && <SantaVillageEntry />}
+        {categoryId === undefined && (
+          <SantaVillageEntry refreshing={isRefreshing} />
+        )}
         {items.map((item) => (
           <FeedItem
             key={item.id}

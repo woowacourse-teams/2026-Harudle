@@ -69,7 +69,7 @@ const changeLoginInOtherTab = (loggedIn: boolean): void => {
 const renderEntry = (): void => {
   render(
     <ul>
-      <SantaVillageEntry />
+      <SantaVillageEntry refreshing={false} />
     </ul>,
   );
 };
@@ -183,6 +183,35 @@ describe('산타마을 홈 카드', () => {
     expect(
       await screen.findByRole('link', { name: /내 산타마을 보기/ }),
     ).toHaveAttribute('href', `/village/${VILLAGE_ID}`);
+  });
+
+  it('피드를 새로고침하면 편지함을 다시 읽어 개봉 상태로 바꾼다', async () => {
+    logIn();
+    mockGetMyVillage.mockResolvedValue(VILLAGE);
+    const { rerender } = render(
+      <ul>
+        <SantaVillageEntry refreshing={false} />
+      </ul>,
+    );
+    expect(
+      await screen.findByRole('link', { name: /편지 3통이 쌓였어요/ }),
+    ).toBeInTheDocument();
+
+    mockGetMailbox.mockResolvedValue({ ...SEALED_MAILBOX, opened: true });
+    rerender(
+      <ul>
+        <SantaVillageEntry refreshing />
+      </ul>,
+    );
+    rerender(
+      <ul>
+        <SantaVillageEntry refreshing={false} />
+      </ul>,
+    );
+
+    expect(
+      await screen.findByRole('link', { name: /네컷 편지가 열렸어요/ }),
+    ).toBeInTheDocument();
   });
 
   it('카드를 접으면 띠로 남고, 마을이 없으면 띠도 닫을 수 있다', async () => {

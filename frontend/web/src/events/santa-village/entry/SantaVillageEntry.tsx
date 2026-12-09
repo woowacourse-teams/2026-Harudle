@@ -52,7 +52,12 @@ const loadEntryState = async (): Promise<EntryState> => {
   return toEntryState({ village, mailbox });
 };
 
-const Entry = () => {
+interface SantaVillageEntryProps {
+  // 12월 25일 0시를 넘겨 피드를 당겨도 편지함이 열린 것을 보이도록 새로고침이 끝나면 다시 읽는다.
+  readonly refreshing: boolean;
+}
+
+const Entry = ({ refreshing }: SantaVillageEntryProps) => {
   const [loggedIn, setLoggedIn] = useState(hasLoginHistory);
   const [mine, setMine] = useState<EntryState | null>(null);
   const [fold, setFold] = useState<Fold>(readFold);
@@ -71,7 +76,7 @@ const Entry = () => {
   }, []);
 
   useEffect((): (() => void) | undefined => {
-    if (!loggedIn) return undefined;
+    if (!loggedIn || refreshing) return undefined;
     let active = true;
     void loadEntryState().then((next): void => {
       if (active) setMine(next);
@@ -79,7 +84,7 @@ const Entry = () => {
     return (): void => {
       active = false;
     };
-  }, [loggedIn]);
+  }, [loggedIn, refreshing]);
 
   const state = loggedIn ? mine : INVITE;
 
@@ -128,8 +133,10 @@ const Entry = () => {
 };
 
 // 산타마을 이벤트가 끝나면 이 카드를 홈 피드에서 지운다.
-const SantaVillageEntry = () =>
-  isSantaVillageEventActive(new Date()) ? <Entry /> : null;
+const SantaVillageEntry = ({ refreshing }: SantaVillageEntryProps) =>
+  isSantaVillageEventActive(new Date()) ? (
+    <Entry refreshing={refreshing} />
+  ) : null;
 
 export default SantaVillageEntry;
 
