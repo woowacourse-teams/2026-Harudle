@@ -12,8 +12,10 @@ import { getUserFeeds } from './profileApi';
 export interface UserFeedsState {
   readonly request: ApiRequest<FeedListResponse>;
   readonly loadMoreRequest: ApiRequest<void>;
+  readonly refreshRequest: ApiRequest<void>;
   readonly execute: () => Promise<void>;
   readonly loadMore: () => Promise<void>;
+  readonly refresh: () => Promise<void>;
 }
 
 // 프로필 그리드가 3열이라 마지막 줄이 비지 않도록 3의 배수로 가져온다.
@@ -30,6 +32,9 @@ const useUserFeeds = (userId: string): UserFeedsState => {
     },
   );
   const [loadMoreRequest, setLoadMoreRequest] = useState<ApiRequest<void>>({
+    status: 'idle',
+  });
+  const [refreshRequest, setRefreshRequest] = useState<ApiRequest<void>>({
     status: 'idle',
   });
 
@@ -51,6 +56,7 @@ const useUserFeeds = (userId: string): UserFeedsState => {
 
     setRequest({ status: 'loading' });
     setLoadMoreRequest({ status: 'idle' });
+    setRefreshRequest({ status: 'idle' });
 
     try {
       const data = await getUserFeeds({
@@ -79,6 +85,7 @@ const useUserFeeds = (userId: string): UserFeedsState => {
 
   const loadMore = useCallback(async (): Promise<void> => {
     if (request.status !== 'success' || !request.data.nextCursor) return;
+    if (refreshRequest.status === 'loading') return;
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -113,7 +120,43 @@ const useUserFeeds = (userId: string): UserFeedsState => {
         abortControllerRef.current = null;
       }
     }
-  }, [request, userId, setFeedsStateAndCache]);
+  }, [request, refreshRequest, userId, setFeedsStateAndCache]);
+
+  // 목록을 유지한 채 첫 페이지를 다시 받는다. 진행 중인 추가 조회는 취소한다.
+  const refresh = useCallback(async (): Promise<void> => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const { signal } = controller;
+
+    setRefreshRequest({ status: 'loading' });
+    setLoadMoreRequest({ status: 'idle' });
+
+    try {
+      const data = await getUserFeeds({
+        userId,
+        size: USER_FEED_SIZE,
+        signal,
+      });
+      if (signal.aborted) return;
+
+      setFeedsStateAndCache(data);
+      setRefreshRequest({ status: 'success', data: undefined });
+    } catch (error: unknown) {
+      if (signal.aborted) return;
+      setRefreshRequest({
+        status: 'error',
+        error:
+          error instanceof Error
+            ? error
+            : new Error(ERROR_MESSAGES.USER_FEEDS_FETCH_FAILED),
+      });
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
+  }, [userId, setFeedsStateAndCache]);
 
   useEffect(() => {
     if (getUserFeedsCache()?.userId !== userId) {
@@ -125,7 +168,14 @@ const useUserFeeds = (userId: string): UserFeedsState => {
     return (): void => abortControllerRef.current?.abort();
   }, [execute, userId]);
 
-  return { request, loadMoreRequest, execute, loadMore };
+  return {
+    request,
+    loadMoreRequest,
+    refreshRequest,
+    execute,
+    loadMore,
+    refresh,
+  };
 };
 
 export default useUserFeeds;

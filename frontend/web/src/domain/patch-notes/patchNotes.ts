@@ -11,6 +11,21 @@ export interface PatchNote {
 // 사용자에게 알릴 변경만 적는다. 릴리스의 전체 변경은 CHANGELOG.md에 남긴다.
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: '2.12.0',
+    items: [
+      {
+        title: '당겨서 새로고침',
+        description:
+          '피드, 네컷 모아보기, 프로필에서 화면을 아래로 당기면 새로고침할 수 있어요.',
+      },
+      {
+        title: '탭 다시 누르기',
+        description:
+          '보고 있는 하단 탭을 다시 누르면 맨 위로 올라가 새로고침해요.',
+      },
+    ],
+  },
+  {
     version: '2.11.0',
     items: [
       {
