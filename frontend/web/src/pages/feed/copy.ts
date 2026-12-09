@@ -31,4 +31,6 @@ export const FEED_COPY = {
   notificationsReadError:
     '알림을 읽음으로 표시하지 못했어요. 다시 시도해 주세요.',
   loadMoreError: '피드를 더 불러오지 못했어요. 다시 시도해 주세요.',
+  refreshError: '피드를 새로고침하지 못했어요. 다시 시도해 주세요.',
+  refreshingStatus: '피드를 새로고침하는 중이에요.',
 } as const;

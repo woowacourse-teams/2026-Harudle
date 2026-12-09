@@ -20,6 +20,7 @@ import FeedItemListView from './FeedItemList';
 import type { setFeedLike } from '../../domain/feeds/feedLike';
 import type { deleteFeed } from '../../domain/feeds/feedDelete';
 import useFeedList from './useFeedList';
+import PullToRefresh from '../../shared/PullToRefresh';
 
 const FeedItemList = ({
   categoryId,
@@ -31,13 +32,23 @@ const FeedItemList = ({
 >) => {
   const feedList = useFeedList({ categoryId, sort });
 
+  // FeedPage와 같은 방식으로 당겨서 새로고침을 연결한다.
   return (
-    <FeedItemListView
-      categoryId={categoryId}
-      sort={sort}
-      onCategoryClick={onCategoryClick}
-      {...feedList}
-    />
+    <PullToRefresh
+      onRefresh={feedList.refresh}
+      disabled={
+        feedList.request.status === 'idle' ||
+        feedList.request.status === 'loading'
+      }
+      loadingLabel="피드를 새로고침하는 중이에요."
+    >
+      <FeedItemListView
+        categoryId={categoryId}
+        sort={sort}
+        onCategoryClick={onCategoryClick}
+        {...feedList}
+      />
+    </PullToRefresh>
   );
 };
 
@@ -1044,5 +1055,131 @@ describe('피드 목록 조회 상태', () => {
     expect(
       screen.getByText('아직 이 카테고리에 공유된 피드가 없어요.'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('피드 당겨서 새로고침', (): void => {
+  const firstPage: FeedListResponse = {
+    ...response,
+    nextCursor: 'cursor-1',
+    hasNext: true,
+  };
+  const refreshedFeed: Feed = {
+    ...feed,
+    id: 'refreshed',
+    author: { ...feed.author, nickname: '새로 올라온 작성자' },
+  };
+
+  // 맨 위에서 아래로 임계값보다 길게 끌었다가 놓는다.
+  const pullToRefresh = (target: Element): void => {
+    fireEvent.touchStart(target, { touches: [{ clientY: 0 }] });
+    fireEvent.touchMove(target, { touches: [{ clientY: 1 }] });
+    fireEvent.touchMove(target, { touches: [{ clientY: 201 }] });
+    fireEvent.touchEnd(target, { touches: [] });
+  };
+
+  it('기존 목록을 유지한 채 첫 페이지를 다시 받아 교체하고, 받는 동안 더 보기를 막는다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    let resolveRefresh: ((value: FeedListResponse) => void) | undefined;
+    mockGetFeedList
+      .mockResolvedValueOnce(firstPage)
+      .mockImplementationOnce(
+        (): Promise<FeedListResponse> =>
+          new Promise((resolve): void => {
+            resolveRefresh = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(firstPage);
+    render(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={1}
+        sort="POPULAR"
+      />,
+    );
+    const article = await screen.findByRole('article');
+
+    pullToRefresh(article);
+
+    expect(screen.getByRole('article')).toBeInTheDocument();
+    const loadMoreButton = screen.getByRole('button', { name: '더 보기' });
+    expect(loadMoreButton).toBeDisabled();
+    fireEvent.click(loadMoreButton);
+    expect(mockGetFeedList).toHaveBeenCalledTimes(2);
+    expect(mockGetFeedList).toHaveBeenLastCalledWith({
+      categoryId: 1,
+      sort: 'POPULAR',
+      size: 20,
+      signal: expect.any(AbortSignal),
+    });
+    expect(mockTrack).toHaveBeenLastCalledWith(
+      'api_requested',
+      expect.objectContaining({ request_reason: 'refresh' }),
+    );
+
+    await act(async (): Promise<void> => {
+      resolveRefresh?.({ ...firstPage, items: [refreshedFeed] });
+    });
+    expect(screen.getByText(refreshedFeed.author.nickname)).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: '더 보기' }));
+    expect(mockGetFeedList.mock.calls[2][0]?.cursor).toBe('cursor-1');
+  });
+
+  it('새로고침에 실패하면 목록을 유지하고 토스트로 안내한다', async (): Promise<void> => {
+    mockGetFeedList
+      .mockResolvedValueOnce(firstPage)
+      .mockRejectedValueOnce(new Error('새로고침 실패'));
+    render(
+      <FeedItemList onCategoryClick={mockOnCategoryClick} sort="LATEST" />,
+    );
+
+    const article = await screen.findByRole('article');
+
+    await act(async (): Promise<void> => {
+      pullToRefresh(article);
+    });
+
+    expect(mockAddToast).toHaveBeenCalledWith(
+      {
+        type: 'error',
+        message: '피드를 새로고침하지 못했어요. 다시 시도해 주세요.',
+      },
+      2000,
+    );
+    expect(screen.getByRole('article')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '더 보기' })).toBeEnabled();
+  });
+
+  it('새로고침 중 필터가 바뀌면 새 목록에서 더 보기를 막지 않는다', async (): Promise<void> => {
+    mockGetFeedList
+      .mockResolvedValueOnce(firstPage)
+      .mockImplementationOnce(
+        (): Promise<FeedListResponse> => new Promise((): void => {}),
+      )
+      .mockResolvedValueOnce(firstPage);
+    const { rerender } = render(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={1}
+        sort="LATEST"
+      />,
+    );
+    pullToRefresh(await screen.findByRole('article'));
+    const refreshSignal = mockGetFeedList.mock.calls[1][0]?.signal;
+    expect(screen.getByRole('button', { name: '더 보기' })).toBeDisabled();
+
+    rerender(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={2}
+        sort="LATEST"
+      />,
+    );
+
+    expect(refreshSignal?.aborted).toBe(true);
+    expect(
+      await screen.findByRole('button', { name: '더 보기' }),
+    ).toBeEnabled();
   });
 });

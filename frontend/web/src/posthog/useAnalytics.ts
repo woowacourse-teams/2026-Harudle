@@ -49,7 +49,7 @@ interface AnalyticsEventMap {
         method: 'GET';
         category_id: number | null;
         sort: FeedSort;
-        request_reason: 'first_page' | 'load_more';
+        request_reason: 'first_page' | 'load_more' | 'refresh';
       }
     | {
         feature: 'feed';
