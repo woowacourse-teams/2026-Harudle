@@ -83,6 +83,7 @@ jest.mock('./FeedNotifications', () => ({
 }));
 jest.mock('../../assets/icons/feed-sort-down.svg', () => 'sort.svg');
 jest.mock('../../assets/icons/autorenew.svg', () => 'retry.svg');
+jest.mock('../../assets/icons/chevron-right.svg', () => 'chevron-right.svg');
 jest.mock('../../assets/icons/plus.svg', () => 'plus.svg');
 jest.mock('../../assets/icons/search.svg', () => 'search.svg');
 jest.mock('../../assets/icons/kakao.svg', () => 'kakao.svg');
