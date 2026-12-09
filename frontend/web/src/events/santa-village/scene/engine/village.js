@@ -1161,6 +1161,7 @@ function build(host, events, on, removeListeners) {
       H.renderer.setAnimationLoop(null);
       H.scene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
       H.renderer.dispose(); H.renderer.forceContextLoss();
+      H.sound.ctx?.close().catch(() => {});
       canvas.remove(); badges.remove();
       if (window.__papercraft) delete window.__papercraft;
       if (H === mine) H = null;

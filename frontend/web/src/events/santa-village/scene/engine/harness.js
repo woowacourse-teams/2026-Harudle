@@ -594,6 +594,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       }
     }
     H.fold = fold; H.setOpen = setOpen;
+    H.sound = sound;   // 산타마을: 화면을 떠날 때 village.js가 첫 탭에 만든 AudioContext를 닫는다
     // camera: looking down into the world (40-55 deg), long lens, gentle drift; drag to look around
     let drag = null;
     renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; sound.unlock(); });
