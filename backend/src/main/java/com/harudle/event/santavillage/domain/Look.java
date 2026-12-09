@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** 조각의 부분별 색과 선택. 값은 문자열, 불리언, 유한한 숫자만 받는다. */
 public record Look(@JsonValue Map<String, Object> values) {
 
     public static final int MAX_ENTRIES = 6;

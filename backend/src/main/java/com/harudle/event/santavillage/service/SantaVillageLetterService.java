@@ -87,7 +87,6 @@ public class SantaVillageLetterService {
         }
     }
 
-    /** 개봉 전에는 이미지 주소를 만들지 않는다. */
     public Mailbox getMailbox(UUID ownerUserId) {
         SantaVillage village = villages.findByOwnerUserId(ownerUserId)
                 .orElseThrow(SantaVillageNotFoundException::new);

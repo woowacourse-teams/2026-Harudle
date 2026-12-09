@@ -32,7 +32,6 @@ public interface SantaVillageLetterRepository extends JpaRepository<SantaVillage
             """)
     int markAllSeen(@Param("villageId") UUID villageId, @Param("seenAt") Instant seenAt);
 
-    /** 친구가 지우지 않은 일기만 고른다. 지운 일기의 만화는 편지함에서 열지 않는다. */
     @Query("SELECT diary.id FROM Diary diary WHERE diary.id IN :diaryIds AND diary.deletedAt IS NULL")
     Set<UUID> findActiveDiaryIds(@Param("diaryIds") Collection<UUID> diaryIds);
 }

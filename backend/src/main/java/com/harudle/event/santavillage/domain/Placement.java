@@ -1,6 +1,6 @@
 package com.harudle.event.santavillage.domain;
 
-/** 마을 바닥 위의 자리와 방향. yaw는 라디안이다. */
+/** yaw는 라디안이다. */
 public record Placement(double x, double z, double yaw) {
 
     public static final double MIN_X = -36;

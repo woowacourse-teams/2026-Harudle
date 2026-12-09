@@ -63,7 +63,7 @@ public class SantaVillageService {
         return view(mine(ownerUserId));
     }
 
-    /** main이 null이면 편지가 모이는 곳을 그대로 둔다. 다른 마을의 편지가 하나라도 섞이면 아무것도 바꾸지 않는다. */
+    /** main이 null이면 편지가 모이는 곳을 그대로 둔다. */
     @Transactional
     public SantaVillageView updateMine(UUID ownerUserId, MainPiece main, Map<UUID, Placement> placements) {
         SantaVillage village = mine(ownerUserId);
