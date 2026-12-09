@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FROM_APP_STATE } from '../../shared/appNavigation';
 import type { ComponentProps } from 'react';
@@ -53,11 +60,25 @@ jest.mock('../../posthog/useErrorTracking', () => ({
 }));
 jest.mock('../../shared/BottomNavigation', () => ({
   __esModule: true,
-  default: () => <nav aria-label="하단 메뉴" />,
+  // 하단 메뉴 자체는 따로 검사하고, 여기서는 지금 화면의 탭을 다시 누른 결과만 본다.
+  default: ({
+    onActiveTabReselect,
+  }: {
+    readonly onActiveTabReselect?: () => void;
+  }) => (
+    <nav aria-label="하단 메뉴">
+      <button type="button" onClick={onActiveTabReselect}>
+        프로필 탭
+      </button>
+    </nav>
+  ),
 }));
 jest.mock('./ProfileEditModal', () => ({
   __esModule: true,
   default: () => null,
+}));
+jest.mock('../../shared/ToastContext', () => ({
+  useToastContext: () => ({ addToast: jest.fn() }),
 }));
 jest.mock('../../shared/DiaryImage', () => ({
   __esModule: true,
@@ -479,9 +500,64 @@ describe('회원 프로필', (): void => {
       signal: expect.any(AbortSignal),
     });
   });
+
+  it('당겨서 새로고침하면 화면을 유지한 채 프로필 정보와 피드 목록을 함께 다시 받는다', async () => {
+    jest
+      .mocked(getMemberProfile)
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 0,
+        followingCount: 2,
+      })
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 5,
+        followingCount: 2,
+      });
+    render(<ProfilePage />);
+    const heading = await screen.findByRole('heading', { name: '네오' });
+    expect(
+      await screen.findByRole('button', { name: '팔로워 0' }),
+    ).toBeVisible();
+    expect(getUserFeeds).toHaveBeenCalledTimes(1);
+
+    fireEvent.touchStart(heading, { touches: [{ clientY: 0 }] });
+    fireEvent.touchMove(heading, { touches: [{ clientY: 1 }] });
+    fireEvent.touchMove(heading, { touches: [{ clientY: 201 }] });
+    fireEvent.touchEnd(heading, { touches: [] });
+
+    expect(screen.getByRole('heading', { name: '네오' })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: '팔로워 5' }),
+    ).toBeVisible();
+    expect(getMemberProfile).toHaveBeenCalledTimes(2);
+    expect(getUserFeeds).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(getUserFeeds).mock.calls[1][0]).not.toHaveProperty(
+      'cursor',
+    );
+  });
 });
 
 describe('프로필 화면 구성', (): void => {
+  it('내 프로필에서 프로필 탭을 다시 누르면 프로필과 공개 만화를 함께 다시 받는다', async () => {
+    render(<ProfilePage own />);
+    expect(
+      await screen.findByRole('group', { name: '프로필 목록' }),
+    ).toBeVisible();
+    await waitFor((): void => {
+      expect(getUserFeeds).toHaveBeenCalledTimes(1);
+    });
+    const profileCalls = jest.mocked(getMemberProfile).mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: '프로필 탭' }));
+
+    await waitFor((): void => {
+      expect(getUserFeeds).toHaveBeenCalledTimes(2);
+    });
+    expect(getMemberProfile).toHaveBeenCalledTimes(profileCalls + 1);
+    expect(screen.getByRole('group', { name: '프로필 목록' })).toBeVisible();
+  });
+
   it('내 프로필만 하단 메뉴와 탭을 보여준다', async () => {
     const { unmount } = render(<ProfilePage own />);
     expect(

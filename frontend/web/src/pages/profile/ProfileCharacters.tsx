@@ -1,5 +1,10 @@
 import { css } from '@emotion/react';
-import type { ReactElement } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  type ReactElement,
+  type Ref,
+} from 'react';
 import { Link, useNavigate } from 'react-router';
 import briefcaseIcon from '../../assets/icons/briefcase.svg';
 import ellipsisIcon from '../../assets/icons/ellipsis.svg';
@@ -18,6 +23,8 @@ import {
   type CharacterRole,
 } from '../../domain/character/character';
 import ActionButton from '../../shared/ActionButton';
+import { useToastContext } from '../../shared/ToastContext';
+import type { ProfileTabHandle } from './profileTabHandle';
 import { FROM_APP_STATE } from '../../shared/appNavigation';
 import CharacterLoadError from '../../shared/character/CharacterLoadError';
 import useCharacterBook, {
@@ -58,8 +65,23 @@ const APPEARANCE_NOTICES: Readonly<
 const ADD_CHARACTER_PATH = '/setting/characters/new';
 
 /** 내 프로필의 캐릭터 탭이다. */
-const ProfileCharacters = () => {
-  const { request, reload } = useCharacterBook();
+const ProfileCharacters = ({
+  ref,
+}: {
+  readonly ref?: Ref<ProfileTabHandle>;
+}) => {
+  const { request, refreshRequest, reload, refresh } = useCharacterBook();
+  const { addToast } = useToastContext();
+  useImperativeHandle(ref, (): ProfileTabHandle => ({ refresh }), [refresh]);
+
+  useEffect(() => {
+    if (refreshRequest.status === 'error') {
+      addToast(
+        { type: 'error', message: PROFILE_PAGE_COPY.refreshError },
+        2000,
+      );
+    }
+  }, [refreshRequest, addToast]);
 
   if (request.status === 'success')
     return <CharacterCards book={request.data} />;
