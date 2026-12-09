@@ -1,0 +1,203 @@
+import type { PieceChoice, Placement } from '../api/types';
+
+export interface Draft {
+  readonly senderName: string;
+  readonly story: string;
+}
+
+export interface FinishedComic {
+  readonly generationId: string;
+  readonly title: string;
+  readonly imageUrl: string;
+}
+
+// 만화는 생성 접수 전(generationId 없음), 그리는 중, 완성 순서로만 나아간다.
+export type ComicJob =
+  | {
+      readonly status: 'requesting';
+      readonly idempotencyKey: string;
+    }
+  | { readonly status: 'drawing'; readonly generationId: string }
+  | ({ readonly status: 'ready' } & FinishedComic);
+
+export type PieceStep =
+  | { readonly status: 'choosing'; readonly choice: PieceChoice | null }
+  | {
+      readonly status: 'placed';
+      readonly choice: PieceChoice;
+      readonly placement: Placement;
+    };
+
+export type FriendState =
+  | { readonly step: 'browsing' }
+  | {
+      readonly step: 'writing';
+      readonly draft: Draft;
+      readonly error: string | null;
+    }
+  | { readonly step: 'joining'; readonly draft: Draft }
+  | {
+      readonly step: 'making';
+      readonly draft: Draft;
+      readonly comic: ComicJob;
+      readonly piece: PieceStep;
+      readonly error: string | null;
+    }
+  | {
+      readonly step: 'sending';
+      readonly draft: Draft;
+      readonly comic: FinishedComic;
+      readonly choice: PieceChoice;
+      readonly placement: Placement;
+    }
+  | {
+      readonly step: 'sent';
+      readonly senderName: string;
+      readonly comic: FinishedComic;
+    };
+
+export type FriendEvent =
+  | { readonly type: 'write'; readonly draft: Draft }
+  | { readonly type: 'closeSheet' }
+  | {
+      readonly type: 'submit';
+      readonly draft: Draft;
+      readonly loggedIn: boolean;
+      readonly idempotencyKey: string;
+    }
+  | { readonly type: 'backToWriting' }
+  | {
+      readonly type: 'resume';
+      readonly draft: Draft;
+      readonly idempotencyKey: string;
+    }
+  | { readonly type: 'generationAccepted'; readonly generationId: string }
+  | { readonly type: 'generationSucceeded'; readonly comic: FinishedComic }
+  | { readonly type: 'generationFailed'; readonly message: string }
+  | { readonly type: 'choosePiece'; readonly choice: PieceChoice }
+  | { readonly type: 'unchoosePiece' }
+  | { readonly type: 'place'; readonly placement: Placement }
+  | { readonly type: 'sendSucceeded' }
+  | { readonly type: 'sendFailed'; readonly message: string }
+  | { readonly type: 'cancel' }
+  | { readonly type: 'closeSent' };
+
+export const INITIAL_FRIEND_STATE: FriendState = { step: 'browsing' };
+
+const startMaking = (draft: Draft, idempotencyKey: string): FriendState => ({
+  step: 'making',
+  draft,
+  comic: { status: 'requesting', idempotencyKey },
+  piece: { status: 'choosing', choice: null },
+  error: null,
+});
+
+// 만화와 조각이 모두 준비되면 바로 보낸다. 어느 쪽이 먼저 끝나도 같은 규칙으로 넘어간다.
+const sendWhenReady = (
+  state: Extract<FriendState, { step: 'making' }>,
+): FriendState =>
+  state.comic.status === 'ready' && state.piece.status === 'placed'
+    ? {
+        step: 'sending',
+        draft: state.draft,
+        comic: {
+          generationId: state.comic.generationId,
+          title: state.comic.title,
+          imageUrl: state.comic.imageUrl,
+        },
+        choice: state.piece.choice,
+        placement: state.piece.placement,
+      }
+    : state;
+
+export const friendReducer = (
+  state: FriendState,
+  event: FriendEvent,
+): FriendState => {
+  switch (event.type) {
+    case 'write':
+      return state.step === 'browsing'
+        ? { step: 'writing', draft: event.draft, error: null }
+        : state;
+    case 'closeSheet':
+      return state.step === 'writing' ? { step: 'browsing' } : state;
+    case 'submit':
+      if (state.step !== 'writing') return state;
+      return event.loggedIn
+        ? startMaking(event.draft, event.idempotencyKey)
+        : { step: 'joining', draft: event.draft };
+    case 'backToWriting':
+      return state.step === 'joining'
+        ? { step: 'writing', draft: state.draft, error: null }
+        : state;
+    case 'resume':
+      return state.step === 'browsing'
+        ? startMaking(event.draft, event.idempotencyKey)
+        : state;
+    case 'generationAccepted':
+      return state.step === 'making' && state.comic.status === 'requesting'
+        ? {
+            ...state,
+            comic: { status: 'drawing', generationId: event.generationId },
+          }
+        : state;
+    case 'generationSucceeded':
+      return state.step === 'making' && state.comic.status === 'drawing'
+        ? sendWhenReady({
+            ...state,
+            comic: { status: 'ready', ...event.comic },
+          })
+        : state;
+    case 'generationFailed':
+      return state.step === 'making'
+        ? { step: 'writing', draft: state.draft, error: event.message }
+        : state;
+    case 'choosePiece':
+      return state.step === 'making'
+        ? {
+            ...state,
+            piece: { status: 'choosing', choice: event.choice },
+            error: null,
+          }
+        : state;
+    case 'unchoosePiece':
+      return state.step === 'making'
+        ? { ...state, piece: { status: 'choosing', choice: null } }
+        : state;
+    case 'place':
+      return state.step === 'making' &&
+        state.piece.status === 'choosing' &&
+        state.piece.choice !== null
+        ? sendWhenReady({
+            ...state,
+            piece: {
+              status: 'placed',
+              choice: state.piece.choice,
+              placement: event.placement,
+            },
+          })
+        : state;
+    case 'sendSucceeded':
+      return state.step === 'sending'
+        ? {
+            step: 'sent',
+            senderName: state.draft.senderName,
+            comic: state.comic,
+          }
+        : state;
+    case 'sendFailed':
+      return state.step === 'sending'
+        ? {
+            step: 'making',
+            draft: state.draft,
+            comic: { status: 'ready', ...state.comic },
+            piece: { status: 'choosing', choice: state.choice },
+            error: event.message,
+          }
+        : state;
+    case 'cancel':
+      return state.step === 'making' ? { step: 'browsing' } : state;
+    case 'closeSent':
+      return state.step === 'sent' ? { step: 'browsing' } : state;
+  }
+};
