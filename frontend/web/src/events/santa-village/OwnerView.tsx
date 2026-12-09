@@ -76,17 +76,27 @@ const OwnerView = ({
     if (village) loadMailbox();
   }, [village, loadMailbox]);
 
+  const creatingMain = state.step === 'creating' ? state.main : null;
   useEffect((): void => {
-    if (state.step === 'creating') {
-      world.setMode('create');
-      world.setMain(state.main);
-      return;
-    }
+    if (creatingMain) world.setMain(creatingMain);
+  }, [world, creatingMain]);
+
+  // 편집하는 동안에는 장면이 옮긴 자리를 쥐고 있다. 서버의 마을이 바뀔 때만 장면을 맞춘다.
+  useEffect((): void => {
     if (!village) return;
-    world.setMode(state.step === 'editing' ? 'edit' : 'view');
     world.setMain(village.main);
     world.setLetters(toSceneLetters(village));
-  }, [world, state, village]);
+  }, [world, village]);
+
+  const sceneMode =
+    state.step === 'creating'
+      ? 'create'
+      : state.step === 'editing'
+        ? 'edit'
+        : 'view';
+  useEffect((): void => {
+    world.setMode(sceneMode);
+  }, [world, sceneMode]);
 
   const newCount =
     mailbox?.letters.filter((letter) => letter.isNew).length ?? 0;
