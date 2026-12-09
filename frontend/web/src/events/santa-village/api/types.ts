@@ -88,7 +88,6 @@ export interface Village {
 interface LetterBase {
   readonly letterId: LetterId;
   readonly senderName: string;
-  // 생성된 네컷만화에 제목이 없으면 null이다.
   readonly title: string | null;
   readonly kind: PieceKind;
   readonly look: Look;
