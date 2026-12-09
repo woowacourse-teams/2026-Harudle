@@ -1,0 +1,255 @@
+declare const villageIdBrand: unique symbol;
+declare const letterIdBrand: unique symbol;
+
+export type VillageId = string & { readonly [villageIdBrand]: true };
+export type LetterId = string & { readonly [letterIdBrand]: true };
+
+export const MAIN_KINDS = [
+  'tree',
+  'snowman',
+  'mailbox',
+  'teddy',
+  'santa',
+] as const;
+export type MainKind = (typeof MAIN_KINDS)[number];
+
+export const PIECE_KINDS = [
+  'cabin',
+  'cottage',
+  'workshop',
+  'gingerhouse',
+  'tree',
+  'fir',
+  'snowman',
+  'lamp',
+  'gifts',
+  'reindeer',
+  'santa',
+  'sleigh',
+  'fence',
+  'sign',
+  'drift',
+  'teddy',
+  'gingerbread',
+  'horse',
+  'well',
+  'globe',
+  'cake',
+  'chimney',
+  'candycane',
+  'cocoa',
+  'cat',
+  'dog',
+  'penguin',
+  'lollipop',
+] as const;
+export type PieceKind = (typeof PIECE_KINDS)[number];
+
+export const PIECE_SIZES = ['SMALL', 'MEDIUM', 'LARGE'] as const;
+export type PieceSize = (typeof PIECE_SIZES)[number];
+
+export type LookValue = string | boolean | number;
+export type Look = Readonly<Record<string, LookValue>>;
+
+export interface Placement {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+}
+
+export interface MainPiece {
+  readonly kind: MainKind;
+  readonly look: Look;
+  readonly yaw: number;
+}
+
+export interface PieceChoice {
+  readonly kind: PieceKind;
+  readonly look: Look;
+  readonly size: PieceSize;
+}
+
+export interface VillagePiece extends PieceChoice {
+  readonly letterId: LetterId;
+  readonly senderName: string;
+  readonly placement: Placement;
+}
+
+export interface Village {
+  readonly villageId: VillageId;
+  readonly ownerNickname: string | null;
+  readonly main: MainPiece;
+  readonly pieces: readonly VillagePiece[];
+  readonly letterCount: number;
+  readonly opensAt: string;
+  readonly closesAt: string;
+}
+
+interface LetterBase {
+  readonly letterId: LetterId;
+  readonly senderName: string;
+  readonly title: string;
+  readonly kind: PieceKind;
+  readonly look: Look;
+  readonly isNew: boolean;
+  readonly createdAt: string;
+}
+
+export interface Comic {
+  readonly imageUrl: string;
+  readonly imageUrlExpiresAt: string;
+}
+
+export interface SealedLetter extends LetterBase {
+  readonly comic: null;
+}
+
+// 친구가 일기를 지웠으면 열린 편지에도 만화가 없다.
+export interface OpenedLetter extends LetterBase {
+  readonly comic: Comic | null;
+}
+
+export type Mailbox =
+  | {
+      readonly opened: false;
+      readonly opensAt: string;
+      readonly letters: readonly SealedLetter[];
+    }
+  | {
+      readonly opened: true;
+      readonly opensAt: string;
+      readonly letters: readonly OpenedLetter[];
+    };
+
+export interface SendLetterRequest {
+  readonly senderName: string;
+  readonly generationId: string;
+  readonly piece: PieceChoice & { readonly placement: Placement };
+}
+
+export interface SendLetterResponse {
+  readonly letterId: LetterId;
+  readonly piece: VillagePiece;
+}
+
+export interface VillagePatch {
+  readonly main?: MainPiece;
+  readonly placements?: readonly {
+    readonly letterId: LetterId;
+    readonly placement: Placement;
+  }[];
+}
+
+export const SANTA_VILLAGE_ERROR = {
+  NOT_FOUND: 'SANTA_VILLAGE_NOT_FOUND',
+  ALREADY_EXISTS: 'SANTA_VILLAGE_ALREADY_EXISTS',
+  LETTER_NOT_FOUND: 'SANTA_VILLAGE_LETTER_NOT_FOUND',
+  COMIC_NOT_READY: 'SANTA_VILLAGE_COMIC_NOT_READY',
+  OWN_VILLAGE: 'SANTA_VILLAGE_OWN_VILLAGE',
+  CLOSED: 'SANTA_VILLAGE_CLOSED',
+  FULL: 'SANTA_VILLAGE_FULL',
+  COMIC_ALREADY_SENT: 'SANTA_VILLAGE_COMIC_ALREADY_SENT',
+} as const;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+const isOneOf =
+  <T extends string>(values: readonly T[]) =>
+  (value: unknown): value is T =>
+    values.some((item): boolean => item === value);
+
+export const isVillageId = (value: unknown): value is VillageId =>
+  typeof value === 'string' && UUID.test(value);
+
+export const isLetterId = (value: unknown): value is LetterId =>
+  typeof value === 'string' && UUID.test(value);
+
+export const isMainKind = isOneOf(MAIN_KINDS);
+export const isPieceKind = isOneOf(PIECE_KINDS);
+const isPieceSize = isOneOf(PIECE_SIZES);
+
+const LOOK_KEY = /^[a-z]{1,12}$/;
+
+export const isLook = (value: unknown): value is Look =>
+  isRecord(value) &&
+  Object.keys(value).length <= 6 &&
+  Object.entries(value).every(
+    ([key, item]): boolean =>
+      LOOK_KEY.test(key) &&
+      (typeof item === 'boolean' ||
+        isFiniteNumber(item) ||
+        (typeof item === 'string' && item.length <= 16)),
+  );
+
+const isPlacement = (value: unknown): value is Placement =>
+  isRecord(value) &&
+  isFiniteNumber(value.x) &&
+  isFiniteNumber(value.z) &&
+  isFiniteNumber(value.yaw);
+
+const isMainPiece = (value: unknown): value is MainPiece =>
+  isRecord(value) &&
+  isMainKind(value.kind) &&
+  isLook(value.look) &&
+  isFiniteNumber(value.yaw);
+
+const isVillagePiece = (value: unknown): value is VillagePiece =>
+  isRecord(value) &&
+  isLetterId(value.letterId) &&
+  typeof value.senderName === 'string' &&
+  isPieceKind(value.kind) &&
+  isLook(value.look) &&
+  isPieceSize(value.size) &&
+  isPlacement(value.placement);
+
+export const isVillage = (value: unknown): value is Village =>
+  isRecord(value) &&
+  isVillageId(value.villageId) &&
+  (value.ownerNickname === null || typeof value.ownerNickname === 'string') &&
+  isMainPiece(value.main) &&
+  Array.isArray(value.pieces) &&
+  value.pieces.every(isVillagePiece) &&
+  isFiniteNumber(value.letterCount) &&
+  typeof value.opensAt === 'string' &&
+  typeof value.closesAt === 'string';
+
+const isComic = (value: unknown): value is Comic =>
+  isRecord(value) &&
+  typeof value.imageUrl === 'string' &&
+  typeof value.imageUrlExpiresAt === 'string';
+
+const isLetterBase = (value: unknown): value is LetterBase =>
+  isRecord(value) &&
+  isLetterId(value.letterId) &&
+  typeof value.senderName === 'string' &&
+  typeof value.title === 'string' &&
+  isPieceKind(value.kind) &&
+  isLook(value.look) &&
+  typeof value.isNew === 'boolean' &&
+  typeof value.createdAt === 'string';
+
+const isSealedLetter = (value: unknown): value is SealedLetter =>
+  isLetterBase(value) && isRecord(value) && value.comic === null;
+
+const isOpenedLetter = (value: unknown): value is OpenedLetter =>
+  isLetterBase(value) &&
+  isRecord(value) &&
+  (value.comic === null || isComic(value.comic));
+
+export const isMailbox = (value: unknown): value is Mailbox =>
+  isRecord(value) &&
+  typeof value.opensAt === 'string' &&
+  Array.isArray(value.letters) &&
+  ((value.opened === false && value.letters.every(isSealedLetter)) ||
+    (value.opened === true && value.letters.every(isOpenedLetter)));
+
+export const isSendLetterResponse = (
+  value: unknown,
+): value is SendLetterResponse =>
+  isRecord(value) && isLetterId(value.letterId) && isVillagePiece(value.piece);
