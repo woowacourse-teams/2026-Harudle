@@ -156,7 +156,9 @@ export const SANTA_VILLAGE_COPY = {
     copyLink: '링크 복사',
     close: '닫기',
     saved: '사진을 저장했어요. 올리고 싶은 SNS에서 골라 주세요.',
+    savedForStory: '사진을 저장했어요. 인스타그램에서 스토리로 올려 보세요.',
     copied: '링크를 복사했어요.',
+    copyFailed: '링크를 복사하지 못했어요. 다시 시도해 주세요.',
     lines: (count: number): string =>
       `산타마을에 네컷만화 편지가 ${count}통 쌓였어요\n${count + 1}번째 편지 쓰러 가기`,
     story: {
@@ -184,6 +186,7 @@ export const SANTA_VILLAGE_COPY = {
     generation: '네컷만화를 그리지 못했어요. 다시 써 주세요.',
     send: '편지를 보내지 못했어요. 다시 놓아 주세요.',
     save: '편집한 내용을 저장하지 못했어요.',
+    photoSave: '사진을 저장하지 못했어요. 다시 시도해 주세요.',
     storyLength: '10자 이상 적어 주세요.',
     senderName: '보내는 사람 이름을 적어 주세요.',
     codes: {

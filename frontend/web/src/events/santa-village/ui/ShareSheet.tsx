@@ -1,7 +1,9 @@
 import { css } from '@emotion/react';
+import { useState } from 'react';
+import { isNativeApp } from '../../../shared/bridge';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import type { Shot } from '../flow/ownerFlow';
-import { downloadUrl } from './download';
+import { copyText } from './clipboard';
 import {
   PAPER,
   PaperDialog,
@@ -10,6 +12,7 @@ import {
   primaryButton,
   stackStyle,
 } from './paper';
+import { photoSaveFailure, savePhoto } from './savePhoto';
 
 const COPY = SANTA_VILLAGE_COPY.share;
 const FILE_NAME = 'santa-village.jpg';
@@ -29,6 +32,8 @@ interface ShareSheetProps {
 }
 
 const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
+  const [saving, setSaving] = useState(false);
+
   // 웹에서는 인스타그램 스토리를 바로 열 수 없다. 휴대폰의 공유 창에 사진만 넘기고, 사진을 넘길 수 없으면 저장한다.
   const sharePhoto = async (): Promise<void> => {
     if (!shot) return;
@@ -41,20 +46,24 @@ const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
       }
       return;
     }
-    downloadUrl(shot.url, FILE_NAME);
-    onClose();
-    onDone(COPY.saved);
+    setSaving(true);
+    try {
+      await savePhoto(shot.blob, FILE_NAME);
+      onClose();
+      onDone(isNativeApp() ? COPY.savedForStory : COPY.saved);
+    } catch (error: unknown) {
+      onClose();
+      onDone(photoSaveFailure(error));
+    } finally {
+      setSaving(false);
+    }
   };
 
   // 카카오톡이나 메시지에 붙여 넣으면 두 줄 소개가 링크 위에 보인다.
   const copyLink = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(`${link.text}\n\n${link.url}`);
-    } catch {
-      // 복사가 막힌 환경에서는 그냥 넘어간다.
-    }
+    const copied = await copyText(`${link.text}\n\n${link.url}`);
     onClose();
-    onDone(COPY.copied);
+    onDone(copied ? COPY.copied : COPY.copyFailed);
   };
 
   const shareLink = async (): Promise<void> => {
@@ -81,6 +90,7 @@ const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
         <button
           type="button"
           css={primaryButton}
+          disabled={saving}
           onClick={(): void => void sharePhoto()}
         >
           {COPY.photo}

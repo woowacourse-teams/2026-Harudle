@@ -9,12 +9,14 @@ import { SANTA_VILLAGE_COPY } from '../copy';
 import {
   isMailbox,
   isSendLetterResponse,
+  isUploadedPhoto,
   isVillage,
   SANTA_VILLAGE_ERROR,
   type Mailbox,
   type MainPiece,
   type SendLetterRequest,
   type SentLetter,
+  type UploadedPhoto,
   type Village,
   type VillageId,
   type VillagePatch,
@@ -110,6 +112,15 @@ export const markLettersSeen = async (): Promise<void> => {
     method: 'POST',
   });
   if (!response.ok) throw await failure(response);
+};
+
+export const uploadPhoto = async (photo: Blob): Promise<UploadedPhoto> => {
+  const body = new FormData();
+  body.set('photo', photo, 'santa-village.jpg');
+  return parse(
+    await authFetch(`${BASE}/photos`, { method: 'POST', body }),
+    isUploadedPhoto,
+  );
 };
 
 // 서버가 알려 준 오류 코드는 이벤트 문구로 바꾸고, 모르는 코드는 서버 문구를 그대로 쓴다.

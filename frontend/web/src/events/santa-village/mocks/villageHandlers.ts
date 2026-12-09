@@ -87,6 +87,8 @@ const isMainPiece = (value: unknown): value is MainPiece =>
 const scenarioIs = (request: Request, scenario: string): boolean =>
   request.headers.get(MOCK_SCENARIO_HEADER) === scenario;
 
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
 const readJson = async (request: Request): Promise<unknown> =>
   request.json().catch((): null => null);
 
@@ -282,6 +284,32 @@ export const villageHandlers = [
         return failure(request, 503, 'SERVICE_UNAVAILABLE');
       }
       return respond(letterId);
+    },
+  ),
+
+  http.post(
+    '/api/v1/santa-villages/photos',
+    async ({ request }): Promise<Response> => {
+      await delay(300);
+      const denied = unauthorized(request);
+      if (denied) return denied;
+      if (scenarioIs(request, SANTA_VILLAGE_SCENARIOS.photoUnavailable))
+        return failure(request, 503, SANTA_VILLAGE_ERROR.PHOTO_UNAVAILABLE);
+      const body = await request.formData().catch((): null => null);
+      const photo = body?.get('photo');
+      if (
+        !(photo instanceof File) ||
+        photo.type !== 'image/jpeg' ||
+        photo.size > MAX_PHOTO_BYTES
+      )
+        return failure(request, 400, SANTA_VILLAGE_ERROR.PHOTO_INVALID);
+      return HttpResponse.json(
+        {
+          imageUrl: 'https://cdn.harudle.example/santa-village/photos/mock.jpg',
+          expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        },
+        { status: 201 },
+      );
     },
   ),
 

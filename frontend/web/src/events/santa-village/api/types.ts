@@ -145,6 +145,12 @@ export interface VillagePatch {
   }[];
 }
 
+// 앱이 사진첩에 저장할 수 있게 올린 마을 사진이다. 주소는 expiresAt까지만 열린다.
+export interface UploadedPhoto {
+  readonly imageUrl: string;
+  readonly expiresAt: string;
+}
+
 export const SANTA_VILLAGE_ERROR = {
   NOT_FOUND: 'SANTA_VILLAGE_NOT_FOUND',
   ALREADY_EXISTS: 'SANTA_VILLAGE_ALREADY_EXISTS',
@@ -155,6 +161,8 @@ export const SANTA_VILLAGE_ERROR = {
   FULL: 'SANTA_VILLAGE_FULL',
   COMIC_ALREADY_SENT: 'SANTA_VILLAGE_COMIC_ALREADY_SENT',
   BLOCKED: 'SANTA_VILLAGE_BLOCKED',
+  PHOTO_INVALID: 'SANTA_VILLAGE_PHOTO_INVALID',
+  PHOTO_UNAVAILABLE: 'SANTA_VILLAGE_PHOTO_UNAVAILABLE',
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -259,3 +267,9 @@ export const isSendLetterResponse = (
   value: unknown,
 ): value is SendLetterResponse =>
   isRecord(value) && isLetterId(value.letterId) && isVillagePiece(value.piece);
+
+export const isUploadedPhoto = (value: unknown): value is UploadedPhoto =>
+  isRecord(value) &&
+  typeof value.imageUrl === 'string' &&
+  value.imageUrl.startsWith('https://') &&
+  typeof value.expiresAt === 'string';

@@ -59,13 +59,22 @@ beforeAll((): void => {
     configurable: true,
     value: { writeText },
   });
+  Object.defineProperty(document, 'execCommand', {
+    configurable: true,
+    value: (): boolean => false,
+  });
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: (): string => 'blob:saved',
+  });
   share.mockResolvedValue();
   writeText.mockResolvedValue();
 });
 
 afterEach((): void => {
   share.mockClear();
-  writeText.mockClear();
+  writeText.mockReset();
+  writeText.mockResolvedValue();
 });
 
 describe('내 마을 공유', () => {
@@ -120,6 +129,20 @@ describe('내 마을 공유', () => {
       expect(writeText).toHaveBeenCalledWith(`${link.text}\n\n${link.url}`),
     );
     expect(onDone).toHaveBeenCalledWith('링크를 복사했어요.');
+  });
+
+  it('복사하지 못하면 복사했다고 알리지 않는다', async () => {
+    setShare(undefined);
+    writeText.mockRejectedValue(new Error('NotAllowedError'));
+    const onDone = open();
+    await userEvent.click(screen.getByRole('button', { name: '링크 복사' }));
+
+    await waitFor((): void =>
+      expect(onDone).toHaveBeenCalledWith(
+        '링크를 복사하지 못했어요. 다시 시도해 주세요.',
+      ),
+    );
+    expect(onDone).not.toHaveBeenCalledWith('링크를 복사했어요.');
   });
 
   it('링크 복사는 공유 창 없이 소개와 주소를 복사한다', async () => {

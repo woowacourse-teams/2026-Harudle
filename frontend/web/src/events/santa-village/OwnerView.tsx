@@ -20,7 +20,7 @@ import {
   glassButtonStyle,
   statusStyle,
 } from './ui/dock';
-import { canvasToBlob } from './ui/download';
+import { canvasToBlob } from './ui/savePhoto';
 import LetterCard from './ui/LetterCard';
 import MailboxDialog from './ui/MailboxDialog';
 import { bigButton, PaperCanvas } from './ui/paper';

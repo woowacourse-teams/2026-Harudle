@@ -2,7 +2,7 @@ import { css, keyframes } from '@emotion/react';
 import { useState } from 'react';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import type { VillageWorld } from '../scene/engine/village';
-import { downloadCanvas } from './download';
+import { canvasToBlob, photoSaveFailure, savePhoto } from './savePhoto';
 import { glass, PAPER } from './paper';
 
 const COPY = SANTA_VILLAGE_COPY.fab;
@@ -16,6 +16,7 @@ interface FabProps {
 const Fab = ({ world, onSay }: FabProps) => {
   const [flash, setFlash] = useState(0);
   const [calm, setCalm] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   return (
     <>
@@ -23,10 +24,17 @@ const Fab = ({ world, onSay }: FabProps) => {
         <button
           type="button"
           aria-label={COPY.photo}
+          disabled={saving}
           onClick={(): void => {
-            downloadCanvas(world.shootPhoto(), 'santa-village-photo.jpg');
+            setSaving(true);
             setFlash((count): number => count + 1);
-            onSay(COPY.photoSaved);
+            canvasToBlob(world.shootPhoto())
+              .then((photo) => savePhoto(photo, 'santa-village-photo.jpg'))
+              .then(
+                (): void => onSay(COPY.photoSaved),
+                (error: unknown): void => onSay(photoSaveFailure(error)),
+              )
+              .finally((): void => setSaving(false));
           }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">

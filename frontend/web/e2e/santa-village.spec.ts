@@ -440,6 +440,110 @@ test.describe('산타마을', () => {
       ]);
     });
 
+    test.describe('공유 창이 없는 앱', () => {
+      test.beforeEach(async ({ page }): Promise<void> => {
+        await page.addInitScript((): void => {
+          const sent: unknown[] = [];
+          Object.defineProperty(window, '__sentToApp', { value: sent });
+          Object.defineProperty(window, 'isHarudleApp', { value: true });
+          Object.defineProperty(navigator, 'canShare', { value: undefined });
+          Object.defineProperty(window, 'ReactNativeWebView', {
+            value: {
+              postMessage: (data: string): void => {
+                const message: unknown = JSON.parse(data);
+                sent.push(message);
+                if (Reflect.get(Object(message), 'type') !== 'image.save')
+                  return;
+                window.dispatchEvent(
+                  new CustomEvent('harudle:message', {
+                    detail: {
+                      id: Reflect.get(Object(message), 'id'),
+                      type: 'image.result',
+                      payload: { status: 'success' },
+                    },
+                  }),
+                );
+              },
+            },
+          });
+        });
+      });
+
+      const savedInApp = (page: Page): Promise<unknown[]> =>
+        page.evaluate((): unknown[] => {
+          const sent: unknown = Reflect.get(window, '__sentToApp');
+          return Array.isArray(sent)
+            ? sent.filter(
+                (message: unknown): boolean =>
+                  Reflect.get(Object(message), 'type') === 'image.save',
+              )
+            : [];
+        });
+
+      test('사진으로 공유하면 사진을 올린 주소로 앱 사진첩에 저장하고 스토리 안내를 보여 준다', async ({
+        page,
+      }) => {
+        await page.goto(`/village/${MY_VILLAGE_ID}`);
+        await villageBuilt(page);
+        await page.getByRole('button', { name: '내 마을 공유하기' }).click();
+
+        const upload = page.waitForResponse(
+          (response): boolean =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname ===
+              '/api/v1/santa-villages/photos',
+        );
+        await page.getByRole('button', { name: '사진으로 공유' }).click();
+        // 목 서버는 photo 부분이 JPEG 파일일 때만 201을 준다. 브라우저는 파일 본문을 Playwright에 보여 주지 않는다.
+        const uploaded = await upload;
+        expect(uploaded.status()).toBe(201);
+        expect(uploaded.request().headers()['content-type']).toMatch(
+          /^multipart\/form-data/,
+        );
+
+        await expect(
+          page.getByText(
+            '사진을 저장했어요. 인스타그램에서 스토리로 올려 보세요.',
+          ),
+        ).toBeVisible();
+        expect(await savedInApp(page)).toEqual([
+          expect.objectContaining({
+            payload: {
+              imageUrl:
+                'https://cdn.harudle.example/santa-village/photos/mock.jpg',
+            },
+          }),
+        ]);
+      });
+
+      test('사진을 올리지 못하면 사진 찍기는 저장했다고 알리지 않고 실패를 알린다', async ({
+        page,
+      }) => {
+        await page.setExtraHTTPHeaders({
+          [MOCK_SCENARIO_HEADER]: SANTA_VILLAGE_SCENARIOS.photoUnavailable,
+        });
+        await page.goto(`/village/${MY_VILLAGE_ID}`);
+        await villageBuilt(page);
+
+        const upload = page.waitForResponse(
+          (response): boolean =>
+            new URL(response.url()).pathname ===
+            '/api/v1/santa-villages/photos',
+        );
+        await page.getByRole('button', { name: '사진 찍기' }).click();
+        expect((await upload).status()).toBe(503);
+
+        await expect(
+          page.getByText('사진을 저장하지 못했어요. 다시 시도해 주세요.'),
+        ).toBeVisible();
+        await expect(page.getByText('사진을 저장했어요.')).toHaveCount(0);
+        expect(await savedInApp(page)).toEqual([]);
+        await expect(
+          page.getByRole('button', { name: '사진 찍기' }),
+        ).toBeEnabled();
+      });
+    });
+
     test('옮기고 돌린 자리는 저장되고 새로고침해도 남는다', async ({
       page,
     }) => {
