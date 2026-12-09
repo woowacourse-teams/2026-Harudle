@@ -80,6 +80,7 @@ export default function WebViewScreen() {
 
   const APP_CONTEXT_SCRIPT = `
   window.isHarudleApp = true;
+  window.harudleBridgeFeatures = ['share.open'];
   true;
 `;
 
@@ -97,6 +98,7 @@ export default function WebViewScreen() {
           sendMessage,
           (result): void =>
             sendMessage({ type: 'push.registrationResult', payload: result }),
+          sendMessage,
           WEB_ORIGIN,
         );
       }}
