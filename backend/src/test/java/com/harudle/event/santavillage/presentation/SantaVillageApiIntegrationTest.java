@@ -12,12 +12,18 @@ import com.harudle.support.MockMvcIntegrationTest;
 import io.restassured.http.ContentType;
 import io.restassured.module.mockmvc.RestAssuredMockMvc;
 import io.restassured.module.mockmvc.response.MockMvcResponse;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -377,6 +383,58 @@ class SantaVillageApiIntegrationTest {
                 .statusCode()).isEqualTo(201);
         assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getInt("letterCount"))
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("공유 미리보기는 주인 닉네임과 지우지 않은 편지 수를 담고 저장되지 않는다")
+    void servesLinkPreview() throws Exception {
+        UUID owner = member();
+        String villageId = village(owner);
+        String preview = PUBLIC_VILLAGES + villageId + "/preview";
+
+        var empty = RestAssuredMockMvc.given().get(preview);
+        assertThat(empty.statusCode()).isEqualTo(200);
+        assertThat(empty.contentType()).isEqualTo("text/html;charset=UTF-8");
+        assertThat(empty.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+        String html = empty.asString();
+        assertThat(html)
+                .contains("<meta property=\"og:type\" content=\"website\">")
+                .contains("<meta property=\"og:title\" content=\"" + nickname(owner) + "의 산타마을\">")
+                .contains("<meta property=\"og:description\" content=\"첫 네컷만화 편지를 기다리고 있어요\">")
+                .contains("<meta property=\"og:url\" content=\"http://localhost:5173/village/" + villageId + "\">")
+                .contains("<link rel=\"canonical\" href=\"http://localhost:5173/village/" + villageId + "\">")
+                .contains("<meta property=\"og:image\" content=\""
+                        + "http://localhost:5173/api/v1/public/santa-villages/preview-image\">");
+        String script = html.substring(html.lastIndexOf("<script>") + "<script>".length(), html.lastIndexOf("</script>"));
+        String hash = Base64.getEncoder().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(script.getBytes(StandardCharsets.UTF_8)));
+        assertThat(script).contains("window.location.replace");
+        assertThat(empty.header("Content-Security-Policy")).contains("script-src 'sha256-" + hash + "'");
+
+        UUID friend = member();
+        post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0));
+        UUID deleted = comic(friend, "SUCCEEDED");
+        post(friend, letters(villageId), letter("유나", deleted, "dog", 0));
+        deleteDiaryOf(deleted);
+        assertThat(RestAssuredMockMvc.given().get(preview).asString()).contains(
+                "<meta property=\"og:description\" content=\"네컷만화 편지가 1통 쌓였어요. 2번째 편지를 써 주세요\">");
+
+        var unknown = RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + UUID.randomUUID() + "/preview");
+        assertError(unknown, 404, "SANTA_VILLAGE_NOT_FOUND");
+        assertThat(unknown.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("공유 미리보기 이미지는 1200x630 JPEG를 하루 동안 캐시하게 한다")
+    void servesPreviewImage() throws Exception {
+        var image = RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + "preview-image");
+
+        assertThat(image.statusCode()).isEqualTo(200);
+        assertThat(image.contentType()).isEqualTo("image/jpeg");
+        assertThat(image.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=86400, public");
+        BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(image.asByteArray()));
+        assertThat(decoded.getWidth()).isEqualTo(1200);
+        assertThat(decoded.getHeight()).isEqualTo(630);
     }
 
     @Test
