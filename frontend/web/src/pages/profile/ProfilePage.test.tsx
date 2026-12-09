@@ -59,6 +59,9 @@ jest.mock('./ProfileEditModal', () => ({
   __esModule: true,
   default: () => null,
 }));
+jest.mock('../../shared/ToastContext', () => ({
+  useToastContext: () => ({ addToast: jest.fn() }),
+}));
 jest.mock('../../shared/DiaryImage', () => ({
   __esModule: true,
   default: () => null,
@@ -478,6 +481,42 @@ describe('회원 프로필', (): void => {
       size: 20,
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it('당겨서 새로고침하면 화면을 유지한 채 프로필 정보와 피드 목록을 함께 다시 받는다', async () => {
+    jest
+      .mocked(getMemberProfile)
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 0,
+        followingCount: 2,
+      })
+      .mockResolvedValueOnce({
+        ...baseMember,
+        followerCount: 5,
+        followingCount: 2,
+      });
+    render(<ProfilePage />);
+    const heading = await screen.findByRole('heading', { name: '네오' });
+    expect(
+      await screen.findByRole('button', { name: '팔로워 0' }),
+    ).toBeVisible();
+    expect(getUserFeeds).toHaveBeenCalledTimes(1);
+
+    fireEvent.touchStart(heading, { touches: [{ clientY: 0 }] });
+    fireEvent.touchMove(heading, { touches: [{ clientY: 1 }] });
+    fireEvent.touchMove(heading, { touches: [{ clientY: 201 }] });
+    fireEvent.touchEnd(heading, { touches: [] });
+
+    expect(screen.getByRole('heading', { name: '네오' })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: '팔로워 5' }),
+    ).toBeVisible();
+    expect(getMemberProfile).toHaveBeenCalledTimes(2);
+    expect(getUserFeeds).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(getUserFeeds).mock.calls[1][0]).not.toHaveProperty(
+      'cursor',
+    );
   });
 });
 
