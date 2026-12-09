@@ -98,7 +98,7 @@ const MailboxDialog = ({
                 </header>
                 <Comic
                   open
-                  imageUrl={letter.comic.imageUrl}
+                  imageUrl={letter.comic?.imageUrl ?? null}
                   title={SANTA_VILLAGE_COPY.letter.title(letter.title)}
                 />
               </article>

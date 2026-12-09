@@ -104,8 +104,9 @@ export interface SealedLetter extends LetterBase {
   readonly comic: null;
 }
 
+// 서버가 그림 주소를 받지 못한 편지는 열린 뒤에도 comic이 null이다.
 export interface OpenedLetter extends LetterBase {
-  readonly comic: Comic;
+  readonly comic: Comic | null;
 }
 
 export type Mailbox =
@@ -243,7 +244,9 @@ const isSealedLetter = (value: unknown): value is SealedLetter =>
   isLetterBase(value) && isRecord(value) && value.comic === null;
 
 const isOpenedLetter = (value: unknown): value is OpenedLetter =>
-  isLetterBase(value) && isRecord(value) && isComic(value.comic);
+  isLetterBase(value) &&
+  isRecord(value) &&
+  (value.comic === null || isComic(value.comic));
 
 export const isMailbox = (value: unknown): value is Mailbox =>
   isRecord(value) &&

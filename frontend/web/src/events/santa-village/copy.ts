@@ -135,6 +135,7 @@ export const SANTA_VILLAGE_COPY = {
     seal: '25',
     goTo: '마을에서 보기',
     sealedComic: '아직 열리지 않은 네컷만화',
+    comicMissing: '네컷만화를 불러오지 못했어요. 편지함을 다시 열어 주세요.',
   },
   share: {
     heading: '내 마을 공유하기',
