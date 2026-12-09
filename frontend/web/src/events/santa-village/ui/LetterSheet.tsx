@@ -1,0 +1,185 @@
+import { css } from '@emotion/react';
+import { useState } from 'react';
+import { SANTA_VILLAGE_COPY } from '../copy';
+import type { Draft } from '../flow/friendFlow';
+import {
+  dialogHeadStyle,
+  PAPER,
+  PaperDialog,
+  paperButton,
+  primaryButton,
+} from './paper';
+
+const COPY = SANTA_VILLAGE_COPY.sheet;
+const STORY_MAX = 300;
+const STORY_MIN = 10;
+const NAME_MAX = 12;
+
+interface LetterSheetProps {
+  readonly open: boolean;
+  readonly owner: string;
+  readonly draft: Draft;
+  readonly error: string | null;
+  readonly onClose: () => void;
+  readonly onSubmit: (draft: Draft) => void;
+}
+
+// 줄 그어진 편지지 한 장. 이야기를 쓰고 아래에 이름을 적는다.
+const LetterSheet = ({
+  open,
+  owner,
+  draft,
+  error,
+  onClose,
+  onSubmit,
+}: LetterSheetProps) => {
+  const [story, setStory] = useState(draft.story);
+  const [senderName, setSenderName] = useState(draft.senderName);
+  const [tooShort, setTooShort] = useState(false);
+  const message = tooShort ? SANTA_VILLAGE_COPY.error.storyLength : error;
+
+  return (
+    <PaperDialog open={open} labelledBy="santa-sheet" onClose={onClose}>
+      <form
+        onSubmit={(event): void => {
+          event.preventDefault();
+          if (story.trim().length < STORY_MIN) {
+            setTooShort(true);
+            return;
+          }
+          onSubmit({ senderName: senderName.trim(), story: story.trim() });
+        }}
+      >
+        <div css={dialogHeadStyle}>
+          <h2 id="santa-sheet">{COPY.heading(owner)}</h2>
+          <button type="button" css={paperButton} onClick={onClose}>
+            {COPY.close}
+          </button>
+        </div>
+        <div css={paperStyle}>
+          <textarea
+            value={story}
+            maxLength={STORY_MAX}
+            required
+            autoFocus
+            aria-label={COPY.story}
+            placeholder={COPY.placeholder}
+            onChange={(event): void => {
+              setStory(event.target.value);
+              setTooShort(false);
+            }}
+          />
+          <div css={signStyle}>
+            <span aria-hidden="true">{COPY.from}</span>
+            <input
+              value={senderName}
+              maxLength={NAME_MAX}
+              required
+              autoComplete="off"
+              aria-label={COPY.name}
+              placeholder={COPY.name}
+              onChange={(event): void => setSenderName(event.target.value)}
+            />
+            <small aria-hidden="true">{COPY.count(story.length)}</small>
+          </div>
+        </div>
+        {message && (
+          <p role="alert" css={errorStyle}>
+            {message}
+          </p>
+        )}
+        <button type="submit" css={[primaryButton, submitStyle]}>
+          {COPY.submit}
+        </button>
+      </form>
+    </PaperDialog>
+  );
+};
+
+export default LetterSheet;
+
+const paperStyle = css`
+  padding: 6px 16px 12px;
+  border-radius: 14px;
+  background: ${PAPER.sheet};
+  box-shadow:
+    0 1px 0 ${PAPER.edge},
+    0 4px 12px rgb(58 36 24 / 10%);
+  &:focus-within {
+    box-shadow:
+      0 1px 0 ${PAPER.edge},
+      0 4px 12px rgb(58 36 24 / 10%),
+      0 0 0 2px rgb(192 57 47 / 28%);
+  }
+  & textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 192px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    resize: none;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    line-height: 32px;
+    background: repeating-linear-gradient(
+        transparent 0 31px,
+        ${PAPER.line} 31px 32px
+      )
+      local;
+  }
+  & textarea::placeholder,
+  & input::placeholder {
+    color: ${PAPER.faint};
+  }
+`;
+
+const signStyle = css`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  & span {
+    font-weight: 800;
+    color: ${PAPER.red};
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 2px;
+    border: 0;
+    border-bottom: 2px solid ${PAPER.line};
+    border-radius: 0;
+    outline: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  & input:focus {
+    border-bottom-color: ${PAPER.red};
+  }
+  & small {
+    flex: none;
+    font-size: 12px;
+    color: ${PAPER.faint};
+  }
+`;
+
+const errorStyle = css`
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: ${PAPER.red};
+`;
+
+const submitStyle = css`
+  width: 100%;
+  height: 48px;
+  margin-top: 14px;
+  font-size: 16px;
+`;

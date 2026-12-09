@@ -1,0 +1,117 @@
+import { css, keyframes } from '@emotion/react';
+import { useState } from 'react';
+import { SANTA_VILLAGE_COPY } from '../copy';
+import type { VillageWorld } from '../scene/engine/village';
+import { downloadCanvas } from './download';
+import { glass, PAPER } from './paper';
+
+const COPY = SANTA_VILLAGE_COPY.fab;
+const WIND_COOLDOWN_MS = 5200;
+
+interface FabProps {
+  readonly world: VillageWorld;
+  readonly onSaved: (message: string) => void;
+}
+
+// 떠 있는 단추: 사진 찍기(지금 보이는 모습 그대로, 글 없이)와 바람 불기(종이가 잠깐 누웠다가 다시 일어난다).
+const Fab = ({ world, onSaved }: FabProps) => {
+  const [flash, setFlash] = useState(0);
+  const [calm, setCalm] = useState(true);
+
+  return (
+    <>
+      <div css={fabStyle}>
+        <button
+          type="button"
+          aria-label={COPY.photo}
+          onClick={(): void => {
+            downloadCanvas(world.shootPhoto(), 'santa-village-photo.jpg');
+            setFlash((count): number => count + 1);
+            onSaved(COPY.photoSaved);
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+            <circle cx="12" cy="13.2" r="3.6" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label={COPY.wind}
+          disabled={!calm}
+          onClick={(): void => {
+            if (!world.wind()) return;
+            setCalm(false);
+            setTimeout((): void => setCalm(true), WIND_COOLDOWN_MS);
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9h10.5a2.5 2.5 0 1 0-2.3-3.5" />
+            <path d="M3 13h15a2.5 2.5 0 1 1-2.3 3.5" />
+            <path d="M3 17h7.5a2 2 0 1 1-1.8 2.8" />
+          </svg>
+        </button>
+      </div>
+      {flash > 0 && <div key={flash} css={flashStyle} aria-hidden="true" />}
+    </>
+  );
+};
+
+export default Fab;
+
+const fabStyle = css`
+  position: fixed;
+  top: calc(76px + env(safe-area-inset-top));
+  right: 16px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  & button {
+    ${glass};
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border-radius: 50%;
+    color: ${PAPER.ink};
+    cursor: pointer;
+    transition: transform 0.12s;
+  }
+  & button:active {
+    transform: scale(0.92);
+  }
+  & button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  & svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+`;
+
+const flashOut = keyframes`
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+`;
+
+const flashStyle = css`
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: ${flashOut} 0.4s ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+`;

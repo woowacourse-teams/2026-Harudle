@@ -17,7 +17,7 @@ const run = (...events: FriendEvent[]): FriendState =>
 
 const writeAndSubmit = (loggedIn: boolean): FriendEvent[] => [
   { type: 'write', draft: { senderName: '', story: '' } },
-  { type: 'submit', draft, loggedIn, idempotencyKey: 'key-1' },
+  { type: 'submit', draft, loggedIn, idempotencyKey: 'key-1', at: 1 },
 ];
 
 describe('친구 편지 흐름', () => {
@@ -49,7 +49,14 @@ describe('친구 편지 흐름', () => {
         { type: 'choosePiece', choice },
         { type: 'place', placement },
       ),
-    ).toEqual({ step: 'sending', draft, comic, choice, placement });
+    ).toEqual({
+      step: 'sending',
+      draft,
+      startedAt: 1,
+      comic,
+      choice,
+      placement,
+    });
   });
 
   it('조각을 먼저 놓으면 만화가 완성되는 순간 보낸다', () => {
@@ -60,7 +67,14 @@ describe('친구 편지 흐름', () => {
       { type: 'generationAccepted', generationId: 'g-1' },
       { type: 'generationSucceeded', comic },
     );
-    expect(state).toEqual({ step: 'sending', draft, comic, choice, placement });
+    expect(state).toEqual({
+      step: 'sending',
+      draft,
+      startedAt: 1,
+      comic,
+      choice,
+      placement,
+    });
   });
 
   it('조각을 고르지 않고는 놓을 수 없다', () => {
@@ -83,6 +97,7 @@ describe('친구 편지 흐름', () => {
     expect(state).toEqual({
       step: 'making',
       draft,
+      startedAt: 1,
       comic: { status: 'ready', ...comic },
       piece: { status: 'choosing', choice },
       error: '실패',
@@ -115,10 +130,11 @@ describe('친구 편지 흐름', () => {
 
   it('가입하고 돌아오면 저장한 글로 바로 만화를 그리기 시작한다', () => {
     expect(
-      run({ type: 'resume', draft, idempotencyKey: 'key-2' }),
+      run({ type: 'resume', draft, idempotencyKey: 'key-2', at: 1 }),
     ).toMatchObject({
       step: 'making',
       draft,
+      startedAt: 1,
       comic: { status: 'requesting', idempotencyKey: 'key-2' },
     });
   });

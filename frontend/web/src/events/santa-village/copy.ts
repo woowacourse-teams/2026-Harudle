@@ -1,6 +1,7 @@
 export const SANTA_VILLAGE_COPY = {
-  title: (owner: string | null, mine: boolean): string =>
-    `${owner ?? (mine ? '나' : '친구')}의 산타마을`,
+  ownerName: (nickname: string | null, mine: boolean): string =>
+    nickname ?? (mine ? '나' : '친구'),
+  title: (owner: string): string => `${owner}의 산타마을`,
   ownerFallback: '마을 주인',
   loading: '마을을 불러오는 중',
   create: {
@@ -16,6 +17,7 @@ export const SANTA_VILLAGE_COPY = {
     description:
       '앱에서 마을을 만들고 링크를 공유하면, 친구들이 쓴 이야기가 네컷만화 편지로 쌓여요.',
     install: '하루들 앱 받기',
+    store: { ios: 'App Store에서 받기', android: 'Google Play에서 받기' },
   },
   owner: {
     count: (count: number, dDay: number): string =>
@@ -34,13 +36,12 @@ export const SANTA_VILLAGE_COPY = {
     write: '네컷만화 편지 쓰기',
     hint: '편지를 쓰면 친구의 마을을 꾸며 줄 수 있어요',
     choose: '놓을 조각을 골라 주세요.',
-    drag: '끌어서 자리를 잡아 주세요.',
     finishing: '산타가 만화를 마무리하고 있어요.',
     place: '여기에 놓기',
     cancel: '취소',
-    otherPiece: '다른 조각',
     here: '↑ 여기에 놓였어요',
     started: '산타가 만화를 그리기 시작했어요.',
+    mailboxOwnerOnly: '편지함은 마을 주인만 열 수 있어요.',
   },
   tools: {
     done: '완료',

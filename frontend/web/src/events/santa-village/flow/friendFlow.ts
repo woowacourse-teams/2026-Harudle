@@ -39,6 +39,7 @@ export type FriendState =
   | {
       readonly step: 'making';
       readonly draft: Draft;
+      readonly startedAt: number;
       readonly comic: ComicJob;
       readonly piece: PieceStep;
       readonly error: string | null;
@@ -46,6 +47,7 @@ export type FriendState =
   | {
       readonly step: 'sending';
       readonly draft: Draft;
+      readonly startedAt: number;
       readonly comic: FinishedComic;
       readonly choice: PieceChoice;
       readonly placement: Placement;
@@ -64,12 +66,14 @@ export type FriendEvent =
       readonly draft: Draft;
       readonly loggedIn: boolean;
       readonly idempotencyKey: string;
+      readonly at: number;
     }
   | { readonly type: 'backToWriting' }
   | {
       readonly type: 'resume';
       readonly draft: Draft;
       readonly idempotencyKey: string;
+      readonly at: number;
     }
   | { readonly type: 'generationAccepted'; readonly generationId: string }
   | { readonly type: 'generationSucceeded'; readonly comic: FinishedComic }
@@ -84,9 +88,14 @@ export type FriendEvent =
 
 export const INITIAL_FRIEND_STATE: FriendState = { step: 'browsing' };
 
-const startMaking = (draft: Draft, idempotencyKey: string): FriendState => ({
+const startMaking = (
+  draft: Draft,
+  idempotencyKey: string,
+  startedAt: number,
+): FriendState => ({
   step: 'making',
   draft,
+  startedAt,
   comic: { status: 'requesting', idempotencyKey },
   piece: { status: 'choosing', choice: null },
   error: null,
@@ -100,6 +109,7 @@ const sendWhenReady = (
     ? {
         step: 'sending',
         draft: state.draft,
+        startedAt: state.startedAt,
         comic: {
           generationId: state.comic.generationId,
           title: state.comic.title,
@@ -124,7 +134,7 @@ export const friendReducer = (
     case 'submit':
       if (state.step !== 'writing') return state;
       return event.loggedIn
-        ? startMaking(event.draft, event.idempotencyKey)
+        ? startMaking(event.draft, event.idempotencyKey, event.at)
         : { step: 'joining', draft: event.draft };
     case 'backToWriting':
       return state.step === 'joining'
@@ -132,7 +142,7 @@ export const friendReducer = (
         : state;
     case 'resume':
       return state.step === 'browsing'
-        ? startMaking(event.draft, event.idempotencyKey)
+        ? startMaking(event.draft, event.idempotencyKey, event.at)
         : state;
     case 'generationAccepted':
       return state.step === 'making' && state.comic.status === 'requesting'
@@ -190,6 +200,7 @@ export const friendReducer = (
         ? {
             step: 'making',
             draft: state.draft,
+            startedAt: state.startedAt,
             comic: { status: 'ready', ...state.comic },
             piece: { status: 'choosing', choice: state.choice },
             error: event.message,

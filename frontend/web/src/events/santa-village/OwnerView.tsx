@@ -1,0 +1,307 @@
+import { useCallback, useEffect, useReducer, useState } from 'react';
+import type { LetterId, Mailbox, Village } from './api/types';
+import {
+  createVillage,
+  getMailbox,
+  markLettersSeen,
+  updateMyVillage,
+  villageErrorMessage,
+} from './api/villageApi';
+import { SANTA_VILLAGE_COPY } from './copy';
+import { creatingState, ownerReducer } from './flow/ownerFlow';
+import { PIECE_CATALOG, type VillageWorld } from './scene/engine/village';
+import { daysUntil } from './session';
+import Comic, { comicSeed } from './ui/Comic';
+import CreatePanel from './ui/CreatePanel';
+import {
+  barStyle,
+  barTextStyle,
+  dockStyle,
+  glassButtonStyle,
+  statusStyle,
+} from './ui/dock';
+import { canvasToBlob } from './ui/download';
+import LetterCard from './ui/LetterCard';
+import MailboxDialog from './ui/MailboxDialog';
+import { bigButton, PaperCanvas } from './ui/paper';
+import PieceTools from './ui/PieceTools';
+import ShareSheet from './ui/ShareSheet';
+import { iconCanvas } from './scene/engine/village';
+import { toSceneLetters, type VillageWorldHandle } from './useVillageWorld';
+
+const COPY = SANTA_VILLAGE_COPY;
+const drawPlane = (): HTMLCanvasElement => iconCanvas('plane', 150);
+
+interface OwnerViewProps {
+  readonly setHandlers: VillageWorldHandle['setHandlers'];
+  readonly world: VillageWorld;
+  // 아직 마을이 없으면 null이고, 편지가 모이는 곳을 고르는 판을 연다.
+  readonly village: Village | null;
+  readonly status: string;
+  readonly say: (text: string) => void;
+  readonly onVillage: (village: Village) => void;
+}
+
+const OwnerView = ({
+  setHandlers,
+  world,
+  village,
+  status,
+  say,
+  onVillage,
+}: OwnerViewProps) => {
+  const [state, dispatch] = useReducer(ownerReducer, village, (initial) =>
+    initial
+      ? { step: 'viewing' as const }
+      : creatingState({
+          kind: 'tree',
+          look: PIECE_CATALOG.tree.defaultLook,
+          yaw: 0,
+        }),
+  );
+  const [mailbox, setMailbox] = useState<Mailbox | null>(null);
+  const [letterId, setLetterId] = useState<LetterId | null>(null);
+  const owner = COPY.ownerName(village?.ownerNickname ?? null, true);
+  const dDay = village ? daysUntil(village.opensAt) : 0;
+
+  const loadMailbox = useCallback((): void => {
+    getMailbox()
+      .then(setMailbox)
+      .catch((error: unknown): void =>
+        say(villageErrorMessage(error, COPY.error.load)),
+      );
+  }, [say]);
+
+  useEffect((): void => {
+    if (village) loadMailbox();
+  }, [village, loadMailbox]);
+
+  // 장면은 이 흐름의 상태를 그대로 비춘다.
+  useEffect((): void => {
+    if (state.step === 'creating') {
+      world.setMode('create');
+      world.setMain(state.main);
+      return;
+    }
+    if (!village) return;
+    world.setMode(state.step === 'editing' ? 'edit' : 'view');
+    world.setMain(village.main);
+    world.setLetters(toSceneLetters(village));
+  }, [world, state, village]);
+
+  const newCount =
+    mailbox?.letters.filter((letter) => letter.isNew).length ?? 0;
+  const letterCount = village?.letterCount ?? 0;
+  useEffect((): void => {
+    world.setMainBadge(
+      village
+        ? newCount
+          ? COPY.owner.newLetters(newCount)
+          : COPY.owner.mailboxBadge(letterCount)
+        : null,
+    );
+  }, [world, village, newCount, letterCount]);
+
+  useEffect((): void => {
+    setHandlers({
+      onMainTap: (): void => {
+        setLetterId(null);
+        loadMailbox();
+        dispatch({ type: 'openMailbox' });
+      },
+      onPieceTap: setLetterId,
+      onSelect: (selection): void => dispatch({ type: 'select', selection }),
+      onChange: (): void => dispatch({ type: 'changed' }),
+    });
+  }, [setHandlers, loadMailbox]);
+
+  const create = (): void => {
+    if (state.step !== 'creating') return;
+    dispatch({ type: 'createRequested' });
+    createVillage(state.main)
+      .then((created): void => {
+        dispatch({ type: 'created' });
+        onVillage(created);
+        say(COPY.create.done);
+      })
+      .catch((error: unknown): void => {
+        dispatch({ type: 'createFailed' });
+        say(villageErrorMessage(error, COPY.error.request));
+      });
+  };
+
+  const finishEdit = (): void => {
+    if (state.step !== 'editing' || !village) return;
+    dispatch({ type: 'finishEdit' });
+    if (!state.dirty) {
+      say(COPY.owner.editSaved);
+      return;
+    }
+    const edits = world.edits();
+    updateMyVillage({
+      main: { ...village.main, yaw: edits.mainYaw },
+      placements: edits.placements.map(({ id, placement }) => ({
+        letterId: id,
+        placement,
+      })),
+    })
+      .then((next): void => {
+        onVillage(next);
+        say(COPY.owner.editSaved);
+      })
+      .catch((error: unknown): void => {
+        // 저장하지 못한 자리는 서버의 마을로 되돌린다.
+        world.setMain(village.main);
+        world.setLetters(toSceneLetters(village));
+        say(villageErrorMessage(error, COPY.error.save));
+      });
+  };
+
+  const share = (): void => {
+    if (!village) return;
+    const canvas = world.shootStory({
+      kicker: COPY.share.story.kicker,
+      title: COPY.title(owner),
+      headline: COPY.share.story.headline(letterCount),
+      cta: COPY.share.story.cta(letterCount),
+      letterCount,
+    });
+    void canvasToBlob(canvas).then((blob): void =>
+      dispatch({
+        type: 'openShare',
+        shot: { blob, url: URL.createObjectURL(blob) },
+      }),
+    );
+  };
+
+  const shot = state.step === 'sharing' ? state.shot : null;
+  useEffect(
+    (): (() => void) => (): void => {
+      if (shot) URL.revokeObjectURL(shot.url);
+    },
+    [shot],
+  );
+
+  const closeMailbox = (): void => {
+    dispatch({ type: 'close' });
+    if (newCount === 0) return;
+    // 편지함을 한 번 열어 본 편지는 읽은 것으로 바꾼다.
+    markLettersSeen()
+      .then(loadMailbox)
+      .catch((): void => {});
+  };
+
+  if (state.step === 'creating')
+    return (
+      <CreatePanel
+        main={state.main}
+        saving={state.saving}
+        onKind={(kind): void =>
+          dispatch({
+            type: 'chooseMain',
+            kind,
+            look: PIECE_CATALOG[kind].defaultLook,
+          })
+        }
+        onLook={(key, value): void =>
+          dispatch({ type: 'setMainLook', key, value })
+        }
+        onStart={create}
+      />
+    );
+
+  const letter = mailbox?.letters.find((item) => item.letterId === letterId);
+  const selection = state.step === 'editing' ? state.selection : null;
+
+  return (
+    <>
+      {letter && state.step === 'viewing' && (
+        <LetterCard
+          heading={COPY.letter.whose(
+            letter.senderName,
+            PIECE_CATALOG[letter.kind].name,
+          )}
+          body={
+            mailbox?.opened
+              ? letter.title
+              : COPY.letter.locked(letter.title, dDay)
+          }
+        >
+          {mailbox?.opened && letter.comic ? (
+            <Comic open imageUrl={letter.comic.imageUrl} title={letter.title} />
+          ) : (
+            <Comic open={false} seed={comicSeed(letter.letterId)} />
+          )}
+        </LetterCard>
+      )}
+      <div css={dockStyle}>
+        {selection && (
+          <PieceTools
+            key={selection.target}
+            name={PIECE_CATALOG[selection.kind].name}
+            done={{
+              label: COPY.tools.done,
+              onClick: (): void => world.deselect(),
+            }}
+            yawDeg={selection.yawDeg}
+            onTurn={(deg): void => world.turnSelected(deg)}
+          />
+        )}
+        <p role="status" css={statusStyle}>
+          {status}
+        </p>
+        <div css={barStyle}>
+          <span css={barTextStyle}>
+            {state.step === 'editing'
+              ? COPY.owner.editing
+              : mailbox?.opened
+                ? COPY.owner.openedCount(letterCount)
+                : COPY.owner.count(letterCount, dDay)}
+          </span>
+          <button
+            type="button"
+            css={glassButtonStyle}
+            onClick={(): void => {
+              if (state.step === 'editing') finishEdit();
+              else {
+                setLetterId(null);
+                dispatch({ type: 'startEdit' });
+                say(COPY.owner.editStart);
+              }
+            }}
+          >
+            {state.step === 'editing' ? COPY.owner.editDone : COPY.owner.edit}
+          </button>
+          {state.step !== 'editing' && (
+            <button type="button" css={bigButton} onClick={share}>
+              <PaperCanvas draw={drawPlane} />
+              {COPY.owner.share}
+            </button>
+          )}
+        </div>
+      </div>
+      <MailboxDialog
+        open={state.step === 'mailbox'}
+        owner={owner}
+        mailbox={mailbox}
+        dDay={dDay}
+        onClose={closeMailbox}
+        onFocus={(id): void => {
+          closeMailbox();
+          world.focus(id);
+        }}
+      />
+      <ShareSheet
+        shot={shot}
+        shareText={COPY.share.text(
+          letterCount,
+          `${window.location.origin}/village/${village?.villageId ?? ''}`,
+        )}
+        onClose={(): void => dispatch({ type: 'close' })}
+        onDone={say}
+      />
+    </>
+  );
+};
+
+export default OwnerView;
