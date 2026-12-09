@@ -5,6 +5,9 @@ const COPY = SANTA_VILLAGE_COPY.entry;
 
 const EVENT_ENDS_AT = Date.parse('2027-01-01T00:00:00+09:00');
 
+// 마을이 없는 사람의 카드에도 남은 날을 보여 주려고 편지함이 열리는 날을 여기에도 둔다.
+export const MAILBOX_OPENS_AT = '2026-12-25T00:00:00+09:00';
+
 export const isSantaVillageEventActive = (now: Date): boolean =>
   now.getTime() < EVENT_ENDS_AT;
 

@@ -5,5 +5,7 @@ export const ENTRY_COLORS = {
   ink: '#3a2418',
   muted: '#6b5a4a',
   fir: '#2f5d4a',
-  chip: 'rgb(255 250 240 / 92%)',
+  night: '#283846',
+  starlight: '#f4dfac',
+  snow: '#fff4e2',
 } as const;

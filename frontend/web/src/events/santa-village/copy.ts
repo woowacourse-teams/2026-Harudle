@@ -24,6 +24,7 @@ export const SANTA_VILLAGE_COPY = {
     category: '산타마을',
     meta: '이벤트',
     chip: '12월 25일 개봉',
+    dDay: (dDay: number): string => `D-${dDay}`,
     title: '나만의 산타마을',
     invite: '친구들의 이야기가 네컷만화 편지로 쌓여요',
     create: '마을 만들기',
