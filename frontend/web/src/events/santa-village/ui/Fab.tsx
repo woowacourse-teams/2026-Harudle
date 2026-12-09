@@ -10,10 +10,10 @@ const WIND_COOLDOWN_MS = 5200;
 
 interface FabProps {
   readonly world: VillageWorld;
-  readonly onSaved: (message: string) => void;
+  readonly onSay: (message: string) => void;
 }
 
-const Fab = ({ world, onSaved }: FabProps) => {
+const Fab = ({ world, onSay }: FabProps) => {
   const [flash, setFlash] = useState(0);
   const [calm, setCalm] = useState(true);
 
@@ -26,7 +26,7 @@ const Fab = ({ world, onSaved }: FabProps) => {
           onClick={(): void => {
             downloadCanvas(world.shootPhoto(), 'santa-village-photo.jpg');
             setFlash((count): number => count + 1);
-            onSaved(COPY.photoSaved);
+            onSay(COPY.photoSaved);
           }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -48,6 +48,16 @@ const Fab = ({ world, onSaved }: FabProps) => {
             <path d="M3 9h10.5a2.5 2.5 0 1 0-2.3-3.5" />
             <path d="M3 13h15a2.5 2.5 0 1 1-2.3 3.5" />
             <path d="M3 17h7.5a2 2 0 1 1-1.8 2.8" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          aria-label={COPY.view}
+          onClick={(): void => onSay(COPY.views[world.nextView()])}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" />
+            <circle cx="12" cy="12" r="2.8" />
           </svg>
         </button>
       </div>

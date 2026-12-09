@@ -154,7 +154,7 @@ const VillageScreen = () => {
           <h1>{title}</h1>
         </div>
       )}
-      {world && village && <Fab world={world} onSaved={say} />}
+      {world && village && <Fab world={world} onSay={say} />}
       {visit.status === 'appOnly' && <AppOnlyNotice />}
       <JoinDialog
         open={visit.status === 'consenting'}

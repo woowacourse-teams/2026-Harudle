@@ -52,6 +52,8 @@ export interface SceneEdits {
   }[];
 }
 
+export type ViewIndex = 0 | 1 | 2;
+
 export interface VillageWorld {
   setMain(main: MainPiece): void;
   setLetters(letters: readonly SceneLetter[]): void;
@@ -67,6 +69,8 @@ export interface VillageWorld {
   edits(): SceneEdits;
   focus(id: LetterId): void;
   wind(): boolean;
+  /** 내려다보기, 비스듬히, 하늘까지를 차례로 돌고 바뀐 시점의 순서(0~2)를 돌려준다. */
+  nextView(): ViewIndex;
   shootStory(text: StoryText): HTMLCanvasElement;
   shootPhoto(): HTMLCanvasElement;
   dispose(): void;

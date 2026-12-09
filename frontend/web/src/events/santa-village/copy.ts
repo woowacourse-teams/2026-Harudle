@@ -171,6 +171,8 @@ export const SANTA_VILLAGE_COPY = {
   fab: {
     photo: '사진 찍기',
     wind: '바람 불기',
+    view: '시점 바꾸기',
+    views: ['위에서 내려다봐요', '비스듬히 봐요', '하늘까지 봐요'],
     photoSaved: '사진을 저장했어요.',
   },
   error: {

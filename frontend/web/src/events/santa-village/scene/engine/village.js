@@ -952,6 +952,7 @@ function build(host, events, on, removeListeners) {
   const home = { x: cam.x, z: cam.z, dist: cam.dist };
   const zoomBy = (k) => { cam.dist = Math.min(ZOOM.max, Math.max(ZOOM.min, cam.dist * k)); };
   const panBy = (dx, dz) => { cam.x = Math.min(AREA.x1 - 6, Math.max(AREA.x0 + 6, cam.x + dx)); cam.z = Math.min(AREA.z1 - 4, Math.max(AREA.z0 + 8, cam.z + dz)); };
+  const VIEWS = [47, 30, 16];   // 시점 단추: 내려다보기, 비스듬히, 하늘까지
   const tiltBy = (dy) => { cam.pitch = Math.min(58, Math.max(14, cam.pitch + dy * 0.15)); };   // 두 손가락을 위아래로 끌면 고개를 들고 숙인다
   const _look = new THREE.Vector3();
   H.setCameraController((time, dt, c) => {
@@ -1155,6 +1156,7 @@ function build(host, events, on, removeListeners) {
       return { mainYaw: m ? wrapYaw(m.h.group.rotation.y) : 0, placements: pieces.filter((p) => p.letter && !p.pending).map((p) => ({ id: p.id, placement: { x: p.x, z: p.z, yaw: wrapYaw(p.h.group.rotation.y) } })) };
     },
     focus(id) { const p = pieces.find((q) => q.id === id); if (!p) return; cam.x = p.x; cam.z = p.z + 4; for (const q of pieces) q.fresh = 0; p.fresh = 5; },
+    nextView() { const i = VIEWS.findIndex((p) => Math.abs(p - cam.pitch) < 4), next = (i + 1) % VIEWS.length; cam.pitch = VIEWS[next]; return next; },
     wind() { if (!up) return false; up = false; H.setOpen(false); setTimeout(() => { if (disposed) return; H.setOpen(true); up = true; }, 1900); return true; },
     shootStory,
     shootPhoto,

@@ -208,6 +208,23 @@ test.describe('산타마을', () => {
     expect(kept).toContain('"afterLogin":false');
   });
 
+  test('시점 단추를 누를 때마다 비스듬히, 하늘까지, 내려다보기 시점을 차례로 돈다', async ({
+    page,
+  }): Promise<void> => {
+    await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(page);
+
+    const viewButton = page.getByRole('button', { name: '시점 바꾸기' });
+    for (const notice of [
+      '비스듬히 봐요',
+      '하늘까지 봐요',
+      '위에서 내려다봐요',
+    ]) {
+      await viewButton.click();
+      await expect(page.getByText(notice)).toBeVisible();
+    }
+  });
+
   test.describe('로그인한 친구', () => {
     test.use({ storageState: AUTHENTICATED_STORAGE_STATE });
 
