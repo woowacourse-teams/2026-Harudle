@@ -231,16 +231,14 @@ describe('공유 창을 여는 앱에서 내 마을 공유', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('앱이 공유하지 못하면 실패를 알린다', async () => {
+  it('앱이 공유하지 못하면 앱이 준 문구로 실패를 알린다', async () => {
     setShare(undefined);
     setShareApp('error');
     const onDone = open();
     await userEvent.click(screen.getByRole('button', { name: '링크 공유' }));
 
     await waitFor((): void =>
-      expect(onDone).toHaveBeenCalledWith(
-        '공유하지 못했어요. 다시 시도해 주세요.',
-      ),
+      expect(onDone).toHaveBeenCalledWith('공유할 앱이 없어요.'),
     );
   });
 

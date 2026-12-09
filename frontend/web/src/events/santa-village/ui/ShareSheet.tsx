@@ -33,6 +33,10 @@ interface ShareSheetProps {
   readonly onDone: (message: string) => void;
 }
 
+// 앱이 돌려준 실패 문구는 사람에게 보여 줄 말이다.
+const nativeShareFailure = (error: unknown): string =>
+  error instanceof Error ? error.message : COPY.shareFailed;
+
 const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
   const [busy, setBusy] = useState(false);
   const native = canShareNatively();
@@ -52,11 +56,17 @@ const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
   // 웹에서는 휴대폰의 공유 창에 사진만 넘기고, 사진을 넘길 수 없으면 저장한다.
   const sharePhoto = async (photo: Blob): Promise<void> => {
     if (native) {
+      let imageUrl: string;
       try {
-        const { imageUrl } = await uploadPhoto(photo);
-        await shareNatively({ imageUrl });
+        ({ imageUrl } = await uploadPhoto(photo));
       } catch {
         finish(COPY.shareFailed);
+        return;
+      }
+      try {
+        await shareNatively({ imageUrl });
+      } catch (error: unknown) {
+        finish(nativeShareFailure(error));
       }
       return;
     }
@@ -82,8 +92,8 @@ const ShareSheet = ({ shot, link, onClose, onDone }: ShareSheetProps) => {
     if (native) {
       try {
         await shareNatively({ text: link.text, url: link.url });
-      } catch {
-        finish(COPY.shareFailed);
+      } catch (error: unknown) {
+        finish(nativeShareFailure(error));
       }
       return;
     }
