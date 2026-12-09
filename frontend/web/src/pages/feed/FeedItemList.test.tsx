@@ -55,7 +55,7 @@ const FeedItemList = ({
 let mockUseFeedList: typeof useFeedList;
 jest.mock('../../events/santa-village/entry/SantaVillageEntry', () => ({
   __esModule: true,
-  default: () => null,
+  default: () => '산타마을 카드',
 }));
 jest.mock('./useFeedList', () => ({
   __esModule: true,
@@ -976,6 +976,37 @@ describe('피드 목록 조회 상태', () => {
     expect(
       screen.getByRole('button', { name: '네컷만화 고르기' }),
     ).toBeInTheDocument();
+  });
+
+  it('전체 피드가 비어도 산타마을 카드를 빈 화면 위에 보여 준다', async (): Promise<void> => {
+    mockGetFeedList.mockResolvedValue(emptyResponse);
+    render(
+      <FeedItemList onCategoryClick={mockOnCategoryClick} sort="LATEST" />,
+    );
+
+    const empty = await screen.findByText(
+      '아직 이 카테고리에 공유된 피드가 없어요.',
+    );
+    const card = screen.getByText('산타마을 카드');
+    expect(
+      card.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('카테고리 피드가 비면 산타마을 카드 없이 빈 화면만 보여 준다', async (): Promise<void> => {
+    mockGetFeedList.mockResolvedValue(emptyResponse);
+    render(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={2}
+        sort="LATEST"
+      />,
+    );
+
+    expect(
+      await screen.findByText('아직 이 카테고리에 공유된 피드가 없어요.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('산타마을 카드')).not.toBeInTheDocument();
   });
 
   it('카테고리별 빈 화면에서 만화를 고르면 앨범으로 이동한다', async (): Promise<void> => {

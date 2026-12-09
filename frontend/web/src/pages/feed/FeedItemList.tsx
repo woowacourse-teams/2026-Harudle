@@ -73,7 +73,8 @@ const FeedItemList = ({
   }
 
   const { items, hasNext } = request.data;
-  if (items.length === 0 && !hasNext) return <FeedEmpty />;
+  const isEmpty = items.length === 0 && !hasNext;
+  if (isEmpty && categoryId !== undefined) return <FeedEmpty />;
 
   return (
     <div
@@ -95,6 +96,7 @@ const FeedItemList = ({
           />
         ))}
       </ul>
+      {isEmpty && <FeedEmpty />}
 
       {hasNext && (
         <div css={loadMoreStyle}>
