@@ -1,23 +1,208 @@
-import { css } from '@emotion/react';
+import { css, type SerializedStyles } from '@emotion/react';
 import harudleLogo from '../../assets/images/harudle-logo.webp';
 import loginHero from '../../assets/images/login-shared-comic.png';
-import { useState, type ReactElement } from 'react';
+import kakaoIcon from '../../assets/icons/kakao-login.svg';
+import googleIcon from '../../assets/icons/google.png';
+import appleIcon from '../../assets/icons/apple.svg';
+import { useEffect, useState, type ReactElement } from 'react';
 import { theme } from '../../styles/theme';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import { isMswEnabled } from '../../shared/environment';
 import { LOGIN_COPY } from './copy';
-import { getLastSuccessfulLoginProvider } from './loginHistory';
 import {
-  googleSansFontFace,
-  LOGIN_PROVIDERS,
-  loginButtonStyle,
-  providerIconStyle,
-} from './loginProviders';
-import { useLoginStart } from './useLoginStart';
+  getLastSuccessfulLoginProvider,
+  setLoginAttemptProvider,
+  type LoginProvider,
+} from './loginHistory';
+import { isNativeApp } from '../../shared/bridge';
+import { API_BASE_URL, isProblemDetails, RequestError } from '../../shared/api';
+import { requestCsrfToken } from '../../shared/auth';
+import { ERROR_MESSAGES } from '../../shared/errorMessage';
+import { isRecord } from '../../shared/utils';
 
 const LoginPage = () => {
+  const navigate = useNavigate();
   const [lastProvider] = useState(getLastSuccessfulLoginProvider);
 
-  const startLogin = useLoginStart();
+  useEffect(() => {
+    let isActive = true;
+    let isSubmitting = false;
+
+    const handleNativeMessage = async (event: Event): Promise<void> => {
+      if (!(event instanceof CustomEvent)) return;
+
+      const message: unknown = event.detail;
+      if (!isRecord(message)) return;
+
+      switch (message.type) {
+        case 'auth.apple.signInResult': {
+          const payload = message.payload;
+          if (
+            !isRecord(payload) ||
+            typeof payload.authorizationCode !== 'string' ||
+            !payload.authorizationCode.trim() ||
+            typeof payload.identityToken !== 'string' ||
+            !payload.identityToken.trim() ||
+            isSubmitting
+          ) {
+            return;
+          }
+
+          const { authorizationCode, identityToken } = payload;
+          isSubmitting = true;
+          try {
+            const csrfToken = await requestCsrfToken();
+            if (!isActive) return;
+
+            const response = await fetch(
+              `${API_BASE_URL}/auth/apple/native/login`,
+              {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-XSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({ authorizationCode, identityToken }),
+              },
+            );
+            if (!isActive) return;
+
+            if (response.status !== 204) {
+              const errorData: unknown = await response
+                .json()
+                .catch(() => null);
+              if (isProblemDetails(errorData))
+                throw new RequestError(errorData);
+              throw new Error(ERROR_MESSAGES.LOGIN_FAILED);
+            }
+
+            setLoginAttemptProvider('apple');
+            navigate('/auth/callback', { replace: true });
+          } catch (error: unknown) {
+            if (!isActive) return;
+            alert(
+              error instanceof Error
+                ? error.message
+                : ERROR_MESSAGES.LOGIN_FAILED,
+            );
+          } finally {
+            isSubmitting = false;
+          }
+          return;
+        }
+
+        default:
+          return;
+      }
+    };
+
+    window.addEventListener('harudle:message', handleNativeMessage);
+
+    return (): void => {
+      isActive = false;
+      window.removeEventListener('harudle:message', handleNativeMessage);
+    };
+  }, [navigate]);
+
+  const handleKakaoLogin = (): void => {
+    setLoginAttemptProvider('kakao');
+    if (isMswEnabled) {
+      navigate('/auth/callback');
+      return;
+    }
+
+    window.location.assign('/oauth2/authorization/kakao');
+  };
+
+  const handleGoogleLogin = (): void => {
+    setLoginAttemptProvider('google');
+    if (isMswEnabled) {
+      navigate('/auth/callback');
+      return;
+    }
+
+    window.location.assign('/oauth2/authorization/google');
+  };
+
+  const handleAppleLogin = async (
+    isApp: boolean,
+  ): Promise<string | undefined> => {
+    if (isApp) {
+      try {
+        const csrfToken = await requestCsrfToken();
+        const response = await fetch(
+          `${API_BASE_URL}/auth/apple/native/nonce`,
+          {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'X-XSRF-TOKEN': csrfToken },
+          },
+        );
+
+        if (!response.ok) {
+          const errorData: unknown = await response.json().catch(() => null);
+          if (isProblemDetails(errorData)) throw new RequestError(errorData);
+          throw new Error(ERROR_MESSAGES.LOGIN_FAILED);
+        }
+
+        const data: unknown = await response.json();
+        if (
+          !isRecord(data) ||
+          typeof data.nonce !== 'string' ||
+          !data.nonce.trim()
+        ) {
+          throw new Error(ERROR_MESSAGES.LOGIN_FAILED);
+        }
+
+        // 다음 단계에서 nonce를 RN에 전달한다.
+        window.ReactNativeWebView?.postMessage(
+          JSON.stringify({
+            type: 'auth.apple.signIn',
+            payload: {
+              nonce: data.nonce,
+            },
+          }),
+        );
+
+        return data.nonce;
+      } catch (error: unknown) {
+        alert(
+          error instanceof Error ? error.message : ERROR_MESSAGES.LOGIN_FAILED,
+        );
+        return;
+      }
+    }
+
+    setLoginAttemptProvider('apple');
+    if (isMswEnabled) {
+      navigate('/auth/callback');
+      return;
+    }
+
+    window.location.assign('/oauth2/authorization/apple');
+  };
+
+  const providers = [
+    {
+      id: 'kakao',
+      icon: kakaoIcon,
+      label: '카카오로 계속하기',
+      onLogin: handleKakaoLogin,
+    },
+    {
+      id: 'google',
+      icon: googleIcon,
+      label: 'Google로 계속하기',
+      onLogin: handleGoogleLogin,
+    },
+    {
+      id: 'apple',
+      icon: appleIcon,
+      label: 'Apple로 계속하기',
+      onLogin: handleAppleLogin,
+    },
+  ] as const;
 
   return (
     <div css={pageStyle}>
@@ -44,12 +229,14 @@ const LoginPage = () => {
       <div css={actionSpaceStyle} aria-hidden="true" />
       <div css={loginAreaStyle}>
         <div css={buttonsStyle}>
-          {LOGIN_PROVIDERS.map(({ id, icon, label }): ReactElement => (
+          {providers.map(({ id, icon, label, onLogin }): ReactElement => (
             <div key={id} css={buttonWrapperStyle}>
               <button
                 type="button"
                 css={loginButtonStyle(id, id === lastProvider)}
-                onClick={(): void => startLogin(id)}
+                onClick={(): void => {
+                  void onLogin(isNativeApp());
+                }}
                 aria-describedby={
                   id === lastProvider ? 'recent-login' : undefined
                 }
@@ -101,7 +288,14 @@ const LoginPage = () => {
 export default LoginPage;
 
 const pageStyle = css`
-  ${googleSansFontFace};
+  @font-face {
+    font-family: 'Google Sans';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url(${new URL('../../assets/fonts/GoogleSans-Medium.ttf', import.meta.url).href})
+      format('truetype');
+  }
 
   display: flex;
   flex-direction: column;
@@ -196,6 +390,45 @@ const buttonsStyle = css`
 
 const buttonWrapperStyle = css`
   position: relative;
+`;
+
+// 공급자 기본 색상은 유지하고 최근 로그인 방법만 보라색 테두리로 표시한다.
+const loginButtonStyle = (
+  provider: LoginProvider,
+  isRecentLogin: boolean,
+): SerializedStyles => css`
+  position: relative;
+  width: 100%;
+  height: 48px;
+  padding: 0 48px;
+  overflow: hidden;
+  border: 1px solid
+    ${isRecentLogin ? theme.colors.stroke.brandStrong : provider === 'google' ? '#747775' : 'transparent'};
+  border-radius: 12px;
+  box-shadow: ${isRecentLogin ? `0 0 0 1px ${theme.colors.stroke.brandStrong}` : 'none'};
+  background-color: ${provider === 'kakao' ? '#FEE500' : provider === 'apple' ? '#000000' : '#FFFFFF'};
+  color: ${provider === 'apple' ? '#FFFFFF' : provider === 'google' ? '#1F1F1F' : 'rgb(0 0 0 / 85%)'};
+  font-family:
+    ${provider === 'google' ? "'Google Sans', " : ''}-apple-system,
+    BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 3px solid ${theme.colors.stroke.focusRing};
+    outline-offset: 3px;
+  }
+`;
+
+const providerIconStyle = (provider: LoginProvider): SerializedStyles => css`
+  position: absolute;
+  top: 50%;
+  left: ${provider === 'apple' ? '9px' : '14px'};
+  width: ${provider === 'apple' ? 'auto' : '24px'};
+  height: ${provider === 'apple' ? '48px' : '24px'};
+  transform: translateY(-50%);
 `;
 
 const recentLoginStyle = css`

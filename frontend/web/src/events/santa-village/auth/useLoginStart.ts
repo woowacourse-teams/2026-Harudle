@@ -1,14 +1,21 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { API_BASE_URL, isProblemDetails, RequestError } from '../../shared/api';
-import { requestCsrfToken } from '../../shared/auth';
-import { isNativeApp } from '../../shared/bridge';
-import { isMswEnabled } from '../../shared/environment';
-import { ERROR_MESSAGES } from '../../shared/errorMessage';
-import { isRecord } from '../../shared/utils';
-import { setLoginAttemptProvider, type LoginProvider } from './loginHistory';
+import {
+  API_BASE_URL,
+  isProblemDetails,
+  RequestError,
+} from '../../../shared/api';
+import { requestCsrfToken } from '../../../shared/auth';
+import { isNativeApp } from '../../../shared/bridge';
+import { isMswEnabled } from '../../../shared/environment';
+import { ERROR_MESSAGES } from '../../../shared/errorMessage';
+import { isRecord } from '../../../shared/utils';
+import {
+  setLoginAttemptProvider,
+  type LoginProvider,
+} from '../../../pages/login/loginHistory';
 
-// 로그인 화면과 산타마을 가입 창이 같은 방법으로 로그인을 시작한다.
+// 산타마을 가입 창의 로그인 시작. 이벤트를 지울 때 로그인 화면을 되돌리지 않도록 LoginPage의 코드를 복사해 둔다.
 // 앱의 Apple 로그인 결과를 받는 동안 화면에 붙어 있어야 하므로 훅으로 둔다.
 export const useLoginStart = (): ((provider: LoginProvider) => void) => {
   const navigate = useNavigate();

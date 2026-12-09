@@ -1,9 +1,9 @@
 import { css, type SerializedStyles } from '@emotion/react';
-import kakaoIcon from '../../assets/icons/kakao-login.svg';
-import googleIcon from '../../assets/icons/google.png';
-import appleIcon from '../../assets/icons/apple.svg';
-import { theme } from '../../styles/theme';
-import type { LoginProvider } from './loginHistory';
+import kakaoIcon from '../../../assets/icons/kakao-login.svg';
+import googleIcon from '../../../assets/icons/google.png';
+import appleIcon from '../../../assets/icons/apple.svg';
+import { theme } from '../../../styles/theme';
+import type { LoginProvider } from '../../../pages/login/loginHistory';
 
 export const LOGIN_PROVIDERS = [
   { id: 'kakao', icon: kakaoIcon, label: '카카오로 계속하기' },
@@ -18,7 +18,7 @@ export const googleSansFontFace = css`
     font-style: normal;
     font-weight: 500;
     font-display: swap;
-    src: url(${new URL('../../assets/fonts/GoogleSans-Medium.ttf', import.meta.url).href})
+    src: url(${new URL('../../../assets/fonts/GoogleSans-Medium.ttf', import.meta.url).href})
       format('truetype');
   }
 `;

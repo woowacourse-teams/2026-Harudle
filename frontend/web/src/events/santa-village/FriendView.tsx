@@ -2,7 +2,7 @@ import { css } from '@emotion/react';
 import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
-import { useLoginStart } from '../../pages/login/useLoginStart';
+import { useLoginStart } from './auth/useLoginStart';
 import type { LetterId, Village } from './api/types';
 import {
   isFinalSendError,

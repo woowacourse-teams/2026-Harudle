@@ -5,7 +5,7 @@ import {
   LOGIN_PROVIDERS,
   loginButtonStyle,
   providerIconStyle,
-} from '../../../pages/login/loginProviders';
+} from '../auth/loginProviders';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import { iconCanvas } from '../scene/engine/village';
 import {
