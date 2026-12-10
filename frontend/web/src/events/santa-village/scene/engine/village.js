@@ -703,12 +703,6 @@ const ICONS = {
 };
 export const iconCanvas = (name, px) => { const [pts, paint] = ICONS[name](), box = P2.bbox(pts); return P2.printCard(pts, { paint, pxPerUnit: px / Math.max(box.w, box.h), seed: 5 }).canvas; };
 export const paperRedUrl = () => P2.paperSheet({ size: 256, color: C.red, seed: 9 }).toDataURL();
-// 25일 전 봉투의 만화 자리에 놓는 뜻 없는 색 조각
-export const mosaicUrl = (seed) => {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), r = P2.rng(seed); c.width = c.height = 6;
-  for (let i = 0; i < 36; i++) { g.fillStyle = ['#f6d9c9', '#f3e3a8', '#cfe3f2', '#d9d2f0', '#cfe8d6', '#f1ece2'][(r() * 6) | 0]; g.fillRect(i % 6, (i / 6) | 0, 1, 1); }
-  return c.toDataURL();
-};
 
 const part = (p, pick) => ({ key: p.key, label: p.label, swatch: Boolean(p.colors), options: (p.colors || p.choices).map(([label, value]) => ({ label, value })), pick });
 export const PIECE_CATALOG = Object.fromEntries(Object.entries(KINDS).filter(([kind]) => kind !== 'postoffice').map(([kind, K]) => [kind, {

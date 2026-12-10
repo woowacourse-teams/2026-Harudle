@@ -12,7 +12,7 @@ import { creatingState, ownerReducer } from './flow/ownerFlow';
 import { PIECE_CATALOG, type VillageWorld } from './scene/engine/village';
 import { daysUntil } from './session';
 import type { SoundEffect } from './sound/villageSound';
-import Comic, { comicSeed } from './ui/Comic';
+import Comic from './ui/Comic';
 import CreatePanel from './ui/CreatePanel';
 import {
   barStyle,
@@ -266,7 +266,7 @@ const OwnerView = ({
           body={
             mailbox?.opened
               ? COPY.letter.title(letter.title)
-              : COPY.letter.locked(COPY.letter.title(letter.title), dDay)
+              : COPY.mailbox.lock(dDay)
           }
         >
           {mailbox?.opened ? (
@@ -276,7 +276,7 @@ const OwnerView = ({
               title={COPY.letter.title(letter.title)}
             />
           ) : (
-            <Comic open={false} seed={comicSeed(letter.letterId)} />
+            <Comic open={false} />
           )}
         </LetterCard>
       )}

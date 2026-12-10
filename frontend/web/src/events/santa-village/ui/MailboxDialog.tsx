@@ -53,14 +53,17 @@ const MailboxDialog = ({
               aria-label={COPY.sealedLabel(
                 letter.senderName,
                 PIECE_CATALOG[letter.kind].name,
-                SANTA_VILLAGE_COPY.letter.title(letter.title),
               )}
               onClick={(): void => onFocus(letter.letterId)}
             >
               <i>{COPY.seal}</i>
-              <PieceThumb kind={letter.kind} look={letter.look} px={120} />
-              <b>{letter.senderName}</b>
-              <span>{SANTA_VILLAGE_COPY.letter.title(letter.title)}</span>
+              <span>
+                <span>
+                  <small>{COPY.from}</small>
+                  <b>{letter.senderName}</b>
+                </span>
+                <PieceThumb kind={letter.kind} look={letter.look} px={120} />
+              </span>
             </button>
           ))}
         </div>
@@ -141,13 +144,9 @@ const sealedStyle = css`
 const envelopeStyle = css`
   appearance: none;
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 1px;
+  display: block;
   aspect-ratio: 4 / 3;
-  padding: 0 10px 9px;
+  padding: 0;
   overflow: hidden;
   border: 0;
   border-radius: 10px;
@@ -197,28 +196,47 @@ const envelopeStyle = css`
       0 2px 4px rgb(58 20 16 / 40%),
       inset 0 0 0 3px rgb(143 42 38 / 55%);
   }
-  & > span:first-of-type {
-    display: contents;
-  }
-  & > span:first-of-type canvas {
+  /* 글과 조각 그림을 아래 한 줄에 나란히 두어, 이름은 그림이 실제로 차지한 폭을 뺀 만큼만 쓴다. */
+  & > span {
     position: absolute;
     right: 8px;
     bottom: 8px;
-    width: auto;
+    left: 10px;
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
     height: 40%;
+  }
+  & > span > span:first-child {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 1px;
+  }
+  & > span > span:last-child {
+    display: contents;
+  }
+  & canvas {
+    flex: none;
+    width: auto;
+    height: auto;
+    max-width: 45%;
+    max-height: 100%;
     transform: rotate(6deg);
     filter: drop-shadow(0 2px 2px rgb(58 36 24 / 30%));
   }
-  & b {
-    position: relative;
-    font-size: 14px;
+  & small {
+    display: block;
+    width: fit-content;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: ${PAPER.faint};
   }
-  & > span:last-of-type {
-    position: relative;
-    max-width: 66%;
+  & b {
+    display: block;
     overflow: hidden;
-    font-size: 11.5px;
-    color: ${PAPER.muted};
+    font-size: 14px;
+    line-height: 1.3;
     white-space: nowrap;
     text-overflow: ellipsis;
   }

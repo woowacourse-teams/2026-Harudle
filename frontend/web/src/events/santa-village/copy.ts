@@ -165,8 +165,6 @@ export const SANTA_VILLAGE_COPY = {
     title: (title: string | null): string => title ?? '제목 없는 네컷만화',
     whose: (sender: string, kind: string): string => `${sender}의 ${kind}`,
     ownerOnly: '네컷 편지는 마을 주인만 볼 수 있어요.',
-    locked: (title: string, dDay: number): string =>
-      `"${title}"\n12월 25일에 열려요 (D-${dDay})`,
   },
   mailbox: {
     heading: (owner: string, count: number): string =>
@@ -174,8 +172,9 @@ export const SANTA_VILLAGE_COPY = {
     close: '닫기',
     lock: (dDay: number): string => `12월 25일에 열려요 (D-${dDay})`,
     empty: '아직 받은 네컷 편지가 없어요. 친구에게 마을을 보여 주세요.',
-    sealedLabel: (sender: string, kind: string, title: string): string =>
-      `${sender}의 ${kind}, ${title}, 마을에서 보기`,
+    sealedLabel: (sender: string, kind: string): string =>
+      `${sender}의 ${kind}, 마을에서 보기`,
+    from: 'From.',
     newTag: '새 편지',
     seal: '25',
     goTo: '마을에서 보기',

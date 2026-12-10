@@ -117,4 +117,3 @@ export function pieceThumb(
 ): HTMLCanvasElement;
 export function iconCanvas(name: 'letter' | 'plane', px: number): HTMLCanvasElement;
 export function paperRedUrl(): string;
-export function mosaicUrl(seed: number): string;
