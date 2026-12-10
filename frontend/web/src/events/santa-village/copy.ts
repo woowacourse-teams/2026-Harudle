@@ -258,6 +258,10 @@ export const SANTA_VILLAGE_COPY = {
             '횟수를 다 쓰면 쓴 글을 내일까지 남겨 둬요.',
           ],
         },
+        {
+          text: '같은 마을에는 하루에 한 통만 보낼 수 있어요.',
+          more: ['한국 시간 자정이 지나면 다시 보낼 수 있어요.'],
+        },
       ],
     },
     receive: {
@@ -266,7 +270,7 @@ export const SANTA_VILLAGE_COPY = {
         {
           text: '편지가 모이는 곳을 누르면 편지함이 열려요.',
           more: [
-            `${opensOn} 전에는 보낸 사람과 제목만 보여요.`,
+            `${opensOn} 전에는 보낸 사람만 보여요.`,
             `${opensOn}부터 네컷만화를 한 장씩 넘겨 봐요.`,
           ],
         },
