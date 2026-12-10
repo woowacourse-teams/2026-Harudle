@@ -12,6 +12,7 @@ import { FEED_COPY } from './copy';
 import useFeedScrollRestore from './useFeedScrollRestore';
 import { theme } from '../../styles/theme';
 import { FEED_HORIZONTAL_PADDING } from './feedLayout';
+import SantaVillageEntry from '../../events/santa-village/entry/SantaVillageEntry';
 
 interface FeedItemListProps
   extends
@@ -72,7 +73,8 @@ const FeedItemList = ({
   }
 
   const { items, hasNext } = request.data;
-  if (items.length === 0 && !hasNext) return <FeedEmpty />;
+  const isEmpty = items.length === 0 && !hasNext;
+  if (isEmpty && categoryId !== undefined) return <FeedEmpty />;
 
   return (
     <div
@@ -83,6 +85,9 @@ const FeedItemList = ({
       }}
     >
       <ul aria-label="피드">
+        {categoryId === undefined && (
+          <SantaVillageEntry refreshing={isRefreshing} />
+        )}
         {items.map((item) => (
           <FeedItem
             key={item.id}
@@ -93,6 +98,7 @@ const FeedItemList = ({
           />
         ))}
       </ul>
+      {isEmpty && <FeedEmpty />}
 
       {hasNext && (
         <div css={loadMoreStyle}>

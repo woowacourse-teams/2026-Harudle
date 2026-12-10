@@ -4,10 +4,12 @@ import type { Draft } from './flow/friendFlow';
 
 const DRAFT_KEY = 'harudle.santa-village-draft';
 
+export const LOGIN_HISTORY_KEY = 'harudle.has-completed-oauth';
+
 // 로그인 기록이 없는 사람에게 authFetch를 부르면 홈으로 보내 버리므로 회원 요청 전에 먼저 확인한다.
 export const hasLoginHistory = (): boolean => {
   try {
-    return localStorage.getItem('harudle.has-completed-oauth') !== null;
+    return localStorage.getItem(LOGIN_HISTORY_KEY) !== null;
   } catch {
     return false;
   }

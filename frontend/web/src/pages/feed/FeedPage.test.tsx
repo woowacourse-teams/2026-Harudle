@@ -10,6 +10,10 @@ import type useFeedList from './useFeedList';
 const mockExecute = jest.fn<() => Promise<void>>();
 const mockUseFeedList = jest.fn<typeof useFeedList>();
 let mockFeedListState: ReturnType<typeof useFeedList>;
+jest.mock('../../events/santa-village/entry/SantaVillageEntry', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('./useFeedList', () => ({
   __esModule: true,
   default: (...args: Parameters<typeof useFeedList>) =>

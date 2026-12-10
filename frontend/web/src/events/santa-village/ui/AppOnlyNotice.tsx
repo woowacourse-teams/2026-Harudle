@@ -1,25 +1,21 @@
 import { css } from '@emotion/react';
-import { APP_STORES, getAppStore } from '../../../shared/appStore';
 import { SANTA_VILLAGE_COPY } from '../copy';
+import { storeLinks } from './appStores';
 import { card, PAPER, primaryButton } from './paper';
 
 const COPY = SANTA_VILLAGE_COPY.appOnly;
 
-const AppOnlyNotice = () => {
-  const store = getAppStore();
-  const stores = store ? [store] : [APP_STORES.ios, APP_STORES.android];
-  return (
-    <section aria-labelledby="santa-app-only" css={noticeStyle}>
-      <h2 id="santa-app-only">{COPY.heading}</h2>
-      <p>{COPY.description}</p>
-      {stores.map(({ platform, url }) => (
-        <a key={platform} href={url} css={primaryButton}>
-          {stores.length > 1 ? COPY.store[platform] : COPY.install}
-        </a>
-      ))}
-    </section>
-  );
-};
+const AppOnlyNotice = () => (
+  <section aria-labelledby="santa-app-only" css={noticeStyle}>
+    <h2 id="santa-app-only">{COPY.heading}</h2>
+    <p>{COPY.description}</p>
+    {storeLinks().map(({ platform, url, label }) => (
+      <a key={platform} href={url} css={primaryButton}>
+        {label}
+      </a>
+    ))}
+  </section>
+);
 
 export default AppOnlyNotice;
 
