@@ -1,8 +1,10 @@
 import { ALBUM_COPY } from '../copy';
 import BottomNavigationLayout from '../../../shared/BottomNavigationLayout';
 import DiaryItemList from '../DiaryItemList';
+import type { PullToRefreshHandle } from '../../../shared/PullToRefresh';
 import useSelectedYearMonth from './useSelectedYearMonth';
 import { css } from '@emotion/react';
+import { useRef } from 'react';
 import { theme } from '../../../styles/theme';
 import { getToday, type Month } from '../../../shared/utils';
 import keyboardArrowDownIcon from '../../../assets/icons/keyboard_arrow_down.svg';
@@ -23,9 +25,14 @@ const AlbumPage = () => {
     getToday().year,
     getToday().month,
   );
+  const pullToRefreshRef = useRef<PullToRefreshHandle>(null);
 
   return (
-    <BottomNavigationLayout>
+    <BottomNavigationLayout
+      onActiveTabReselect={(): void =>
+        pullToRefreshRef.current?.scrollToTopAndRefresh()
+      }
+    >
       <main css={albumPageContentStyle}>
         <div css={contentHeaderStyle}>
           <div css={monthPickerStyle}>
@@ -49,7 +56,7 @@ const AlbumPage = () => {
         </div>
 
         <section css={diaryContentStyle}>
-          <DiaryItemList {...selectedYearMonth} />
+          <DiaryItemList ref={pullToRefreshRef} {...selectedYearMonth} />
         </section>
       </main>
     </BottomNavigationLayout>

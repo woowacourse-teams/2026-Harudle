@@ -15,17 +15,37 @@ import type { MonthlyDiaryDay } from '../../domain/diary/monthlyDiaries';
 import type { Month } from '../../shared/utils';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 import useDiaryGenerationId from '../../shared/useDiaryGenerationId';
-import { useEffect } from 'react';
+import { useEffect, type Ref } from 'react';
+import PullToRefresh, {
+  type PullToRefreshHandle,
+} from '../../shared/PullToRefresh';
+import { useToastContext } from '../../shared/ToastContext';
 
-const DiaryItemList = ({ year, month }: { year: number; month: Month }) => {
+interface DiaryItemListProps {
+  readonly year: number;
+  readonly month: Month;
+  readonly ref?: Ref<PullToRefreshHandle>;
+}
+
+const DiaryItemList = ({ year, month, ref }: DiaryItemListProps) => {
   const navigate = useNavigate();
-  const { request, refetch } = useMonthlyDiaries({ year, month });
+  const { request, refreshRequest, refetch, refresh } = useMonthlyDiaries({
+    year,
+    month,
+  });
+  const { addToast } = useToastContext();
   const generationId = useDiaryGenerationId();
   const showSkeleton = generationId !== null;
 
   useEffect(() => {
     refetch();
   }, [generationId]);
+
+  useEffect(() => {
+    if (refreshRequest.status === 'error') {
+      addToast({ type: 'error', message: ALBUM_COPY.refreshError }, 2000);
+    }
+  }, [refreshRequest, addToast]);
 
   const isMonthlyDiaryExist = (monthlyDiaryDays: MonthlyDiaryDay[]) => {
     return monthlyDiaryDays.some((day) => day.exist);
@@ -36,7 +56,16 @@ const DiaryItemList = ({ year, month }: { year: number; month: Month }) => {
   }
 
   if (request.status === 'error') {
-    return <DiaryError errorMessage={request.error.message} />;
+    return (
+      <PullToRefresh
+        ref={ref}
+        onRefresh={refresh}
+        placement="inside-scroller"
+        loadingLabel={ALBUM_COPY.refreshingStatus}
+      >
+        <DiaryError errorMessage={request.error.message} />
+      </PullToRefresh>
+    );
   }
 
   const { days } = request.data;
@@ -46,47 +75,58 @@ const DiaryItemList = ({ year, month }: { year: number; month: Month }) => {
       ? request.data.days.reduce((count, day) => count + day.items.length, 0)
       : 0;
 
+  const hasDiaries = isMonthlyDiaryExist(days);
+
+  // 떠 있는 만들기 버튼은 당겨도 따라 움직이지 않도록 새로고침 영역 밖에 둔다.
   return (
-    <div>
-      {isMonthlyDiaryExist(days) ? (
-        <>
-          <header css={diaryListHeaderStyle}>
-            <h2 css={diaryListTitleStyle}>{ALBUM_COPY.listTitle}</h2>
-            <span css={monthlyDiaryCountStyle}>
-              {ALBUM_COPY.monthlyCount.before}
-              {monthlyDiaryCount}
-              {ALBUM_COPY.monthlyCount.after}
-            </span>
-          </header>
-          <div css={diaryListStyle}>
-            {showSkeleton && <DiaryItemRowSkeleton />}
+    <>
+      <PullToRefresh
+        ref={ref}
+        onRefresh={refresh}
+        placement="inside-scroller"
+        loadingLabel={ALBUM_COPY.refreshingStatus}
+      >
+        {hasDiaries ? (
+          <>
+            <header css={diaryListHeaderStyle}>
+              <h2 css={diaryListTitleStyle}>{ALBUM_COPY.listTitle}</h2>
+              <span css={monthlyDiaryCountStyle}>
+                {ALBUM_COPY.monthlyCount.before}
+                {monthlyDiaryCount}
+                {ALBUM_COPY.monthlyCount.after}
+              </span>
+            </header>
+            <div css={diaryListStyle}>
+              {showSkeleton && <DiaryItemRowSkeleton />}
 
-            {days.map((day) => {
-              return day.items.map((diary) => (
-                <DiaryItemRow
-                  key={diary.id}
-                  monthlyDiary={diary}
-                  date={day.date}
-                  onClick={() => navigate(`/diary/${diary.id}`)}
-                />
-              ));
-            })}
-
-            <FloatingActionButton
-              onClick={() => {
-                navigate('/diary-write');
-              }}
-              icon={<img css={plusIconStyle} src={plusIcon} />}
-              disabled={showSkeleton}
-            />
-          </div>
-        </>
-      ) : showSkeleton ? (
-        <DiaryItemRowSkeleton />
-      ) : (
-        <DiaryEmptyState />
+              {days.map((day) => {
+                return day.items.map((diary) => (
+                  <DiaryItemRow
+                    key={diary.id}
+                    monthlyDiary={diary}
+                    date={day.date}
+                    onClick={() => navigate(`/diary/${diary.id}`)}
+                  />
+                ));
+              })}
+            </div>
+          </>
+        ) : showSkeleton ? (
+          <DiaryItemRowSkeleton />
+        ) : (
+          <DiaryEmptyState />
+        )}
+      </PullToRefresh>
+      {hasDiaries && (
+        <FloatingActionButton
+          onClick={() => {
+            navigate('/diary-write');
+          }}
+          icon={<img css={plusIconStyle} src={plusIcon} />}
+          disabled={showSkeleton}
+        />
       )}
-    </div>
+    </>
   );
 };
 

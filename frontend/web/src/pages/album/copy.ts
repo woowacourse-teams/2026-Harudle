@@ -12,4 +12,6 @@ export const ALBUM_COPY = {
   usageRetryAction: '다시 확인',
   loadErrorTitle: '네컷만화를 불러오지 못했어요',
   reloadAction: '다시 불러오기',
+  refreshError: '네컷만화를 새로고침하지 못했어요. 다시 시도해 주세요.',
+  refreshingStatus: '네컷만화를 새로고침하는 중이에요.',
 } as const;

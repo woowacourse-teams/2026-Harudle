@@ -3,7 +3,6 @@ export const MOCK_SCENARIO_HEADER = 'x-msw-scenario';
 export const MOCK_SCENARIOS = {
   notificationsListFailure: 'notifications-list-failure',
   notificationsReadFailure: 'notifications-read-failure',
-  notificationsMany: 'notifications-many',
   notificationsEmpty: 'notifications-empty',
   oauthAuthorization: 'oauth-authorization',
   legalDocumentsFailure: 'legal-documents-failure',
@@ -35,6 +34,10 @@ export const MOCK_SCENARIOS = {
   feedListEmpty: 'feed-list-empty',
   feedPublishFailure: 'feed-publish-failure',
   feedDeleteFailure: 'feed-delete-failure',
+  feedSearchEmpty: 'feed-search-empty',
+  feedSearchUnavailable: 'feed-search-unavailable',
+  feedSearchSlow: 'feed-search-slow',
+  feedSearchOutOfOrder: 'feed-search-out-of-order',
   feedCommentDeleteFailure: 'feed-comment-delete-failure',
   profileFailure: 'profile-failure',
   blockListFailure: 'block-list-failure',

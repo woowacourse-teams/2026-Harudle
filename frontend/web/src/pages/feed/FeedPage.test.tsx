@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import type { CategoryListResponse } from '../../domain/category/categoryList';
+import type { SearchEntryAssignment } from '../../posthog/searchEntryExperiment';
 import FeedPage from './FeedPage';
 import type useFeedList from './useFeedList';
 
 const mockExecute = jest.fn<() => Promise<void>>();
 const mockUseFeedList = jest.fn<typeof useFeedList>();
 let mockFeedListState: ReturnType<typeof useFeedList>;
+jest.mock('../../events/santa-village/entry/SantaVillageEntry', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('./useFeedList', () => ({
   __esModule: true,
   default: (...args: Parameters<typeof useFeedList>) =>
@@ -20,8 +25,16 @@ let mockSearchParams = new URLSearchParams();
 const mockSetSearchParams =
   jest.fn<(update: (previous: URLSearchParams) => URLSearchParams) => void>();
 
+const mockNavigate = jest.fn();
 jest.mock('react-router', () => ({
-  useNavigate: () => jest.fn(),
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: ReactNode;
+  }) => <a href={to}>{children}</a>,
+  useNavigate: () => mockNavigate,
   useSearchParams: () => [mockSearchParams, mockSetSearchParams],
 }));
 jest.mock('../../posthog/useAnalytics', () => ({
@@ -29,7 +42,26 @@ jest.mock('../../posthog/useAnalytics', () => ({
 }));
 jest.mock('../../shared/BottomNavigationLayout', () => ({
   __esModule: true,
-  default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  default: ({
+    children,
+    headerRight,
+  }: {
+    children: ReactNode;
+    headerRight: ReactNode;
+  }) => (
+    <div>
+      <header>{headerRight}</header>
+      {children}
+    </div>
+  ),
+}));
+let mockSearchEntry: SearchEntryAssignment = {
+  status: 'assigned',
+  group: 'header',
+};
+jest.mock('../../posthog/searchEntryExperiment', () => ({
+  ...jest.requireActual<object>('../../posthog/searchEntryExperiment'),
+  useSearchEntryAssignment: (): SearchEntryAssignment => mockSearchEntry,
 }));
 jest.mock('./FeedItemList', () => ({
   __esModule: true,
@@ -55,8 +87,9 @@ jest.mock('./FeedNotifications', () => ({
 }));
 jest.mock('../../assets/icons/feed-sort-down.svg', () => 'sort.svg');
 jest.mock('../../assets/icons/autorenew.svg', () => 'retry.svg');
-jest.mock('../../assets/icons/feed-refresh.svg', () => 'feed-refresh.svg');
+jest.mock('../../assets/icons/chevron-right.svg', () => 'chevron-right.svg');
 jest.mock('../../assets/icons/plus.svg', () => 'plus.svg');
+jest.mock('../../assets/icons/search.svg', () => 'search.svg');
 jest.mock('../../assets/icons/kakao.svg', () => 'kakao.svg');
 jest.mock('../../assets/icons/bottom-sheet-close.svg', () => 'close.svg');
 jest.mock('../../domain/category/categoryList', () => ({
@@ -67,6 +100,7 @@ jest.mock('../../domain/category/categoryList', () => ({
 }));
 
 beforeEach((): void => {
+  mockSearchEntry = { status: 'assigned', group: 'header' };
   mockSearchParams = new URLSearchParams();
   mockFeedListState = {
     request: {
@@ -74,40 +108,16 @@ beforeEach((): void => {
       data: { items: [], nextCursor: null, hasNext: false },
     },
     loadMoreRequest: { status: 'idle' },
+    refreshRequest: { status: 'idle' },
     execute: mockExecute,
     loadMore: async (): Promise<void> => {},
+    refresh: async (): Promise<void> => {},
     updateLike: (): void => {},
     removeFeedFromList: (): void => {},
   };
   mockUseFeedList.mockReturnValue(mockFeedListState);
   mockSetSearchParams.mockImplementation((update): void => {
     mockSearchParams = update(mockSearchParams);
-  });
-});
-
-describe('피드 새로고침', (): void => {
-  it('새로고침 버튼은 현재 필터의 execute를 호출하고 조회 중에는 비활성화된다', async (): Promise<void> => {
-    mockSearchParams = new URLSearchParams('categoryId=2&sort=POPULAR');
-    const user = userEvent.setup();
-    const { rerender } = render(<FeedPage />);
-    const button = screen.getByRole('button', { name: '' });
-
-    await user.click(button);
-    expect(mockExecute).toHaveBeenCalledTimes(1);
-    expect(mockUseFeedList).toHaveBeenLastCalledWith({
-      categoryId: 2,
-      sort: 'POPULAR',
-    });
-    expect(mockSetSearchParams).not.toHaveBeenCalled();
-
-    mockUseFeedList.mockReturnValue({
-      ...mockFeedListState,
-      request: { status: 'loading' },
-    });
-    rerender(<FeedPage />);
-    expect(button).toBeDisabled();
-    await user.click(button);
-    expect(mockExecute).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -153,5 +163,47 @@ describe('클라이언트 카테고리 변경 이벤트', (): void => {
     await user.selectOptions(screen.getByRole('combobox'), 'POPULAR');
     expect(mockSetSearchParams).toHaveBeenCalledTimes(1);
     expect(mockTrack).not.toHaveBeenCalled();
+  });
+});
+
+describe('피드 헤더의 검색 진입점', (): void => {
+  const getHeaderSearchButton = (): HTMLElement | null =>
+    within(screen.getByRole('banner')).queryByRole('button', {
+      name: '검색',
+    });
+
+  it('A안은 헤더의 검색 아이콘으로 피드에서 왔다는 표시와 함께 검색 화면에 간다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    render(<FeedPage />);
+
+    const button = getHeaderSearchButton();
+    expect(button).toBeInTheDocument();
+    await user.click(button as HTMLElement);
+
+    expect(mockNavigate).toHaveBeenCalledWith('/search', {
+      state: { fromFeed: true },
+    });
+  });
+
+  it('제한 시간이 지나 A안으로 정해진 방문도 헤더 아이콘을 보여준다', (): void => {
+    mockSearchEntry = { status: 'excluded', group: 'header' };
+    render(<FeedPage />);
+
+    expect(getHeaderSearchButton()).toBeInTheDocument();
+  });
+
+  it('B안은 헤더에 검색 아이콘을 두지 않는다', (): void => {
+    mockSearchEntry = { status: 'assigned', group: 'tab' };
+    render(<FeedPage />);
+
+    expect(getHeaderSearchButton()).not.toBeInTheDocument();
+  });
+
+  it('그룹을 받기 전에는 검색 아이콘 대신 자리만 남긴다', (): void => {
+    mockSearchEntry = { status: 'pending' };
+    render(<FeedPage />);
+
+    expect(getHeaderSearchButton()).not.toBeInTheDocument();
+    expect(screen.getByRole('banner')).not.toBeEmptyDOMElement();
   });
 });

@@ -6,7 +6,7 @@ test.use({
   viewport: { width: 430, height: 840 },
 });
 
-const destinations = ['피드 상세', '네컷 모아보기', '설정'] as const;
+const destinations = ['피드 상세', '네컷 모아보기', '프로필'] as const;
 type Destination = (typeof destinations)[number];
 
 const getFeedScrollContainer = (page: Page): Locator =>
@@ -50,6 +50,20 @@ const expectFeedScroll = async (page: Page, top: number): Promise<void> => {
     .toBeLessThanOrEqual(1);
 };
 
+// 맨 위에서 목록을 아래로 끌었다 놓는다. 첫 글은 산타마을 카드에 밀려 화면 아래에 있을 수 있다. 데스크톱 브라우저라 마우스로 당긴다.
+const pullToRefresh = async (page: Page): Promise<void> => {
+  const box = await page
+    .getByRole('list', { name: '피드', exact: true })
+    .boundingBox();
+  if (!box) throw new Error('당길 목록을 찾지 못했습니다.');
+  const x = box.x + box.width / 2;
+  const y = box.y + 40;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 260, { steps: 20 });
+  await page.mouse.up();
+};
+
 const visitOtherScreen = async (
   page: Page,
   destination: Destination,
@@ -73,8 +87,10 @@ const visitOtherScreen = async (
     await expect(page).toHaveURL('/album');
     await expect(page.getByLabel('조회할 월')).toBeVisible();
   } else {
-    await expect(page).toHaveURL('/setting');
-    await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible();
+    await expect(page).toHaveURL('/mypage');
+    await expect(
+      page.getByRole('heading', { name: '프로필', exact: true }),
+    ).toBeVisible();
   }
 };
 
@@ -83,20 +99,18 @@ test.beforeEach(async ({ page }): Promise<void> => {
 });
 
 test.describe('피드 스크롤과 목록 캐시 복원', (): void => {
-  test('새로고침하면 필터를 유지하고 누적 목록과 커서를 첫 페이지로 갱신한다', async ({
+  test('맨 위에서 당겨서 새로고침하면 필터를 유지하고 누적 목록과 커서를 첫 페이지로 갱신한다', async ({
     page,
   }): Promise<void> => {
     const requests = trackFeedListRequests(page);
     await page.goto('/?categoryId=1&sort=POPULAR');
     await expect(page.getByRole('article')).toHaveCount(3);
-    await scrollToFeed(page, 2);
     const requestCount = requests.length;
 
-    await page.getByRole('combobox').locator('..').getByRole('button').click();
+    await pullToRefresh(page);
 
+    await expect.poll((): number => requests.length).toBe(requestCount + 1);
     await expect(page.getByRole('article')).toHaveCount(3);
-    await expectFeedScroll(page, 0);
-    expect(requests).toHaveLength(requestCount + 1);
     expect(requests.at(-1)?.searchParams.get('categoryId')).toBe('1');
     expect(requests.at(-1)?.searchParams.get('sort')).toBe('POPULAR');
     expect(requests.at(-1)?.searchParams.has('cursor')).toBe(false);
@@ -106,12 +120,14 @@ test.describe('피드 스크롤과 목록 캐시 복원', (): void => {
     await expect(page.getByRole('article')).toHaveCount(20);
     await page.getByRole('button', { name: '더 보기', exact: true }).click();
     await expect(page.getByRole('article')).toHaveCount(24);
-    await scrollToFeed(page, 23);
+    await getFeedScrollContainer(page).evaluate((element): void =>
+      element.scrollTo(0, 0),
+    );
+    await expectFeedScroll(page, 0);
 
-    await page.getByRole('combobox').locator('..').getByRole('button').click();
+    await pullToRefresh(page);
 
     await expect(page.getByRole('article')).toHaveCount(20);
-    await expectFeedScroll(page, 0);
     expect(requests.at(-1)?.searchParams.has('cursor')).toBe(false);
     await page.getByRole('button', { name: '더 보기', exact: true }).click();
     await expect(page.getByRole('article')).toHaveCount(24);

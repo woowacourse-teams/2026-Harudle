@@ -15,10 +15,12 @@ import type {
   getFeedList,
 } from '../../domain/feeds/feedList';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 import FeedItemListView from './FeedItemList';
 import type { setFeedLike } from '../../domain/feeds/feedLike';
 import type { deleteFeed } from '../../domain/feeds/feedDelete';
 import useFeedList from './useFeedList';
+import PullToRefresh from '../../shared/PullToRefresh';
 
 const FeedItemList = ({
   categoryId,
@@ -30,17 +32,31 @@ const FeedItemList = ({
 >) => {
   const feedList = useFeedList({ categoryId, sort });
 
+  // FeedPage와 같은 방식으로 당겨서 새로고침을 연결한다.
   return (
-    <FeedItemListView
-      categoryId={categoryId}
-      sort={sort}
-      onCategoryClick={onCategoryClick}
-      {...feedList}
-    />
+    <PullToRefresh
+      onRefresh={feedList.refresh}
+      disabled={
+        feedList.request.status === 'idle' ||
+        feedList.request.status === 'loading'
+      }
+      loadingLabel="피드를 새로고침하는 중이에요."
+    >
+      <FeedItemListView
+        categoryId={categoryId}
+        sort={sort}
+        onCategoryClick={onCategoryClick}
+        {...feedList}
+      />
+    </PullToRefresh>
   );
 };
 
 let mockUseFeedList: typeof useFeedList;
+jest.mock('../../events/santa-village/entry/SantaVillageEntry', () => ({
+  __esModule: true,
+  default: () => '산타마을 카드',
+}));
 jest.mock('./useFeedList', () => ({
   __esModule: true,
   default: (
@@ -92,7 +108,16 @@ jest.mock(
   () => 'profile-fallback.svg',
 );
 const mockNavigate = jest.fn();
-jest.mock('react-router', () => ({ useNavigate: () => mockNavigate }));
+jest.mock('react-router', () => ({
+  Link: ({
+    to,
+    children,
+  }: {
+    readonly to: string;
+    readonly children: React.ReactNode;
+  }) => <a href={to}>{children}</a>,
+  useNavigate: () => mockNavigate,
+}));
 
 const mockGetFeedList = jest.fn<typeof getFeedList>();
 const mockOnCategoryClick =
@@ -202,8 +227,21 @@ describe('피드 카드 액션', (): void => {
     await user.click(await screen.findByRole('button', { name: '댓글 3개' }));
 
     expect(mockNavigate).toHaveBeenCalledWith(`/feeds/${feed.id}`, {
-      state: { fromFeed: true },
+      state: FROM_APP_STATE,
     });
+  });
+
+  it('프로필 이미지와 닉네임을 하나의 작성자 프로필 링크로 묶는다', async (): Promise<void> => {
+    render(
+      <FeedItemList onCategoryClick={mockOnCategoryClick} sort="LATEST" />,
+    );
+    const article = await screen.findByRole('article');
+    const image = article.querySelector('header img');
+    if (!image) throw new Error('프로필 이미지가 없습니다.');
+    const authorLink = screen.getByRole('link', { name: feed.author.nickname });
+
+    expect(authorLink).toHaveAttribute('href', `/users/${feed.author.id}`);
+    expect(authorLink).toContainElement(image as HTMLElement);
   });
 
   it('비로그인 좋아요는 요청 없이 로그인 안내를 열고 닫거나 로그인 페이지로 이동한다', async (): Promise<void> => {
@@ -940,6 +978,37 @@ describe('피드 목록 조회 상태', () => {
     ).toBeInTheDocument();
   });
 
+  it('전체 피드가 비어도 산타마을 카드를 빈 화면 위에 보여 준다', async (): Promise<void> => {
+    mockGetFeedList.mockResolvedValue(emptyResponse);
+    render(
+      <FeedItemList onCategoryClick={mockOnCategoryClick} sort="LATEST" />,
+    );
+
+    const empty = await screen.findByText(
+      '아직 이 카테고리에 공유된 피드가 없어요.',
+    );
+    const card = screen.getByText('산타마을 카드');
+    expect(
+      card.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('카테고리 피드가 비면 산타마을 카드 없이 빈 화면만 보여 준다', async (): Promise<void> => {
+    mockGetFeedList.mockResolvedValue(emptyResponse);
+    render(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={2}
+        sort="LATEST"
+      />,
+    );
+
+    expect(
+      await screen.findByText('아직 이 카테고리에 공유된 피드가 없어요.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('산타마을 카드')).not.toBeInTheDocument();
+  });
+
   it('카테고리별 빈 화면에서 만화를 고르면 앨범으로 이동한다', async (): Promise<void> => {
     const user = userEvent.setup();
     mockGetFeedList.mockResolvedValue(emptyResponse);
@@ -1021,5 +1090,131 @@ describe('피드 목록 조회 상태', () => {
     expect(
       screen.getByText('아직 이 카테고리에 공유된 피드가 없어요.'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('피드 당겨서 새로고침', (): void => {
+  const firstPage: FeedListResponse = {
+    ...response,
+    nextCursor: 'cursor-1',
+    hasNext: true,
+  };
+  const refreshedFeed: Feed = {
+    ...feed,
+    id: 'refreshed',
+    author: { ...feed.author, nickname: '새로 올라온 작성자' },
+  };
+
+  // 맨 위에서 아래로 임계값보다 길게 끌었다가 놓는다.
+  const pullToRefresh = (target: Element): void => {
+    fireEvent.touchStart(target, { touches: [{ clientY: 0 }] });
+    fireEvent.touchMove(target, { touches: [{ clientY: 1 }] });
+    fireEvent.touchMove(target, { touches: [{ clientY: 201 }] });
+    fireEvent.touchEnd(target, { touches: [] });
+  };
+
+  it('기존 목록을 유지한 채 첫 페이지를 다시 받아 교체하고, 받는 동안 더 보기를 막는다', async (): Promise<void> => {
+    const user = userEvent.setup();
+    let resolveRefresh: ((value: FeedListResponse) => void) | undefined;
+    mockGetFeedList
+      .mockResolvedValueOnce(firstPage)
+      .mockImplementationOnce(
+        (): Promise<FeedListResponse> =>
+          new Promise((resolve): void => {
+            resolveRefresh = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(firstPage);
+    render(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={1}
+        sort="POPULAR"
+      />,
+    );
+    const article = await screen.findByRole('article');
+
+    pullToRefresh(article);
+
+    expect(screen.getByRole('article')).toBeInTheDocument();
+    const loadMoreButton = screen.getByRole('button', { name: '더 보기' });
+    expect(loadMoreButton).toBeDisabled();
+    fireEvent.click(loadMoreButton);
+    expect(mockGetFeedList).toHaveBeenCalledTimes(2);
+    expect(mockGetFeedList).toHaveBeenLastCalledWith({
+      categoryId: 1,
+      sort: 'POPULAR',
+      size: 20,
+      signal: expect.any(AbortSignal),
+    });
+    expect(mockTrack).toHaveBeenLastCalledWith(
+      'api_requested',
+      expect.objectContaining({ request_reason: 'refresh' }),
+    );
+
+    await act(async (): Promise<void> => {
+      resolveRefresh?.({ ...firstPage, items: [refreshedFeed] });
+    });
+    expect(screen.getByText(refreshedFeed.author.nickname)).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: '더 보기' }));
+    expect(mockGetFeedList.mock.calls[2][0]?.cursor).toBe('cursor-1');
+  });
+
+  it('새로고침에 실패하면 목록을 유지하고 토스트로 안내한다', async (): Promise<void> => {
+    mockGetFeedList
+      .mockResolvedValueOnce(firstPage)
+      .mockRejectedValueOnce(new Error('새로고침 실패'));
+    render(
+      <FeedItemList onCategoryClick={mockOnCategoryClick} sort="LATEST" />,
+    );
+
+    const article = await screen.findByRole('article');
+
+    await act(async (): Promise<void> => {
+      pullToRefresh(article);
+    });
+
+    expect(mockAddToast).toHaveBeenCalledWith(
+      {
+        type: 'error',
+        message: '피드를 새로고침하지 못했어요. 다시 시도해 주세요.',
+      },
+      2000,
+    );
+    expect(screen.getByRole('article')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '더 보기' })).toBeEnabled();
+  });
+
+  it('새로고침 중 필터가 바뀌면 새 목록에서 더 보기를 막지 않는다', async (): Promise<void> => {
+    mockGetFeedList
+      .mockResolvedValueOnce(firstPage)
+      .mockImplementationOnce(
+        (): Promise<FeedListResponse> => new Promise((): void => {}),
+      )
+      .mockResolvedValueOnce(firstPage);
+    const { rerender } = render(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={1}
+        sort="LATEST"
+      />,
+    );
+    pullToRefresh(await screen.findByRole('article'));
+    const refreshSignal = mockGetFeedList.mock.calls[1][0]?.signal;
+    expect(screen.getByRole('button', { name: '더 보기' })).toBeDisabled();
+
+    rerender(
+      <FeedItemList
+        onCategoryClick={mockOnCategoryClick}
+        categoryId={2}
+        sort="LATEST"
+      />,
+    );
+
+    expect(refreshSignal?.aborted).toBe(true);
+    expect(
+      await screen.findByRole('button', { name: '더 보기' }),
+    ).toBeEnabled();
   });
 });

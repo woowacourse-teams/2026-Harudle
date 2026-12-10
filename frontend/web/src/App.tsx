@@ -1,5 +1,5 @@
 import { css } from '@emotion/react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Route, Routes, useMatch } from 'react-router';
 
 import AgreementRoute from './AgreementRoute';
@@ -12,7 +12,6 @@ import AlbumPage from './pages/album/AlbumPage/AlbumPage';
 import BlockedUsersPage from './pages/blocked-users/BlockedUsersPage';
 import CampusConnectPage from './pages/campus-connect/CampusConnectPage';
 import CharacterEditPage from './pages/character-edit/CharacterEditPage';
-import CharacterListPage from './pages/character-list/CharacterListPage';
 import ConsentPage from './pages/consent/ConsentPage';
 import DiaryDetailPage from './pages/diary-detail/DiaryDetailPage';
 import DiaryWritePage from './pages/diary-write/DiaryWritePage';
@@ -24,10 +23,17 @@ import LegalDocumentPage from './pages/legal/LegalDocumentPage';
 import AuthCallbackPage from './pages/login/AuthCallbackPage';
 import LoginPage from './pages/login/LoginPage';
 import NotFoundPage from './pages/not-found/NotFoundPage';
+import ProfilePage from './pages/profile/ProfilePage';
+import SearchPage from './pages/search/SearchPage';
 import SettingPage from './pages/setting/SettingPage';
 import type { NativePushControls } from './domain/push/NativePushRegistration';
 import WithdrawalCallbackPage from './pages/withdrawal/WithdrawalCallbackPage';
 import DiaryGenerationNotice from './shared/DiaryGenerationNotice';
+import LoadingSpinner from './shared/LoadingSpinner';
+
+const SantaVillageRoutes = lazy(
+  () => import('./events/santa-village/SantaVillageRoutes'),
+);
 
 const App = () => {
   const [push, setPush] = useState<NativePushControls | null>(null);
@@ -64,8 +70,17 @@ const App = () => {
         {/* 모든 서비스 화면은 세션 복원 후 약관 동의를 확인한다. */}
         <Route element={<PublicFeedRoute onPushChange={setPush} />}>
           <Route path="/campus/connect" element={<CampusConnectPage />} />
+          <Route
+            path="/village/*"
+            element={
+              <Suspense fallback={<LoadingSpinner />}>
+                <SantaVillageRoutes />
+              </Suspense>
+            }
+          />
           <Route element={<AgreementRoute />}>
             <Route path="/" element={<FeedPage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/feeds/:feedId" element={<FeedDetailPage />} />
             <Route path="/album" element={<AlbumPage />} />
             <Route path="/diary-write" element={<DiaryWritePage />} />
@@ -74,13 +89,14 @@ const App = () => {
               path="/diary/:diaryId/feed-post"
               element={<FeedPostPage />}
             />
+            <Route path="/mypage" element={<ProfilePage own />} />
+            <Route path="/users/:userId" element={<ProfilePage />} />
             <Route path="/setting" element={<SettingPage push={push} />} />
             <Route path="/setting/account" element={<AccountPage />} />
             <Route
               path="/setting/blocked-users"
               element={<BlockedUsersPage />}
             />
-            <Route path="/setting/characters" element={<CharacterListPage />} />
             <Route
               path="/setting/characters/new"
               element={<CharacterEditPage />}

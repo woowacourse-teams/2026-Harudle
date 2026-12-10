@@ -1,0 +1,15 @@
+export const SEARCH_COPY = {
+  inputLabel: '검색어',
+  inputPlaceholder: '검색',
+  clearAction: '검색어 지우기',
+  recommendationTitle: '이런 말로 찾아보세요',
+  recommendationListLabel: '추천 검색어',
+  resultListLabel: '검색 결과',
+  resultCountLabel: '검색 결과',
+  resultCountUnit: '개',
+  likeCountLabel: '좋아요',
+  resultEnd: '원하는 그림이 없다면 다른 말로 찾아보세요.',
+  emptyTitle: '맞는 그림을 찾지 못했어요',
+  emptyDescription: '다른 말로 찾아보세요.',
+  retry: '다시 시도',
+} as const;

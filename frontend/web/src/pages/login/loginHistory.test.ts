@@ -3,8 +3,10 @@ import {
   clearLoginAttemptProvider,
   getLastSuccessfulLoginProvider,
   getLoginAttemptProvider,
+  rememberLoginReturnPath,
   rememberSuccessfulLogin,
   setLoginAttemptProvider,
+  takeLoginReturnPath,
 } from './loginHistory';
 
 beforeEach((): void => {
@@ -46,5 +48,36 @@ describe('로그인 방법 기록', () => {
       throw new Error('Storage blocked');
     });
     expect((): void => rememberSuccessfulLogin('apple')).not.toThrow();
+  });
+});
+
+describe('로그인 뒤 돌아갈 경로', () => {
+  it('남긴 경로로 한 번만 돌아간다', (): void => {
+    rememberLoginReturnPath('/village/abc?from=share');
+    expect(takeLoginReturnPath()).toBe('/village/abc?from=share');
+    expect(takeLoginReturnPath()).toBe('/');
+  });
+
+  it('30분이 지난 경로는 버리고 홈으로 간다', (): void => {
+    rememberLoginReturnPath('/village/abc', 0);
+    expect(takeLoginReturnPath(30 * 60_000)).toBe('/');
+    expect(localStorage.getItem('harudle.login-return-path')).toBeNull();
+  });
+
+  it('새 탭에서 로그인을 마쳐도 같은 브라우저에 남긴 경로로 돌아간다', (): void => {
+    rememberLoginReturnPath('/village/abc', 0);
+    sessionStorage.clear();
+    expect(takeLoginReturnPath(29 * 60_000)).toBe('/village/abc');
+  });
+
+  it('다른 사이트로 가는 경로는 홈으로 바꾼다', (): void => {
+    for (const path of [
+      '//evil.example/x',
+      'https://evil.example',
+      '/\\evil.example',
+    ]) {
+      rememberLoginReturnPath(path);
+      expect(takeLoginReturnPath()).toBe('/');
+    }
   });
 });

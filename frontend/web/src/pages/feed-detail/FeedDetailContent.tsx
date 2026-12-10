@@ -5,7 +5,7 @@ import OwnFeedOptionsButton from '../../shared/feed/OwnFeedOptionsButton';
 import OtherFeedOptionsButton from '../../shared/content/OtherFeedOptionsButton';
 import profileFallbackImage from '../../assets/images/profile-fallback.svg';
 import type { Feed } from '../../domain/feeds/feedList';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import backIcon from '../../assets/icons/back.svg';
 import harudleLogo from '../../assets/images/harudle-logo.webp';
 import LoadingSpinner from '../../shared/LoadingSpinner';
@@ -18,6 +18,7 @@ import { formatPublishedAt } from '../../shared/feed/formatPublishedAt';
 import DiaryImage from '../../shared/DiaryImage';
 import { theme } from '../../styles/theme';
 import useFeedDetailBack from './useFeedDetailBack';
+import { FROM_APP_STATE } from '../../shared/appNavigation';
 
 interface FeedDetailContentProps {
   readonly feedId: Feed['id'];
@@ -67,23 +68,29 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
       <main css={contentStyle}>
         <article css={feedStyle}>
           <header css={authorStyle}>
-            <div css={avatarStyle}>
-              <img
-                src={feed.author.profileImageUrl || profileFallbackImage}
-                alt="프로필 이미지"
-                css={profileImageStyle}
-                onError={(event) => {
-                  if (
-                    event.currentTarget.getAttribute('src') !==
-                    profileFallbackImage
-                  ) {
-                    event.currentTarget.src = profileFallbackImage;
-                  }
-                }}
-              />
-            </div>
             <div css={authorInformationStyle}>
-              <span css={authorNameStyle}>{feed.author.nickname}</span>
+              <Link
+                css={authorLinkStyle}
+                to={`/users/${feed.author.id}`}
+                state={FROM_APP_STATE}
+              >
+                <span css={avatarStyle}>
+                  <img
+                    src={feed.author.profileImageUrl || profileFallbackImage}
+                    alt=""
+                    css={profileImageStyle}
+                    onError={(event) => {
+                      if (
+                        event.currentTarget.getAttribute('src') !==
+                        profileFallbackImage
+                      ) {
+                        event.currentTarget.src = profileFallbackImage;
+                      }
+                    }}
+                  />
+                </span>
+                <span css={authorNameStyle}>{feed.author.nickname}</span>
+              </Link>
               <span css={categoryStyle}>
                 <img src={categoryChevronIcon} alt="" />
                 {feed.category.name}
@@ -184,6 +191,15 @@ const authorInformationStyle = css`
   gap: 6px;
   flex: 1;
   min-width: 0;
+`;
+
+const authorLinkStyle = css`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
 `;
 
 const authorNameStyle = css`

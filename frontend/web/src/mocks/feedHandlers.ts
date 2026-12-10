@@ -46,7 +46,8 @@ type FeedProblemCode =
   | 'FORBIDDEN'
   | 'CATEGORY_NOT_FOUND'
   | 'FEED_NOT_FOUND'
-  | 'COMMENT_NOT_FOUND';
+  | 'COMMENT_NOT_FOUND'
+  | 'SEARCH_UNAVAILABLE';
 
 const MOCK_USER_ID = '08d69a34-6d70-4d42-a158-671bc67733c9';
 const MOCK_ACCESS_TOKEN = 'mock-access-token';
@@ -61,14 +62,29 @@ const categories: readonly MockCategory[] = [
   { id: 5, name: '현대', sortOrder: 4, active: true },
   { id: 6, name: '개발', sortOrder: 5, active: true },
   { id: 7, name: '여행', sortOrder: 6, active: true },
-  { id: 8, name: '취미', sortOrder: 7, active: true },
+  { id: 9, name: '운동', sortOrder: 7, active: true },
+  { id: 10, name: '맛집', sortOrder: 8, active: true },
+  { id: 11, name: '반려동물', sortOrder: 9, active: true },
+  { id: 12, name: '공부', sortOrder: 10, active: true },
+  { id: 13, name: '회사생활', sortOrder: 11, active: true },
+  { id: 14, name: '연애', sortOrder: 12, active: true },
+  { id: 15, name: '음악', sortOrder: 13, active: true },
+  { id: 16, name: '게임', sortOrder: 14, active: true },
+  // 마지막 카테고리까지 넘기는 E2E가 취미를 끝 항목으로 전제한다.
+  { id: 8, name: '취미', sortOrder: 15, active: true },
 ];
+
+// 만화는 앞의 8개 카테고리에만 나눠 카테고리별 개수를 전제한 테스트를 유지하고,
+// 나머지 카테고리로 빈 피드 화면을 확인한다.
+const feedCategories = categories.filter(({ id }): boolean => id <= 8);
+
+const HOME_FEED_COUNT = 24;
 
 const createInitialFeeds = (): MockFeed[] => {
   const now = Date.now();
 
-  return Array.from({ length: 24 }, (_, index): MockFeed => {
-    const category = categories[index % categories.length];
+  return Array.from({ length: HOME_FEED_COUNT }, (_, index): MockFeed => {
+    const category = feedCategories[index % feedCategories.length];
 
     return {
       id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
@@ -90,6 +106,35 @@ const createInitialFeeds = (): MockFeed[] => {
     };
   });
 };
+
+// 홈 피드 테스트가 24개를 전제하므로, 프로필 목록의 더 보기를 확인할 만화는 홈 목록에서 뺀다.
+const createProfileOnlyFeeds = (): MockFeed[] => {
+  const now = Date.now();
+
+  // 프로필은 48개씩 불러오므로 내 만화가 48개를 넘어야 더 보기가 보인다.
+  return Array.from({ length: 60 }, (_, index): MockFeed => {
+    const category = feedCategories[index % feedCategories.length];
+    const isMine = index < 52;
+
+    return {
+      id: `00000000-0000-4000-8000-${String(HOME_FEED_COUNT + index + 1).padStart(12, '0')}`,
+      author: {
+        id: isMine ? MOCK_USER_ID : '00000000-0000-4000-8000-000000000100',
+        nickname: isMine ? '하루들' : '네오',
+        profileImageUrl: profileImage,
+      },
+      category: { id: category.id, name: category.name },
+      imageUrl: diaryImage,
+      publishedAt: new Date(now - (24 + index) * 86_400_000).toISOString(),
+      likeCount: 0,
+      commentCount: 0,
+    };
+  });
+};
+
+const profileOnlyFeedIds = new Set(
+  createProfileOnlyFeeds().map((feed): string => feed.id),
+);
 
 interface MockComment {
   readonly id: string;
@@ -123,9 +168,13 @@ const createInitialComments = (
   );
 };
 
-let feeds = createInitialFeeds();
+// 서버의 공감 질의 다시 줄 세우기처럼 약 2초 늦은 검색 응답을 흉내 낸다.
+const SLOW_SEARCH_DELAY_MS = 2_000;
+
+let feeds = [...createInitialFeeds(), ...createProfileOnlyFeeds()];
 let comments = createInitialComments(feeds);
 const likedFeedIds = new Set<string>();
+let hasDelayedSearch = false;
 
 export const getMockPublishedFeedId = (diaryId: string): string | null =>
   feeds.find((feed): boolean => feed.diaryId === diaryId)?.id ?? null;
@@ -139,22 +188,24 @@ export const hasMockFeed = (feedId: string): boolean =>
   feeds.some((feed): boolean => feed.id === feedId);
 
 export const resetFeedMockState = (): void => {
-  feeds = createInitialFeeds();
+  feeds = [...createInitialFeeds(), ...createProfileOnlyFeeds()];
   comments = createInitialComments(feeds);
   likedFeedIds.clear();
+  hasDelayedSearch = false;
 };
 
 const problem = (
   request: Request,
   status: number,
   code: FeedProblemCode,
+  detail: string = code,
 ): Response => {
   return HttpResponse.json(
     {
       type: `urn:harudle:problem:${code.toLowerCase().replaceAll('_', '-')}`,
       title: code,
       status,
-      detail: code,
+      detail,
       instance: new URL(request.url).pathname,
       code,
       traceId: 'mock-feed-trace-id',
@@ -258,6 +309,42 @@ const readCursor = (
   } catch {
     return null;
   }
+};
+
+const toFeedResponse = (request: Request, feed: MockFeed): MockFeedResponse => {
+  const authenticated = isAuthenticated(request);
+
+  return {
+    ...feed,
+    imageUrlExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    likedByMe: authenticated && likedFeedIds.has(feed.id),
+    isMine: authenticated && feed.author.id === MOCK_USER_ID,
+    shareUrl: `${new URL(request.url).origin}/feeds/${feed.id}`,
+  };
+};
+
+/**
+ * E2E가 어느 검색어의 결과인지 구분할 수 있게 검색어마다 다른 결과를 고른다.
+ * 개수는 앞뒤 공백을 지운 검색어의 글자 수(예: "고양이"는 3개)이고, 시작 위치는 글자 코드의 합으로 정해
+ * 글자 수가 같은 검색어도 다른 피드를 받는다. 결과는 size와 볼 수 있는 피드 수를 넘지 않는다.
+ */
+const selectSearchResults = (
+  visibleFeeds: readonly MockFeed[],
+  query: string,
+  size: number,
+): MockFeed[] => {
+  const characters = Array.from(query.trim());
+  const count = Math.min(characters.length, size, visibleFeeds.length);
+  const codeSum = characters.reduce(
+    (sum, character): number => sum + (character.codePointAt(0) ?? 0),
+    0,
+  );
+  const start = visibleFeeds.length === 0 ? 0 : codeSum % visibleFeeds.length;
+
+  return Array.from(
+    { length: count },
+    (_, index): MockFeed => visibleFeeds[(start + index) % visibleFeeds.length],
+  );
 };
 
 const changeLike = (
@@ -393,6 +480,7 @@ export const feedHandlers = [
       return problem(request, 400, 'INVALID_CURSOR');
 
     const sortedFeeds = feeds
+      .filter((feed): boolean => !profileOnlyFeedIds.has(feed.id))
       .filter((feed): boolean => !isMockAuthorBlocked(request, feed.author.id))
       .filter(
         (feed): boolean =>
@@ -406,19 +494,99 @@ export const feedHandlers = [
     const page = sortedFeeds.slice(0, size);
     const hasNext = sortedFeeds.length > size;
     const lastFeed = page.at(-1);
-    const authenticated = isAuthenticated(request);
 
     return HttpResponse.json({
-      items: page.map((feed): MockFeedResponse => ({
-        ...feed,
-        imageUrlExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-        likedByMe: authenticated && likedFeedIds.has(feed.id),
-        isMine: authenticated && feed.author.id === MOCK_USER_ID,
-        shareUrl: `${url.origin}/feeds/${feed.id}`,
-      })),
+      items: page.map((feed) => toFeedResponse(request, feed)),
       nextCursor:
         hasNext && lastFeed ? createCursor(lastFeed, sort, categoryId) : null,
       hasNext,
+    });
+  }),
+
+  http.get('/api/v1/users/:userId/feeds', ({ request, params }): Response => {
+    if (!isAuthenticated(request)) return problem(request, 401, 'UNAUTHORIZED');
+    const userId = String(params.userId);
+    if (isMockAuthorBlocked(request, userId))
+      return problem(request, 404, 'FEED_NOT_FOUND');
+    const url = new URL(request.url);
+    const size = Number(url.searchParams.get('size') ?? '20');
+    const cursorValue = url.searchParams.get('cursor');
+    const cursor =
+      cursorValue === null ? null : readCursor(cursorValue, 'LATEST', null);
+    if (cursorValue !== null && cursor === null)
+      return problem(request, 400, 'INVALID_CURSOR');
+    const sortedFeeds = feeds
+      .filter((feed): boolean => feed.author.id === userId)
+      .sort((a, b): number => compareFeeds(a, b, 'LATEST'))
+      .filter(
+        (feed): boolean =>
+          cursor === null || compareFeeds(feed, cursor, 'LATEST') > 0,
+      );
+    const page = sortedFeeds.slice(0, size);
+    const last = page.at(-1);
+    const hasNext = sortedFeeds.length > size;
+    return HttpResponse.json({
+      items: page.map((feed) => toFeedResponse(request, feed)),
+      nextCursor: hasNext && last ? createCursor(last, 'LATEST', null) : null,
+      hasNext,
+    });
+  }),
+
+  http.get('/api/v1/feeds/search', async ({ request }): Promise<Response> => {
+    const scenario = request.headers.get(MOCK_SCENARIO_HEADER);
+    if (scenario === MOCK_SCENARIOS.feedSearchSlow) {
+      await delay(SLOW_SEARCH_DELAY_MS);
+    } else if (
+      scenario === MOCK_SCENARIOS.feedSearchOutOfOrder &&
+      !hasDelayedSearch
+    ) {
+      // 첫 응답을 다음 검색의 응답보다 늦게 보낸다.
+      hasDelayedSearch = true;
+      await delay(SLOW_SEARCH_DELAY_MS);
+    } else {
+      await delay(300);
+    }
+    const error = validateAuthentication(request);
+    if (error) return error;
+
+    const url = new URL(request.url);
+    const query = url.searchParams.get('q');
+    const sizeValue = url.searchParams.get('size');
+    const size = sizeValue === null ? 20 : Number(sizeValue);
+
+    // 서버는 앞뒤 공백을 지우기 전 길이로 50자를 검사하고, 지운 뒤 빈 검색어를 거부한다.
+    if (
+      query === null ||
+      query.length > 50 ||
+      query.trim().length === 0 ||
+      (sizeValue !== null && !/^\d+$/.test(sizeValue)) ||
+      !Number.isInteger(size) ||
+      size < 1 ||
+      size > 50
+    ) {
+      return problem(request, 400, 'VALIDATION_ERROR');
+    }
+    if (scenario === MOCK_SCENARIOS.feedSearchUnavailable)
+      return problem(
+        request,
+        503,
+        'SEARCH_UNAVAILABLE',
+        '검색을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.',
+      );
+    if (scenario === MOCK_SCENARIOS.feedSearchEmpty)
+      return HttpResponse.json({ items: [], nextCursor: null, hasNext: false });
+
+    const visibleFeeds = feeds
+      .filter((feed): boolean => !profileOnlyFeedIds.has(feed.id))
+      .filter((feed): boolean => !isMockAuthorBlocked(request, feed.author.id))
+      .sort((a, b): number => compareFeeds(a, b, 'LATEST'));
+
+    return HttpResponse.json({
+      items: selectSearchResults(visibleFeeds, query, size).map((feed) =>
+        toFeedResponse(request, feed),
+      ),
+      nextCursor: null,
+      hasNext: false,
     });
   }),
 

@@ -1,6 +1,6 @@
 {
   "name": "harudle-frontend/web",
-  "version": "2.9.0",
+  "version": "2.13.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -61,7 +61,8 @@
     "pretendard": "^1.3.9",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router": "^8.3.0"
+    "react-router": "^8.3.0",
+    "three": "0.187.0"
   },
   "msw": {
     "workerDirectory": [

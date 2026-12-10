@@ -6,6 +6,7 @@ import {
   setFeedListCache,
 } from '../../domain/feeds/feedListCache';
 import { removeFeed } from '../../domain/feeds/feedListUpdates';
+import { setUserFeedsCache } from '../../domain/feeds/userFeedsCache';
 import { useErrorTracking } from '../../posthog/useErrorTracking';
 import type { ApiRequest } from '../../shared/api';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
@@ -56,6 +57,7 @@ const useFeedDelete = ({ feedId }: UseFeedDeleteProps): FeedDeleteState => {
           data: removeFeed(cached.data, feedId),
         });
       }
+      setUserFeedsCache(null);
 
       setRequest({ status: 'success', data: undefined });
       onSuccess();

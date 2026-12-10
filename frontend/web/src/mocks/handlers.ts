@@ -488,6 +488,16 @@ export const resetDiaryGenerationMockState = (): void => {
 let mockNickname = '하루들';
 let mockProfileImageUrl = '/profile-images/v1/5.png';
 
+export const getMockCurrentUserProfile = (): {
+  readonly id: string;
+  readonly nickname: string;
+  readonly profileImageUrl: string;
+} => ({
+  id: '08d69a34-6d70-4d42-a158-671bc67733c9',
+  nickname: mockNickname,
+  profileImageUrl: mockProfileImageUrl,
+});
+
 // 새로고침 재개 시나리오에서 저장한 생성 요청만 복원한다.
 restoreResumableGeneration();
 
@@ -620,10 +630,8 @@ export const handlers = [
 
     return HttpResponse.json(
       {
-        id: '08d69a34-6d70-4d42-a158-671bc67733c9',
+        ...getMockCurrentUserProfile(),
         name: '하루들',
-        nickname: mockNickname,
-        profileImageUrl: mockProfileImageUrl,
         email: 'harudle.official@gmail.com',
         role: 'ADMIN',
         oauthProviders: ['kakao'],

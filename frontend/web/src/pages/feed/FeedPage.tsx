@@ -9,14 +9,22 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useAnalytics } from '../../posthog/useAnalytics';
 import useFeedList from './useFeedList';
 import plusIcon from '../../assets/icons/plus.svg';
+import searchIcon from '../../assets/icons/search.svg';
 import { theme } from '../../styles/theme';
 import { FEED_COPY } from './copy';
 import { FEED_HORIZONTAL_PADDING } from './feedLayout';
 import useDiaryGenerationId from '../../shared/useDiaryGenerationId';
 import type { BottomSheetHandle } from '../../shared/BottomSheet';
 import NeedLoginBottomSheet from '../../shared/NeedLoginBottomSheet';
+import PullToRefresh, {
+  type PullToRefreshHandle,
+} from '../../shared/PullToRefresh';
 import FeedNotifications from './FeedNotifications';
 import useGuestTrialExperiment from './guest-trial/useGuestTrialExperiment';
+import {
+  toRenderedSearchEntry,
+  useSearchEntryAssignment,
+} from '../../posthog/searchEntryExperiment';
 
 const FEED_QUERY_KEYS = {
   CATEGORY_ID: 'categoryId',
@@ -26,10 +34,12 @@ const FEED_QUERY_KEYS = {
 const FeedPage = () => {
   const navigate = useNavigate();
   const loginSheetRef = useRef<BottomSheetHandle>(null);
+  const pullToRefreshRef = useRef<PullToRefreshHandle>(null);
   const generationId = useDiaryGenerationId();
   const hasCompletedOAuth =
     localStorage.getItem('harudle.has-completed-oauth') !== null;
   const { track } = useAnalytics();
+  const searchEntry = toRenderedSearchEntry(useSearchEntryAssignment());
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawCategoryId = searchParams.get(FEED_QUERY_KEYS.CATEGORY_ID);
@@ -39,8 +49,9 @@ const FeedPage = () => {
   const {
     request,
     loadMoreRequest,
-    execute,
+    refreshRequest,
     loadMore,
+    refresh,
     updateLike,
     removeFeedFromList,
   } = useFeedList({ categoryId, sort });
@@ -100,6 +111,9 @@ const FeedPage = () => {
 
   return (
     <BottomNavigationLayout
+      onActiveTabReselect={(): void =>
+        pullToRefreshRef.current?.scrollToTopAndRefresh()
+      }
       headerLeft={
         <button
           ref={createButtonRef}
@@ -114,7 +128,28 @@ const FeedPage = () => {
           </span>
         </button>
       }
-      headerRight={hasCompletedOAuth && <FeedNotifications />}
+      headerRight={
+        <>
+          {searchEntry === 'pending' && (
+            <span css={headerActionStyle} aria-hidden>
+              <span css={searchSkeletonStyle} />
+            </span>
+          )}
+          {searchEntry === 'header' && (
+            <button
+              type="button"
+              aria-label={FEED_COPY.searchAction}
+              css={[headerActionStyle, searchButtonStyle]}
+              onClick={(): void => {
+                void navigate('/search', { state: { fromFeed: true } });
+              }}
+            >
+              <span aria-hidden="true" css={searchIconStyle} />
+            </button>
+          )}
+          {hasCompletedOAuth && <FeedNotifications />}
+        </>
+      }
     >
       <main css={feedPageContentStyle}>
         <FeedFilterBar
@@ -122,19 +157,25 @@ const FeedPage = () => {
           onCategoryChange={handleCategoryChange}
           sort={sort}
           onSortChange={handleSortChange}
-          onRefresh={execute}
-          isRefreshing={request.status === 'loading'}
         />
-        <FeedItemList
-          categoryId={categoryId}
-          sort={sort}
-          onCategoryClick={handleCategoryChange}
-          request={request}
-          loadMoreRequest={loadMoreRequest}
-          loadMore={loadMore}
-          updateLike={updateLike}
-          removeFeedFromList={removeFeedFromList}
-        />
+        <PullToRefresh
+          ref={pullToRefreshRef}
+          onRefresh={refresh}
+          disabled={request.status === 'idle' || request.status === 'loading'}
+          loadingLabel={FEED_COPY.refreshingStatus}
+        >
+          <FeedItemList
+            categoryId={categoryId}
+            sort={sort}
+            onCategoryClick={handleCategoryChange}
+            request={request}
+            loadMoreRequest={loadMoreRequest}
+            refreshRequest={refreshRequest}
+            loadMore={loadMore}
+            updateLike={updateLike}
+            removeFeedFromList={removeFeedFromList}
+          />
+        </PullToRefresh>
       </main>
       <NeedLoginBottomSheet
         description={FEED_COPY.createLoginDescription}
@@ -194,6 +235,42 @@ const createIconStyle = css`
   height: 26px;
   background-color: ${theme.colors.foreground.brand};
   mask: url(${plusIcon}) center / contain no-repeat;
+`;
+
+const headerActionStyle = css`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+`;
+
+const searchSkeletonStyle = css`
+  display: block;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  background-color: ${theme.colors.background.neutralSubtle};
+`;
+
+const searchButtonStyle = css`
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid ${theme.colors.stroke.focusRing};
+  }
+`;
+
+const searchIconStyle = css`
+  display: block;
+  width: 24px;
+  height: 24px;
+  background-color: ${theme.colors.foreground.neutralMuted};
+  mask: url(${searchIcon}) center / contain no-repeat;
 `;
 
 const feedPageContentStyle = css`
