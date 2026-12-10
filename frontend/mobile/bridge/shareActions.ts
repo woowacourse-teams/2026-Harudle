@@ -74,15 +74,13 @@ const parseShareRequest = (payload: unknown): ShareRequest | null => {
 const shareLink = async (
   request: Extract<ShareRequest, { kind: 'link' }>,
 ): Promise<'shared' | 'dismissed'> => {
-  // iOS는 url을 따로 넘겨야 공유 창 위에 링크 미리보기가 보이고, Android는 message만 보낸다.
-  const content =
-    Platform.OS === 'ios'
-      ? { url: request.url, message: request.text }
-      : {
-          message: request.text
-            ? `${request.text}\n${request.url}`
-            : request.url,
-        };
+  // 글과 주소를 따로 넘기면 iOS 카카오톡이 말풍선 두 개로 보내므로, 글이 있으면 한 덩어리로 넘긴다.
+  // 글이 없을 때 iOS는 url로 넘겨야 공유 창 위에 링크 미리보기가 보이고, Android는 message만 보낸다.
+  const content = request.text
+    ? { message: `${request.text}\n${request.url}` }
+    : Platform.OS === 'ios'
+      ? { url: request.url }
+      : { message: request.url };
   const result = await Share.share(content);
   return result.action === Share.dismissedAction ? 'dismissed' : 'shared';
 };
