@@ -144,7 +144,8 @@ class SantaVillageController {
 
     @Operation(
             summary = "내 산타마을 편지함",
-            description = "받은 편지를 최신순으로 조회합니다. 개봉 시각 전에는 네컷만화 이미지 주소를 만들지 않습니다. "
+            description = "받은 편지를 최신순으로 조회합니다. 개봉 시각 전에는 title을 null로 돌려주고 "
+                    + "네컷만화 이미지 주소를 만들지 않습니다. "
                     + "이미지 주소를 만들지 못한 편지는 comic 없이 돌려줍니다."
     )
     @ApiErrorResponses(ErrorType.UNAUTHORIZED)

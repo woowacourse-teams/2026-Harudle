@@ -357,7 +357,7 @@ class SantaVillageApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("편지함은 개봉 전에 이미지 주소를 만들지 않고, 개봉 뒤에 만화를 연다")
+    @DisplayName("편지함은 개봉 전에 만화 제목과 이미지 주소를 보내지 않고, 개봉 뒤에 만화를 연다")
     void mailboxOpensComicsOnlyAfterOpening() {
         UUID owner = member();
         String villageId = village(owner);
@@ -372,7 +372,7 @@ class SantaVillageApiIntegrationTest {
         assertThat(sealed.jsonPath().getString("opensAt")).isEqualTo("2026-12-25T00:00:00+09:00");
         assertThat(sealed.jsonPath().getList("letters.letterId")).containsExactly(letterId);
         assertThat(sealed.jsonPath().getString("letters[0].senderName")).isEqualTo("유나");
-        assertThat(sealed.jsonPath().getString("letters[0].title")).isEqualTo("첫눈 오던 날");
+        assertThat(sealed.jsonPath().getMap("letters[0]")).containsEntry("title", null);
         assertThat(sealed.jsonPath().getString("letters[0].kind")).isEqualTo("snowman");
         assertThat(sealed.jsonPath().getBoolean("letters[0].isNew")).isTrue();
         assertThat(sealed.jsonPath().getString("letters[0].comic")).isNull();

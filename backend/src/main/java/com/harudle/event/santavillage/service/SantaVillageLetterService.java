@@ -123,7 +123,8 @@ public class SantaVillageLetterService {
                 .orElseThrow(SantaVillageNotFoundException::new);
         List<SantaVillageLetter> received = letters.findVisibleNewestFirst(village.getId());
         boolean opened = schedule.isOpened(clock.instant());
-        Map<UUID, DiaryGenerationSnapshot> comicsByDiary = received.isEmpty() ? Map.of() : generations
+        // 개봉 전에는 만화를 읽지 않는다. 제목도 응답에 실리면 개발자 도구로 미리 볼 수 있기 때문이다.
+        Map<UUID, DiaryGenerationSnapshot> comicsByDiary = !opened || received.isEmpty() ? Map.of() : generations
                 .findSnapshotsByDiaryIdInAndStatus(diaryIds(received), GenerationStatus.SUCCEEDED).stream()
                 .collect(Collectors.toMap(DiaryGenerationSnapshot::diaryId, Function.identity()));
         Map<UUID, MailboxLetter.Comic> comics = opened ? signComics(received, comicsByDiary) : Map.of();
