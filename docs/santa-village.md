@@ -184,7 +184,7 @@ bash deploy/scripts/santa_village_photo_lifecycle.sh <bucket> --apply
 - Frontend Nginx가 알려진 공유 수집기의 `/village/{villageId}` 요청만 `GET /api/v1/public/santa-villages/{villageId}/preview`로 보낸다. 일반 브라우저는 기존 React 화면을 받는다.
 - 경로 설정은 `frontend/nginx/default.conf`에 있다. 수집기 목록은 피드의 `$feed_preview_bot`을 함께 쓴다. `/village/{villageId}`의 두 응답에는 `Vary: User-Agent`를 붙인다. 산타마을 부분은 "산타마을 이벤트 전용" 주석으로 표시했다. 이벤트가 끝나면 그 블록들과 `deploy/scripts/test_feed_preview_proxy.py`의 `test_santa_village_*` 테스트를 함께 지운다.
 - 백엔드를 먼저 배포한 뒤 Nginx 설정이 들어간 프론트 이미지를 배포한다.
-- 수집기는 OG 태그만 담은 HTML을 받는다. 제목은 `{주인 닉네임}님이 편지를 기다리고 있어요`이고, 닉네임이 없으면 `친구가 편지를 기다리고 있어요`다. 설명은 `편지를 쓰면 마을에 조각이 하나 놓여요 · 지금 {N}통`이고, 편지가 없으면 `첫 편지를 쓰면 마을에 조각이 하나 놓여요`다. N은 마을 보기의 `letterCount`와 같아서 친구가 지운 일기의 편지는 세지 않는다. 편지 내용은 넣지 않는다.
+- 수집기는 OG 태그만 담은 HTML을 받는다. 제목은 `{주인 닉네임}님이 편지를 기다리고 있어요`이고, 닉네임이 없으면 `친구가 편지를 기다리고 있어요`다. 설명은 `지금까지 {N}통이 도착했어요. 편지를 쓰면 마을에 조각이 하나 놓여요`이고, 편지가 없으면 `첫 편지를 쓰면 마을에 조각이 하나 놓여요`다. N은 마을 보기의 `letterCount`와 같아서 친구가 지운 일기의 편지는 세지 않는다. 편지 내용은 넣지 않는다.
 - `og:url`과 이미지 주소는 `FEED_PUBLIC_BASE_URL`의 도메인으로 만든다. 요청의 Host 헤더를 쓰지 않는다.
 - 이 HTML에 브라우저로 직접 들어오면 해시로 허용한 스크립트가 `/village/{villageId}`로 보낸다.
 - HTML과 404 `SANTA_VILLAGE_NOT_FOUND`는 `Cache-Control: no-store`다. 편지 수가 바뀌면 다음 수집에 반영된다.

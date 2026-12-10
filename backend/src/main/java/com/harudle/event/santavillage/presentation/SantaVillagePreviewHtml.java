@@ -35,7 +35,8 @@ final class SantaVillagePreviewHtml {
                 ? "친구가 편지를 기다리고 있어요" : village.ownerNickname() + "님이 편지를 기다리고 있어요");
         String description = escape(village.letterCount() == 0
                 ? "첫 편지를 쓰면 마을에 조각이 하나 놓여요"
-                : "편지를 쓰면 마을에 조각이 하나 놓여요 · 지금 %d통".formatted(village.letterCount()));
+                : "지금까지 %d통이 도착했어요. 편지를 쓰면 마을에 조각이 하나 놓여요"
+                        .formatted(village.letterCount()));
         String page = escape(villageUrl.toASCIIString());
         String image = escape(imageUrl.toASCIIString());
         return """

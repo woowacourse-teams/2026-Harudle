@@ -39,7 +39,7 @@ class SantaVillagePreviewHtmlTest {
 
         assertThat(html)
                 .contains("<meta property=\"og:title\" content=\"연준님이 편지를 기다리고 있어요\">")
-                .contains("<meta property=\"og:description\" content=\"편지를 쓰면 마을에 조각이 하나 놓여요 · 지금 3통\">");
+                .contains("<meta property=\"og:description\" content=\"지금까지 3통이 도착했어요. 편지를 쓰면 마을에 조각이 하나 놓여요\">");
     }
 
     private static SantaVillageView village(String nickname, int letterCount) {

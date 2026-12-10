@@ -419,7 +419,7 @@ class SantaVillageApiIntegrationTest {
         post(friend, letters(villageId), letter("유나", deleted, "dog", 0));
         deleteDiaryOf(deleted);
         assertThat(RestAssuredMockMvc.given().get(preview).asString()).contains(
-                "<meta property=\"og:description\" content=\"편지를 쓰면 마을에 조각이 하나 놓여요 · 지금 1통\">");
+                "<meta property=\"og:description\" content=\"지금까지 1통이 도착했어요. 편지를 쓰면 마을에 조각이 하나 놓여요\">");
 
         var unknown = RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + UUID.randomUUID() + "/preview");
         assertError(unknown, 404, "SANTA_VILLAGE_NOT_FOUND");
