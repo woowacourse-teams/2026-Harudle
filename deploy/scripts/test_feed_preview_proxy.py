@@ -24,6 +24,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 FEED_ID = "123e4567-e89b-42d3-a456-426614174000"
+# 산타마을 이벤트 전용. 이벤트가 끝나면 VILLAGE_ID와 test_santa_village_* 테스트를 함께 지운다.
+VILLAGE_ID = "5a17a000-0000-4000-8000-000000000002"
 SPA = b"<!doctype html><title>SPA fixture</title>original React app shell"
 JPEG = b"\xff\xd8proxy-image-fixture\xff\xd9"
 
@@ -288,6 +290,46 @@ class FeedPreviewProxyTest(unittest.TestCase):
         status, headers, _body = self.fetch("/api/v1/categories?fixture=disconnect")
         self.assertEqual(status, 502)
         self.assertNotIn("cache-control", headers)
+
+
+    def test_santa_village_collectors_get_preview_html_and_browsers_keep_spa(self):
+        status, headers, body = self.fetch(f"/village/{VILLAGE_ID}/?from=share", "kakaotalk-scrap/1.0")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            json.loads(body)["path"], f"/api/v1/public/santa-villages/{VILLAGE_ID}/preview?from=share"
+        )
+        self.assertEqual(headers.get("vary"), "User-Agent")
+        self.assertEqual(headers.get("cache-control"), "no-store")
+
+        status, headers, body = self.fetch(f"/village/{VILLAGE_ID}", "Mozilla/5.0 Chrome/130.0")
+        self.assertEqual((status, body), (200, SPA))
+        self.assertEqual(headers.get("vary"), "User-Agent")
+        self.assertEqual(headers.get("cache-control"), "no-cache")
+
+        for path in ("/village/new", "/"):
+            with self.subTest(path=path):
+                status, headers, body = self.fetch(path, "kakaotalk-scrap/1.0")
+                self.assertEqual((status, body), (200, SPA))
+                self.assertNotIn("vary", headers)
+
+    def test_santa_village_preview_html_is_not_cached_but_image_keeps_backend_policy(self):
+        status, headers, _body = self.fetch(
+            f"/api/v1/public/santa-villages/{VILLAGE_ID}/preview?fixture=cacheable"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("cache-control"), "no-store")
+        status, headers, _body = self.fetch(f"/village/{VILLAGE_ID}?fixture=disconnect", "Twitterbot/1.0")
+        self.assertEqual(status, 502)
+        self.assertEqual(headers.get("cache-control"), "no-store")
+        self.assertEqual(headers.get("vary"), "User-Agent")
+        for path in (
+            "/api/v1/public/santa-villages/preview-image?fixture=cacheable",
+            f"/api/v1/public/santa-villages/{VILLAGE_ID}?fixture=cacheable",
+        ):
+            with self.subTest(path=path):
+                status, headers, _body = self.fetch(path)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers.get("cache-control"), "public, max-age=3600")
 
 
 if __name__ == "__main__":

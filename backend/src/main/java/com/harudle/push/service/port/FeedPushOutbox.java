@@ -25,7 +25,7 @@ public interface FeedPushOutbox {
     /**
      * 차단 저장과 같은 트랜잭션에서 두 회원 사이의 미발송 작업을 취소하고, 취소한 작업 수를 반환한다.
      * 각 회원이 작성한 피드에서 상대 회원에게 보내는 작업과, 한쪽이 댓글 작성자이고 다른 쪽이 수신자인
-     * 댓글 작업의 PENDING/PROCESSING만 취소한다. 좋아요 묶음은 다른 회원의 좋아요가 섞여 있을 수 있어
+     * 댓글·팔로우 작업의 PENDING/PROCESSING을 취소한다. 좋아요 묶음은 다른 회원의 좋아요가 섞여 있을 수 있어
      * 취소하지 않고 첫 점유 때 차단 관계인 회원의 좋아요를 뺀다. 이미 외부로 전송 중인 메시지는 회수하지 않는다.
      */
     int cancelUnsentBetweenUsers(UUID firstUserId, UUID secondUserId);

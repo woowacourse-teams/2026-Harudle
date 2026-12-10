@@ -26,8 +26,8 @@ public class FollowWriteRepository implements FollowRelationshipRemover {
             ORDER BY u.id FOR KEY SHARE OF u
             """;
     private static final String INSERT = """
-            INSERT INTO user_follows (follower_id, following_id, created_at)
-            VALUES (:followerId, :followingId, :createdAt)
+            INSERT INTO user_follows (follower_id, following_id, created_at, event_id)
+            VALUES (:followerId, :followingId, :createdAt, :eventId)
             ON CONFLICT (follower_id, following_id) DO NOTHING
             """;
     private static final String DELETE_DIRECTION = """
@@ -52,9 +52,9 @@ public class FollowWriteRepository implements FollowRelationshipRemover {
                 .stream().collect(Collectors.toUnmodifiableMap(ActiveMember::id, Function.identity()));
     }
 
-    public void insert(UUID followerId, UUID followingId, Instant createdAt) {
-        jdbc.update(INSERT, Map.of("followerId", followerId, "followingId", followingId,
-                "createdAt", OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC)));
+    public boolean insert(UUID followerId, UUID followingId, Instant createdAt, UUID eventId) {
+        return jdbc.update(INSERT, Map.of("followerId", followerId, "followingId", followingId,
+                "createdAt", OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC), "eventId", eventId)) == 1;
     }
 
     public void remove(UUID followerId, UUID followingId) {

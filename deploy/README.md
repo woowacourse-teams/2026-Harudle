@@ -998,6 +998,64 @@ COMMIT;
 취소한 작업은 다시 보내지 않습니다. 인앱 알림 목록은 영향을 받지 않습니다. 다시 V49 이후 배포본으로 올리면 다음 좋아요와
 댓글부터 정상으로 예약합니다.
 
+## 팔로우 푸시
+
+서버 `.env`에 `HARUDLE_PUSH_FOLLOW_ENABLED=true`를 추가하면 설정을 켠 뒤 새로 생성된 팔로우의 기기 발송
+작업을 예약합니다. 기본값은 `false`이며, 전체 FCM 설정인 `HARUDLE_PUSH_FCM_ENABLED=true`도 필요합니다.
+
+1. 팔로우 작업을 읽을 수 있는 백엔드를 기본 설정으로 먼저 배포합니다. 개발 환경에서 기존 피드, 좋아요, 댓글의 발송을
+   확인한 후 이 배포본을 복구 후보로 보관합니다.
+2. 알림 탭을 지원하는 모바일과 웹을 준비합니다. 개발 환경에서 팔로우 발송을 켜고 개발 웹에 연결한 검증용 앱과
+   테스트 계정 두 개로 팔로우, 해제, 차단을 확인합니다. 앱이 백그라운드에 있을 때와 종료된 앱을 알림으로 열었을 때
+   올바른 프로필로 이동하는지 확인합니다. 탭 처리가 추가되기 전 앱 버전도 알림으로 기존 시작 화면이 열리는지 확인합니다.
+3. 검증을 마치면 적용할 환경의 `.env`를 수정하고 백엔드 컨테이너를 재생성합니다. 기존 작업과 `FOLLOW_CREATED`
+   작업의 상태를 각각 확인합니다. 발송 결과 `SENT`는 FCM이 요청을 접수한 상태입니다. 기기 표시와 알림 탭은
+   실기기에서 확인합니다.
+
+```sql
+SELECT event_type, status, count(*)
+FROM notification_outbox
+GROUP BY event_type, status;
+```
+
+### 팔로우 푸시 마이그레이션
+
+- V54는 `user_follows.event_id`와 `notification_outbox.follow_actor_user_id`를 추가하고, 유형별 발송 대상을 검사하는
+  제약을 `NOT VALID`로 설치합니다. 새 쓰기부터 제약을 적용합니다.
+- V55는 발신자 기준 탈퇴 정리와 재팔로우 제한에 쓰는 부분 인덱스 `idx_notification_outbox_follow_actor`를
+  `CREATE INDEX CONCURRENTLY`로 만듭니다.
+- V56은 기존 작업을 읽어 V54의 대상 제약과 외래 키를 검증합니다. 기존 행 검증을 별도 트랜잭션으로 옮겨 V54의
+  강한 잠금 시간을 줄입니다.
+
+Flyway의 잠금 대기 5초와 SQL 실행 60초 제한이 적용됩니다. 운영과 비슷한 규모의 복원 DB에서 각 단계를 확인합니다.
+V55가 중단되면 `pg_index.indisvalid`와 Flyway의 V55 성공 기록을 함께 확인한 뒤 재실행 여부를 판단합니다.
+[PostgreSQL 인덱스 동시 생성](https://www.postgresql.org/docs/18/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY) ·
+[PostgreSQL 제약 조건 검증](https://www.postgresql.org/docs/18/sql-altertable.html)
+
+### 팔로우 푸시 배포본을 되돌릴 때
+
+우선 팔로우 기능 설정을 끄고, 새 작업 유형을 읽을 수 있는 배포본으로 되돌립니다. 팔로우 기능 설정은 새 예약에
+적용되므로 급하게 발송을 중단하려면 전체 FCM 워커도 멈춥니다. 새 유형을 모르는 이전 워커는 `FOLLOW_CREATED`를
+읽다가 작업 점유에 실패해 다른 푸시도 지연시킬 수 있습니다.
+
+이전 워커까지 되돌려야 하면 먼저 모든 백엔드 인스턴스에서 신규 팔로우 작업 예약과 FCM 워커 실행을 멈춥니다.
+환경 변수로 멈출 때는 `HARUDLE_PUSH_FOLLOW_ENABLED=false`와 `HARUDLE_PUSH_FCM_ENABLED=false`를 적용해
+컨테이너를 재생성합니다. 아래 SQL로 이미 예약된 팔로우 작업을 취소한 뒤, 미발송 건수가 0인지 확인합니다.
+
+```sql
+UPDATE notification_outbox
+SET status = 'CANCELLED',
+    lock_token = NULL,
+    locked_until = NULL,
+    sent_at = NULL,
+    updated_at = CURRENT_TIMESTAMP
+WHERE event_type = 'FOLLOW_CREATED'
+  AND status IN ('PENDING', 'PROCESSING');
+```
+
+미발송 `FOLLOW_CREATED` 작업 수가 0이면 복원 DB에서 호환성을 확인한 이전 배포본으로 되돌리고 필요한 FCM 기능을
+다시 켭니다. SQL 마이그레이션은 적용한 상태로 둡니다. FCM이 이미 접수한 메시지는 기기에 표시될 수 있습니다.
+
 ## 운영 명령
 
 배포 묶음 루트에서 대상 그룹을 명시하고 설치된 Compose 파일로 조회합니다. 개발 서버에서는 `harudle-dev`를 사용합니다.

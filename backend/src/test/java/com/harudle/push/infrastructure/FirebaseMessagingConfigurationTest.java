@@ -6,6 +6,7 @@ import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
+import com.harudle.common.config.TimeConfiguration;
 import com.harudle.feed.configuration.FeedUrlProperties;
 import java.net.URI;
 import java.util.Date;
@@ -15,7 +16,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class FirebaseMessagingConfigurationTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(FirebaseMessagingConfiguration.class)
+            .withUserConfiguration(FirebaseMessagingConfiguration.class, TimeConfiguration.class)
             .withBean(FeedUrlProperties.class,
                     () -> new FeedUrlProperties(URI.create("https://www.harudle.com/feeds")))
             .withBean("firebaseCredentials", GoogleCredentials.class,

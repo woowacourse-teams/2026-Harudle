@@ -49,6 +49,7 @@ com.harudle
 | `generation` | 일일 생성 횟수, 멱등성, AI 생성 상태, 실패 및 고아 작업 복구 | `daily_generation_usage`, `generation_prompts`, `comic_generations` |
 | `feed` | 완성된 만화의 공개 게시·상세 조회와 피드 주소 공유 | `feeds` |
 | `share` | 기존 공유 링크 데이터와 일기 삭제 시 정리 코드 | `share_links` |
+| `event.santavillage` | 2026 크리스마스 산타마을 이벤트. 이벤트가 끝나면 패키지와 테이블을 지운다 | `santa_villages`, `santa_village_letters` |
 
 각 도메인은 구현 규모에 따라 `domain`, `application`, `presentation`, `infrastructure` 하위 패키지로 확장합니다.
 AI와 S3 같은 외부 시스템 연동은 독립 도메인으로 만들지 않고 `generation.infrastructure`의 어댑터로 둡니다. 보안 설정,
@@ -337,6 +338,17 @@ dev 부하 테스트 전용이며 `DEPLOY_ENV=dev`가 아니면 앱 시작에 �
   같거나 짧으면 교착 상태가 `40P01` 대신 잠금 시간 초과(`55P03`, `503 DATABASE_LOCK_TIMEOUT`)로 끝나 재시도되지 않습니다.
 
 배포 전 확인과 이전 배포본으로 되돌리는 절차는 [배포 안내](../deploy/README.md#좋아요와-댓글-푸시)를 따릅니다.
+
+### 팔로우 푸시
+
+`HARUDLE_PUSH_FCM_ENABLED=true`와 `HARUDLE_PUSH_FOLLOW_ENABLED=true`일 때 새 팔로우의 수신 기기에
+`FOLLOW_CREATED` 작업을 예약합니다. `HARUDLE_PUSH_FOLLOW_ENABLED`의 기본값은 `false`입니다.
+이미 처리에 들어간 같은 방향의 작업이 최근 10분 안에 갱신됐다면 새 관계만 저장합니다. 워커는 발송 직전에 팔로우 관계와
+발신자 정지 상태를 확인합니다. 팔로우 시각을 기준으로 24시간까지 재시도하며 Android, iOS, 웹에도 전달 대기 기한을
+지정합니다. 모바일과 웹의 알림 탭 지원을 배포하고 실기기 검증을 마친 뒤, 지원 버전에서 알림을 눌러 프로필을 열 수 있습니다.
+
+자세한 동작은 [팔로우 알림 ADR](<docs/adr/푸시 알림/2026-12-05-팔로우 알림을 어떻게 푸시로 보낼 것인가-아이큐.md>)과
+[배포 안내](../deploy/README.md#팔로우-푸시)를 따릅니다.
 
 ## Qwen 스토리보드 어댑터
 
