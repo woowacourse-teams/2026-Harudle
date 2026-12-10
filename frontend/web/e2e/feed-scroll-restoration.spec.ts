@@ -50,10 +50,12 @@ const expectFeedScroll = async (page: Page, top: number): Promise<void> => {
     .toBeLessThanOrEqual(1);
 };
 
-// 맨 위에서 첫 글을 아래로 끌었다 놓는다. 데스크톱 브라우저라 마우스로 당긴다.
+// 맨 위에서 목록을 아래로 끌었다 놓는다. 첫 글은 산타마을 카드에 밀려 화면 아래에 있을 수 있다. 데스크톱 브라우저라 마우스로 당긴다.
 const pullToRefresh = async (page: Page): Promise<void> => {
-  const box = await page.getByRole('article').first().boundingBox();
-  if (!box) throw new Error('당길 글을 찾지 못했습니다.');
+  const box = await page
+    .getByRole('list', { name: '피드', exact: true })
+    .boundingBox();
+  if (!box) throw new Error('당길 목록을 찾지 못했습니다.');
   const x = box.x + box.width / 2;
   const y = box.y + 40;
   await page.mouse.move(x, y);

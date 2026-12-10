@@ -9,4 +9,8 @@ import com.google.firebase.messaging.FirebaseMessagingException;
 interface PushSender {
 
     String send(String fid, PushMessage message) throws FirebaseMessagingException;
+
+    /** 외부 발송을 시작하기 전에 작업 기한이 끝났다. */
+    final class DeadlineExceededException extends RuntimeException {
+    }
 }
