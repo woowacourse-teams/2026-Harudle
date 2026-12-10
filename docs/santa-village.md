@@ -43,7 +43,7 @@
 - 시각은 ISO 8601 문자열이다.
 - `villageId`, `letterId`는 UUID 문자열이다.
 - 개봉 시각 `opensAt`은 `2026-12-25T00:00:00+09:00`, 편지 마감 `closesAt`은 `2026-12-26T00:00:00+09:00`이다. 서버 환경 변수 `HARUDLE_SANTA_VILLAGE_OPENS_AT`, `HARUDLE_SANTA_VILLAGE_CLOSES_AT`으로 바꿀 수 있다. 개봉 시각이 마감 시각보다 앞서지 않으면 서버가 시작하지 않는다.
-- 친구가 일기를 지우면 그 편지는 보낸 적 없는 편지처럼 사라진다. 마을의 `pieces`와 `letterCount`, 편지함, 조각 옮기기, 300통 상한 계산에서 모두 빠진다.
+- 친구가 일기를 지우면 그 편지는 보낸 적 없는 편지처럼 사라진다. 마을의 `pieces`와 `letterCount`, 편지함, 조각 옮기기, 300통 상한과 하루 한 통 제한 계산에서 모두 빠진다.
 
 ### 자료 모양
 
@@ -127,10 +127,24 @@ interface SceneryPiece { key: string; placement: Placement }
 - 주인과 보내는 사람 중 한 명이라도 상대를 차단했으면 403 `SANTA_VILLAGE_BLOCKED`. 피드 반응과 팔로우처럼 차단 방향을 가리지 않는다. 같은 `generationId`로 다시 보내도 거절한다. 안내 문구는 차단 사실을 드러내지 않는다.
 - 마감 뒤에는 409 `SANTA_VILLAGE_CLOSED`.
 - 한 마을의 편지는 300통까지다. 넘으면 409 `SANTA_VILLAGE_FULL`. 친구가 일기를 지운 편지는 세지 않는다.
-- 같은 `generationId`로 두 번 보내면 처음 만든 편지를 그대로 돌려준다(200). 마감 뒤나 상한에 닿은 뒤에도 같다.
+- 한 사람은 같은 마을에 하루 한 통만 보낸다. 하루는 한국 시간(Asia/Seoul)의 달력 하루이고 자정에 풀린다. 오늘 이 마을에 이미 보냈으면 409 `SANTA_VILLAGE_DAILY_LETTER_LIMIT`이고 편지를 만들지 않는다. 다른 마을에 보낸 편지와 친구가 일기를 지운 편지는 세지 않는다. 300통 상한에도 닿았으면 이 오류를 돌려준다. 같은 사람이 동시에 보내도 한 통만 만든다.
+- 같은 `generationId`로 두 번 보내면 처음 만든 편지를 그대로 돌려준다(200). 마감 뒤나 상한에 닿은 뒤에도 같고, 하루 한 통 제한에도 걸리지 않는다.
 - 같은 `generationId`를 다른 마을에 보내면 409 `SANTA_VILLAGE_COMIC_ALREADY_SENT`. 만화 하나는 편지 하나다.
 - 마을이 없으면 404 `SANTA_VILLAGE_NOT_FOUND`.
 - 응답은 201과 `{ "letterId", "piece": VillagePiece }`이다.
+
+### 오늘 보낼 수 있는지 (친구)
+
+`GET /api/v1/santa-villages/{villageId}/letter-allowance`
+
+만화를 그리면 하루 생성 횟수를 쓰므로, FE는 만화를 그리기 전에 이 조회로 하루 한 통 제한에 걸리는지 확인한다. 로그인이 필요하다.
+
+```json
+{ "canSendToday": true }
+```
+
+- `canSendToday`는 지금 이 회원이 이 마을에 새 편지를 보내면 하루 한 통 제한에 걸리지 않는지만 뜻한다. 자기 마을, 차단, 마감, 300통 상한은 따지지 않는다. 그것들은 편지를 보낼 때 지금처럼 거절한다.
+- 마을이 없으면 404 `SANTA_VILLAGE_NOT_FOUND`.
 
 ### 편지함 (주인)
 

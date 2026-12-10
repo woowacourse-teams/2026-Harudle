@@ -21,7 +21,7 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -52,6 +52,8 @@ class SantaVillageApiIntegrationTest {
     private static final Instant BEFORE_OPENING = Instant.parse("2026-12-24T14:59:59Z");
     private static final Instant AFTER_OPENING = Instant.parse("2026-12-24T15:00:00Z");
     private static final Instant AFTER_CLOSING = Instant.parse("2026-12-25T15:00:00Z");
+    private static final Instant DAY_BEFORE = BEFORE_OPENING.minus(1, ChronoUnit.DAYS);
+    private static final Instant TWO_DAYS_BEFORE = BEFORE_OPENING.minus(2, ChronoUnit.DAYS);
     private static final MutableClock CLOCK = new MutableClock();
     private static final String TEDDY = """
             {"main": {"kind": "teddy", "look": {"main": "#a8703f"}, "yaw": 0.22}}
@@ -397,8 +399,10 @@ class SantaVillageApiIntegrationTest {
         UUID yuna = member();
         UUID broken = comic(yuna, "SUCCEEDED");
         UUID kept = comic(yuna, "SUCCEEDED");
+        CLOCK.set(DAY_BEFORE);
         String brokenLetter = post(yuna, letters(villageId), letter("유나", broken, "snowman", 0))
                 .jsonPath().getString("letterId");
+        CLOCK.set(BEFORE_OPENING);
         String keptLetter = post(yuna, letters(villageId), letter("유나", kept, "cat", 0))
                 .jsonPath().getString("letterId");
         CLOCK.set(AFTER_OPENING);
@@ -423,11 +427,14 @@ class SantaVillageApiIntegrationTest {
         String villageId = village(owner);
         UUID yuna = member();
         UUID minho = member();
+        CLOCK.set(TWO_DAYS_BEFORE);
         String first = post(yuna, letters(villageId), letter("유나", comic(yuna, "SUCCEEDED"), "snowman", 0))
                 .jsonPath().getString("letterId");
         UUID deleted = comic(minho, "SUCCEEDED");
+        CLOCK.set(DAY_BEFORE);
         String deletedLetter = post(minho, letters(villageId), letter("민호", deleted, "cat", 0))
                 .jsonPath().getString("letterId");
+        CLOCK.set(BEFORE_OPENING);
         String last = post(yuna, letters(villageId), letter("유나", comic(yuna, "SUCCEEDED"), "dog", 0))
                 .jsonPath().getString("letterId");
         deleteDiaryOf(deleted);
@@ -453,7 +460,7 @@ class SantaVillageApiIntegrationTest {
         UUID owner = member();
         String villageId = village(owner);
         UUID friend = member();
-        seedLetters(villageId, friend, 300);
+        seedLetters(villageId, member(), 300);
 
         assertError(post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0)), 409,
                 "SANTA_VILLAGE_FULL");
@@ -490,6 +497,56 @@ class SantaVillageApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("같은 마을에 오늘 두 번째 편지는 409이고 편지 수가 늘지 않으며, 같은 생성 재전송과 다른 마을 편지는 받는다")
+    void rejectsSecondLetterToTheSameVillageOnTheSameDay() {
+        UUID owner = member();
+        String villageId = village(owner);
+        String otherVillageId = village(member());
+        UUID friend = member();
+        UUID first = comic(friend, "SUCCEEDED");
+        assertThat(post(friend, letters(villageId), letter("유나", first, "cat", 0)).statusCode()).isEqualTo(201);
+
+        var second = post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "dog", 0));
+        assertError(second, 409, "SANTA_VILLAGE_DAILY_LETTER_LIMIT");
+        assertThat(second.jsonPath().getString("detail"))
+                .isEqualTo("같은 마을에는 하루에 한 통만 보낼 수 있어요. 내일 다시 보내 주세요.");
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getInt("letterCount"))
+                .isEqualTo(1);
+
+        assertThat(post(friend, letters(villageId), letter("유나", first, "cat", 0)).statusCode()).isEqualTo(200);
+        assertThat(post(friend, letters(otherVillageId), letter("유나", comic(friend, "SUCCEEDED"), "dog", 0))
+                .statusCode()).isEqualTo(201);
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getInt("letterCount"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("오늘 보낼 수 있는지는 보내기 전 true, 보낸 뒤 false이고 한국 시간 자정이 지나거나 일기를 지우면 다시 true다")
+    void tellsWhetherTheMemberCanSendToday() {
+        UUID owner = member();
+        String villageId = village(owner);
+        String otherVillageId = village(member());
+        UUID friend = member();
+
+        assertThat(canSendToday(friend, villageId)).isTrue();
+        post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0));
+        assertThat(canSendToday(friend, villageId)).isFalse();
+        assertThat(canSendToday(friend, otherVillageId)).isTrue();
+        assertThat(canSendToday(member(), villageId)).isTrue();
+
+        CLOCK.set(AFTER_OPENING);
+        assertThat(canSendToday(friend, villageId)).isTrue();
+        UUID nextDay = comic(friend, "SUCCEEDED");
+        assertThat(post(friend, letters(villageId), letter("유나", nextDay, "dog", 0)).statusCode()).isEqualTo(201);
+        assertThat(canSendToday(friend, villageId)).isFalse();
+        deleteDiaryOf(nextDay);
+        assertThat(canSendToday(friend, villageId)).isTrue();
+
+        assertThat(RestAssuredMockMvc.given().get(allowance(villageId)).statusCode()).isEqualTo(401);
+        assertError(get(friend, allowance(UUID.randomUUID().toString())), 404, "SANTA_VILLAGE_NOT_FOUND");
+    }
+
+    @Test
     @DisplayName("공유 미리보기는 주인 닉네임과 지우지 않은 편지 수를 담고 저장되지 않는다")
     void servesLinkPreview() throws Exception {
         UUID owner = member();
@@ -517,8 +574,9 @@ class SantaVillageApiIntegrationTest {
 
         UUID friend = member();
         post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0));
-        UUID deleted = comic(friend, "SUCCEEDED");
-        post(friend, letters(villageId), letter("유나", deleted, "dog", 0));
+        UUID minho = member();
+        UUID deleted = comic(minho, "SUCCEEDED");
+        post(minho, letters(villageId), letter("민호", deleted, "dog", 0));
         deleteDiaryOf(deleted);
         assertThat(RestAssuredMockMvc.given().get(preview).asString()).contains(
                 "<meta property=\"og:description\" content=\"지금까지 1통이 도착했어요. 편지를 쓰면 마을에 조각이 하나 놓여요\">");
@@ -547,8 +605,9 @@ class SantaVillageApiIntegrationTest {
         UUID owner = member();
         String villageId = village(owner);
         UUID friend = member();
+        UUID minho = member();
         post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0));
-        post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "dog", 0));
+        post(minho, letters(villageId), letter("민호", comic(minho, "SUCCEEDED"), "dog", 0));
 
         var seen = RestAssuredMockMvc.given().header(HttpHeaders.AUTHORIZATION, bearer(owner))
                 .post(VILLAGES + "/me/letters/seen");
@@ -591,6 +650,16 @@ class SantaVillageApiIntegrationTest {
 
     private static String letters(String villageId) {
         return VILLAGES + "/" + villageId + "/letters";
+    }
+
+    private static String allowance(String villageId) {
+        return VILLAGES + "/" + villageId + "/letter-allowance";
+    }
+
+    private boolean canSendToday(UUID actor, String villageId) {
+        var response = get(actor, allowance(villageId));
+        assertThat(response.statusCode()).isEqualTo(200);
+        return response.jsonPath().getBoolean("canSendToday");
     }
 
     private static String letter(String senderName, UUID generationId, String kind, double yaw) {
@@ -726,9 +795,10 @@ class SantaVillageApiIntegrationTest {
             now = instant;
         }
 
+        // 운영의 serviceClock처럼 한국 시간대여야 하루 한 통 제한이 한국 시간 자정에 풀린다.
         @Override
         public ZoneId getZone() {
-            return ZoneOffset.UTC;
+            return ZoneId.of("Asia/Seoul");
         }
 
         @Override

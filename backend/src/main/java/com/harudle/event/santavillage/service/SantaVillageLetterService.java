@@ -71,7 +71,10 @@ public class SantaVillageLetterService {
         this.clock = clock;
     }
 
-    /** 같은 생성으로 다시 보내면 마감이나 상한과 관계없이 먼저 만든 편지를 돌려준다. 차단 관계면 다시 보내도 거절한다. */
+    /**
+     * 같은 생성으로 다시 보내면 마감이나 상한과 관계없이 먼저 만든 편지를 돌려준다. 차단 관계면 다시 보내도 거절한다.
+     * 마을 잠금 뒤에 오늘 보낸 편지를 읽으므로 같은 사람이 동시에 보내도 한 통만 만들어진다.
+     */
     @Transactional
     public SentLetter send(UUID senderUserId, UUID villageId, String senderName, UUID generationId, LetterPiece piece) {
         SantaVillage village = villages.findByIdForUpdate(villageId).orElseThrow(SantaVillageNotFoundException::new);
@@ -86,6 +89,7 @@ public class SantaVillageLetterService {
                 village.getOwnerUserId(),
                 senderUserId,
                 schedule.isClosed(clock.instant()),
+                sentToday(senderUserId, villageId),
                 letters.countVisible(villageId)
         );
         UUID diaryId = generations.findStatusSnapshotByIdAndUserId(generationId, senderUserId)
@@ -94,7 +98,8 @@ public class SantaVillageLetterService {
                 .orElseThrow(SantaVillageComicNotReadyException::new);
         try {
             SantaVillageLetter letter = letters.saveAndFlush(
-                    SantaVillageLetter.create(villageId, senderUserId, senderName, generationId, diaryId, piece));
+                    SantaVillageLetter.create(
+                            villageId, senderUserId, senderName, generationId, diaryId, piece, clock.instant()));
             return new SentLetter(true, letter.toPiece());
         } catch (DataIntegrityViolationException exception) {
             // 마을 잠금은 같은 마을 안에서만 줄 세운다. 같은 생성을 다른 마을에 동시에 보내면 여기서 막힌다.
@@ -103,6 +108,14 @@ public class SantaVillageLetterService {
             }
             throw exception;
         }
+    }
+
+    /** 하루 한 통 제한만 따진다. 자기 마을, 차단, 마감, 상한은 보낼 때 거절한다. */
+    public boolean canSendToday(UUID senderUserId, UUID villageId) {
+        if (!villages.existsById(villageId)) {
+            throw new SantaVillageNotFoundException();
+        }
+        return !sentToday(senderUserId, villageId);
     }
 
     public Mailbox getMailbox(UUID ownerUserId) {
@@ -137,6 +150,10 @@ public class SantaVillageLetterService {
         SantaVillage village = villages.findByOwnerUserId(ownerUserId)
                 .orElseThrow(SantaVillageNotFoundException::new);
         letters.markAllSeen(village.getId(), clock.instant());
+    }
+
+    private boolean sentToday(UUID senderUserId, UUID villageId) {
+        return LetterAdmission.sentToday(letters.findLastVisibleSentAt(villageId, senderUserId), clock);
     }
 
     private static SentLetter resent(SantaVillageLetter letter, UUID senderUserId, UUID villageId) {

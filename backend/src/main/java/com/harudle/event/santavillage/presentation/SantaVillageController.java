@@ -102,7 +102,9 @@ class SantaVillageController {
     @Operation(
             summary = "산타마을에 편지 보내기",
             description = "완성된 내 네컷만화를 편지로 보내고 조각 하나를 마을에 놓습니다. "
-                    + "같은 생성으로 다시 보내면 처음 만든 편지를 그대로 돌려줍니다."
+                    + "같은 생성으로 다시 보내면 처음 만든 편지를 그대로 돌려줍니다. "
+                    + "같은 마을에는 한국 시간으로 하루에 한 통만 보낼 수 있고, "
+                    + "오늘 이미 보냈으면 409 SANTA_VILLAGE_DAILY_LETTER_LIMIT입니다."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "편지 보내기 완료"),
@@ -124,6 +126,20 @@ class SantaVillageController {
         );
         SentLetterResponse response = new SentLetterResponse(sent.piece().letterId(), sent.piece());
         return ResponseEntity.status(sent.created() ? HttpStatus.CREATED : HttpStatus.OK).body(response);
+    }
+
+    @Operation(
+            summary = "산타마을에 오늘 편지를 보낼 수 있는지 조회",
+            description = "만화를 그리기 전에 하루 한 통 제한에 걸리는지 확인합니다. "
+                    + "canSendToday는 오늘(한국 시간) 이 마을에 아직 편지를 보내지 않았는지만 뜻합니다. "
+                    + "자기 마을, 차단, 마감, 300통 상한은 따지지 않고 편지를 보낼 때 거절합니다. "
+                    + "친구가 일기를 지운 편지는 세지 않습니다. 마을이 없으면 404 SANTA_VILLAGE_NOT_FOUND입니다."
+    )
+    @ApiErrorResponses(ErrorType.UNAUTHORIZED)
+    @GetMapping("/{villageId}/letter-allowance")
+    public LetterAllowanceResponse getLetterAllowance(Authentication authentication, @PathVariable UUID villageId) {
+        return new LetterAllowanceResponse(
+                letterService.canSendToday(authenticatedUserIdResolver.resolve(authentication), villageId));
     }
 
     @Operation(

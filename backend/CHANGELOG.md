@@ -9,6 +9,7 @@
 ### 주요 기능
 
 - 산타마을 주인이 옮긴 처음 조각(집, 가로등, 울타리 등)의 자리를 마을마다 저장합니다. 마을 응답에 `scenery`를 추가하고, `PATCH /api/v1/santa-villages/me`가 `scenery`를 받습니다.
+- 산타마을에서 한 사람이 같은 마을에 보내는 편지를 한국 시간 하루에 한 통으로 제한합니다. 두 번째 편지는 409 `SANTA_VILLAGE_DAILY_LETTER_LIMIT`로 거절하고, 만화를 그리기 전에 확인할 수 있게 `GET /api/v1/santa-villages/{villageId}/letter-allowance`를 추가합니다.
 
 ### 운영
 
