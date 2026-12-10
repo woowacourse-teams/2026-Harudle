@@ -1,3 +1,5 @@
+import { isRecord } from '../../shared/utils';
+
 export type LoginProvider = 'kakao' | 'google' | 'apple';
 
 export const LOGIN_PROVIDER_LABELS = {
@@ -57,4 +59,45 @@ export const rememberSuccessfulLogin = (
     // 로그인 이력 저장 실패가 인증 성공을 실패로 바꾸지 않게 한다.
   }
   clearLoginAttemptProvider();
+};
+
+const RETURN_PATH_KEY = 'harudle.login-return-path';
+const RETURN_PATH_TTL_MS = 30 * 60_000;
+
+// 로그인을 시작한 화면이 같은 사이트 안의 경로를 남기면 로그인 뒤 그 화면으로 돌아간다.
+// 카카오 로그인이 새 탭에서 끝나도 찾도록 localStorage에 두고, 30분 안에 돌아오지 않으면 버린다.
+export const rememberLoginReturnPath = (
+  path: string,
+  now: number = Date.now(),
+): void => {
+  try {
+    localStorage.setItem(
+      RETURN_PATH_KEY,
+      JSON.stringify({ path, expiresAt: now + RETURN_PATH_TTL_MS }),
+    );
+  } catch {
+    // 돌아갈 경로를 남기지 못하면 로그인 뒤 홈으로 간다.
+  }
+};
+
+export const takeLoginReturnPath = (now: number = Date.now()): string => {
+  try {
+    const raw = localStorage.getItem(RETURN_PATH_KEY);
+    localStorage.removeItem(RETURN_PATH_KEY);
+    const saved: unknown = raw === null ? null : JSON.parse(raw);
+    if (
+      !isRecord(saved) ||
+      typeof saved.path !== 'string' ||
+      typeof saved.expiresAt !== 'number' ||
+      saved.expiresAt <= now ||
+      !saved.path.startsWith('/')
+    )
+      return '/';
+    const url = new URL(saved.path, window.location.origin);
+    return url.origin === window.location.origin
+      ? `${url.pathname}${url.search}${url.hash}`
+      : '/';
+  } catch {
+    return '/';
+  }
 };

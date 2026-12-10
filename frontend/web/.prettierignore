@@ -2,3 +2,4 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+src/events/santa-village/scene/engine/
