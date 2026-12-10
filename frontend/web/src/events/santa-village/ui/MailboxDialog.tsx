@@ -77,6 +77,7 @@ const MailboxDialog = ({
           >
             {mailbox.letters.map((letter) => (
               <article key={letter.letterId}>
+                {letter.isNew && <span>{COPY.newTag}</span>}
                 <header>
                   <PieceThumb kind={letter.kind} look={letter.look} px={96} />
                   <div>
@@ -85,7 +86,6 @@ const MailboxDialog = ({
                         letter.senderName,
                         PIECE_CATALOG[letter.kind].name,
                       )}
-                      {letter.isNew && <span>{COPY.newTag}</span>}
                     </b>
                     <h3>{SANTA_VILLAGE_COPY.letter.title(letter.title)}</h3>
                   </div>
@@ -242,7 +242,7 @@ const envelopeStyle = css`
 const openedStyle = css`
   display: flex;
   gap: ${CARD_GAP}px;
-  padding: 4px 2px 6px;
+  padding: 12px 2px 6px;
   overflow: auto hidden;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
@@ -250,9 +250,10 @@ const openedStyle = css`
     display: none;
   }
   & article {
+    position: relative;
     flex: 0 0 100%;
     box-sizing: border-box;
-    padding: 12px;
+    padding: 14px 12px 12px;
     border-radius: 16px;
     background: ${PAPER.sheet};
     scroll-snap-align: center;
@@ -263,12 +264,12 @@ const openedStyle = css`
   & header {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
+    gap: 12px;
+    margin-bottom: 12px;
   }
   & header canvas {
     width: auto;
-    height: 40px;
+    height: 44px;
   }
   & header div {
     flex: 1;
@@ -276,26 +277,32 @@ const openedStyle = css`
   }
   & header b {
     display: block;
-    font-size: 14px;
+    font-size: 15px;
+    line-height: 1.35;
   }
-  & header b span {
-    display: inline-block;
-    margin-left: 4px;
+  & h3 {
+    margin: 4px 0 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.35;
+    color: ${PAPER.muted};
     white-space: nowrap;
-    padding: 2px 8px;
+    text-overflow: ellipsis;
+  }
+  & article > span {
+    position: absolute;
+    top: -9px;
+    left: 12px;
+    padding: 0 9px;
     border-radius: 10px;
     background: ${PAPER.red};
     color: #fff;
     font-size: 11px;
-  }
-  & h3 {
-    margin: 1px 0 0;
-    overflow: hidden;
-    font-size: 12.5px;
-    font-weight: 400;
-    color: ${PAPER.muted};
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    font-weight: 800;
+    line-height: 20px;
+    transform: rotate(-3deg);
+    box-shadow: 0 2px 4px rgb(58 20 16 / 25%);
   }
   & header button {
     ${paperButton};
