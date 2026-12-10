@@ -314,7 +314,7 @@ const OwnerView = ({
         shot={shot}
         link={{
           title: COPY.title(owner),
-          text: COPY.share.lines(letterCount),
+          text: COPY.share.lines,
           url: `${window.location.origin}/village/${village?.villageId ?? ''}`,
         }}
         onClose={(): void => dispatch({ type: 'close' })}

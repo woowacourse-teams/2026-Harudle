@@ -632,7 +632,7 @@ test.describe('산타마을', () => {
           .toEqual([
             expect.objectContaining({
               payload: {
-                text: '산타마을에 네컷만화 편지가 4통 쌓였어요\n5번째 편지 쓰러 가기',
+                text: '편지 한 통으로 내 마을을 꾸며 주세요\n산타가 네컷만화로 그려서 25일에 전해 줘요',
                 url: `http://localhost:5173/village/${MY_VILLAGE_ID}`,
               },
             }),

@@ -160,8 +160,8 @@ export const SANTA_VILLAGE_COPY = {
     copied: '링크를 복사했어요.',
     copyFailed: '링크를 복사하지 못했어요. 다시 시도해 주세요.',
     shareFailed: '공유하지 못했어요. 다시 시도해 주세요.',
-    lines: (count: number): string =>
-      `산타마을에 네컷만화 편지가 ${count}통 쌓였어요\n${count + 1}번째 편지 쓰러 가기`,
+    lines:
+      '편지 한 통으로 내 마을을 꾸며 주세요\n산타가 네컷만화로 그려서 25일에 전해 줘요',
     story: {
       kicker: '하루들 크리스마스',
       headline: (count: number): string =>
