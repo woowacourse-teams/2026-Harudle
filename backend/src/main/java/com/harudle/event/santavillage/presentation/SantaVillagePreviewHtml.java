@@ -32,11 +32,10 @@ final class SantaVillagePreviewHtml {
 
     static String render(SantaVillageView village, URI villageUrl, URI imageUrl) {
         String title = escape(village.ownerNickname() == null
-                ? "하루들 산타마을" : village.ownerNickname() + "의 산타마을");
+                ? "친구가 편지를 기다리고 있어요" : village.ownerNickname() + "님이 편지를 기다리고 있어요");
         String description = escape(village.letterCount() == 0
-                ? "첫 네컷만화 편지를 기다리고 있어요"
-                : "네컷만화 편지가 %d통 쌓였어요. %d번째 편지를 써 주세요"
-                        .formatted(village.letterCount(), village.letterCount() + 1));
+                ? "첫 편지를 쓰면 마을에 조각이 하나 놓여요"
+                : "편지를 쓰면 마을에 조각이 하나 놓여요 · 지금 %d통".formatted(village.letterCount()));
         String page = escape(villageUrl.toASCIIString());
         String image = escape(imageUrl.toASCIIString());
         return """

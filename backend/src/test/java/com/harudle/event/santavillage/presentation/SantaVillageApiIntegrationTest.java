@@ -401,8 +401,8 @@ class SantaVillageApiIntegrationTest {
         String html = empty.asString();
         assertThat(html)
                 .contains("<meta property=\"og:type\" content=\"website\">")
-                .contains("<meta property=\"og:title\" content=\"" + nickname(owner) + "의 산타마을\">")
-                .contains("<meta property=\"og:description\" content=\"첫 네컷만화 편지를 기다리고 있어요\">")
+                .contains("<meta property=\"og:title\" content=\"" + nickname(owner) + "님이 편지를 기다리고 있어요\">")
+                .contains("<meta property=\"og:description\" content=\"첫 편지를 쓰면 마을에 조각이 하나 놓여요\">")
                 .contains("<meta property=\"og:url\" content=\"http://localhost:5173/village/" + villageId + "\">")
                 .contains("<link rel=\"canonical\" href=\"http://localhost:5173/village/" + villageId + "\">")
                 .contains("<meta property=\"og:image\" content=\""
@@ -419,7 +419,7 @@ class SantaVillageApiIntegrationTest {
         post(friend, letters(villageId), letter("유나", deleted, "dog", 0));
         deleteDiaryOf(deleted);
         assertThat(RestAssuredMockMvc.given().get(preview).asString()).contains(
-                "<meta property=\"og:description\" content=\"네컷만화 편지가 1통 쌓였어요. 2번째 편지를 써 주세요\">");
+                "<meta property=\"og:description\" content=\"편지를 쓰면 마을에 조각이 하나 놓여요 · 지금 1통\">");
 
         var unknown = RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + UUID.randomUUID() + "/preview");
         assertError(unknown, 404, "SANTA_VILLAGE_NOT_FOUND");

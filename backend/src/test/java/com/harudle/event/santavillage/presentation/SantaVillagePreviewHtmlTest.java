@@ -15,11 +15,11 @@ class SantaVillagePreviewHtmlTest {
     private static final URI IMAGE = URI.create("https://www.harudle.com/api/v1/public/santa-villages/preview-image");
 
     @Test
-    @DisplayName("공개 닉네임이 없으면 하루들 산타마을을 제목으로 쓴다")
+    @DisplayName("공개 닉네임이 없으면 친구가 기다린다는 제목을 쓴다")
     void fallsBackWhenNicknameIsMissing() {
         String html = SantaVillagePreviewHtml.render(village(null, 0), PAGE, IMAGE);
 
-        assertThat(html).contains("<meta property=\"og:title\" content=\"하루들 산타마을\">");
+        assertThat(html).contains("<meta property=\"og:title\" content=\"친구가 편지를 기다리고 있어요\">");
     }
 
     @Test
@@ -29,17 +29,17 @@ class SantaVillagePreviewHtmlTest {
 
         assertThat(html)
                 .doesNotContain("<script>\"")
-                .contains("<meta property=\"og:title\" content=\"&lt;script&gt;&quot;의 산타마을\">");
+                .contains("<meta property=\"og:title\" content=\"&lt;script&gt;&quot;님이 편지를 기다리고 있어요\">");
     }
 
     @Test
-    @DisplayName("편지가 있으면 쌓인 수와 다음 편지 번호를 알려 준다")
+    @DisplayName("편지가 있으면 쌓인 수를 알려 준다")
     void describesLetterCount() {
         String html = SantaVillagePreviewHtml.render(village("연준", 3), PAGE, IMAGE);
 
         assertThat(html)
-                .contains("<meta property=\"og:title\" content=\"연준의 산타마을\">")
-                .contains("<meta property=\"og:description\" content=\"네컷만화 편지가 3통 쌓였어요. 4번째 편지를 써 주세요\">");
+                .contains("<meta property=\"og:title\" content=\"연준님이 편지를 기다리고 있어요\">")
+                .contains("<meta property=\"og:description\" content=\"편지를 쓰면 마을에 조각이 하나 놓여요 · 지금 3통\">");
     }
 
     private static SantaVillageView village(String nickname, int letterCount) {
