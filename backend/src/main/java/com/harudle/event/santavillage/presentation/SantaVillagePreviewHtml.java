@@ -57,7 +57,7 @@ final class SantaVillagePreviewHtml {
                   <meta property="og:image:type" content="image/jpeg">
                   <meta property="og:image:width" content="1200">
                   <meta property="og:image:height" content="630">
-                  <meta property="og:image:alt" content="눈 덮인 종이 공예 산타마을">
+                  <meta property="og:image:alt" content="편지를 든 곰 인형과 크리스마스 트리, 눈 덮인 작은 집">
                   <meta name="twitter:card" content="summary_large_image">
                   <meta name="twitter:title" content="%s">
                   <meta name="twitter:description" content="%s">
