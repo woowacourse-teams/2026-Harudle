@@ -1,0 +1,548 @@
+import { css } from '@emotion/react';
+import { useEffect, useReducer, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
+import { useLoginStart } from './auth/useLoginStart';
+import type { LetterId, Village } from './api/types';
+import {
+  isFinalSendError,
+  remainingToday,
+  sendLetter,
+  villageErrorMessage,
+} from './api/villageApi';
+import { acceptRequiredTerms } from './api/terms';
+import { SANTA_VILLAGE_COPY } from './copy';
+import {
+  friendReducer,
+  INITIAL_FRIEND_STATE,
+  type Draft,
+} from './flow/friendFlow';
+import {
+  iconCanvas,
+  PIECE_CATALOG,
+  type SceneSelection,
+  type VillageWorld,
+} from './scene/engine/village';
+import {
+  dropDraft,
+  keepDraftForLogin,
+  keepDraftUntilTomorrow,
+  keepRequestedDraft,
+  readDraft,
+} from './session';
+import type { SoundEffect } from './sound/villageSound';
+import Comic from './ui/Comic';
+import {
+  barButtonStyle,
+  barPrimaryStyle,
+  barStyle,
+  barTextStyle,
+  dockStyle,
+  hintStyle,
+  statusStyle,
+} from './ui/dock';
+import JoinDialog from './ui/JoinDialog';
+import LetterCard from './ui/LetterCard';
+import LetterSheet from './ui/LetterSheet';
+import NoticeDialog from './ui/NoticeDialog';
+import Palette from './ui/Palette';
+import {
+  bigButton,
+  PaperCanvas,
+  PaperDialog,
+  plainButton,
+  primaryButton,
+  stackStyle,
+} from './ui/paper';
+import PieceThumb from './ui/PieceThumb';
+import PieceTools from './ui/PieceTools';
+import SantaCorner from './ui/SantaCorner';
+import { useComicJob } from './useComicJob';
+import { toSceneLetters, type VillageWorldHandle } from './useVillageWorld';
+
+const COPY = SANTA_VILLAGE_COPY;
+const STAGE_MS = 6000;
+// setTimeout이 받는 가장 긴 대기 시간이다.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+const EMPTY_DRAFT: Draft = { senderName: '', story: '', idempotencyKey: null };
+const drawLetter = (): HTMLCanvasElement => iconCanvas('letter', 150);
+
+interface FriendViewProps {
+  readonly setHandlers: VillageWorldHandle['setHandlers'];
+  readonly world: VillageWorld;
+  readonly village: Village;
+  // 로그인하지 않았으면 null이다.
+  readonly memberId: string | null;
+  readonly status: string;
+  readonly say: (text: string) => void;
+  readonly playSound: (effect: SoundEffect) => void;
+  readonly onVillage: (village: Village) => void;
+}
+
+const FriendView = ({
+  setHandlers,
+  world,
+  village,
+  memberId,
+  status,
+  say,
+  playSound,
+  onVillage,
+}: FriendViewProps) => {
+  const navigate = useNavigate();
+  const startLogin = useLoginStart();
+  const [state, dispatch] = useReducer(friendReducer, INITIAL_FRIEND_STATE);
+  const [selection, setSelection] = useState<SceneSelection | null>(null);
+  const [letterId, setLetterId] = useState<LetterId | null>(null);
+  const [now, setNow] = useState((): number => Date.now());
+  const owner = village.ownerNickname ?? COPY.ownerFallback;
+  // 마감 뒤에는 쓰기 버튼을 숨겨 생성 횟수를 쓰지 않게 한다.
+  const closesAt = Date.parse(village.closesAt);
+  const closed = now >= closesAt;
+  useEffect((): (() => void) | undefined => {
+    if (closed) return undefined;
+    const timer = setTimeout(
+      (): void => setNow(Date.now()),
+      Math.min(closesAt - Date.now(), MAX_TIMEOUT_MS),
+    );
+    return (): void => clearTimeout(timer);
+  }, [closesAt, closed]);
+
+  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 오늘 횟수를 다 썼으면 글을 내일까지 남긴다.
+  // 그 밖의 글은 편지지를 열 때 다시 채운다.
+  useEffect((): (() => void) | undefined => {
+    if (memberId === null) return undefined;
+    const kept = readDraft(village.villageId, memberId);
+    if (!kept?.afterLogin) return undefined;
+    let active = true;
+    void remainingToday().then((left): void => {
+      if (!active) return;
+      if (left === 0) {
+        dispatch({ type: 'limitReached', draft: kept.draft });
+        return;
+      }
+      dispatch({
+        type: 'resume',
+        draft: kept.draft,
+        idempotencyKey: crypto.randomUUID(),
+        at: Date.now(),
+      });
+    });
+    return (): void => {
+      active = false;
+    };
+  }, [village.villageId, memberId]);
+
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const usageStep =
+    state.step === 'browsing' || state.step === 'writing' ? state.step : null;
+  useEffect((): (() => void) | undefined => {
+    if (!usageStep || memberId === null) return undefined;
+    let active = true;
+    void remainingToday().then((left): void => {
+      if (active) setRemaining(left);
+    });
+    return (): void => {
+      active = false;
+    };
+  }, [usageStep, memberId]);
+
+  const limitedDraft = state.step === 'limited' ? state.draft : null;
+  useEffect((): void => {
+    if (limitedDraft && memberId !== null)
+      keepDraftUntilTomorrow(village.villageId, memberId, limitedDraft);
+  }, [village.villageId, memberId, limitedDraft]);
+
+  const requested =
+    state.step === 'making' && state.comic.status === 'requesting'
+      ? state.draft
+      : null;
+  useEffect((): void => {
+    if (requested && memberId !== null)
+      keepRequestedDraft(village.villageId, memberId, requested);
+  }, [village.villageId, memberId, requested]);
+
+  const accepted =
+    state.step === 'making' && state.comic.status !== 'requesting';
+  useEffect((): void => {
+    if (accepted) dropDraft();
+  }, [accepted]);
+
+  useComicJob(state, dispatch);
+
+  const making = state.step === 'making';
+  const choice =
+    state.step === 'making' && state.piece.status === 'choosing'
+      ? state.piece.choice
+      : null;
+
+  useEffect((): void => {
+    world.setMain(village.main);
+    world.setLetters(toSceneLetters(village));
+    world.setHereLabel(COPY.friend.here);
+    world.setMainBadge(null);
+  }, [world, village]);
+
+  useEffect((): void => {
+    world.setMode(making ? 'place' : 'view');
+  }, [world, making]);
+
+  useEffect((): void => {
+    if (choice) world.setPending(choice);
+  }, [world, choice]);
+
+  useEffect((): void => {
+    if (state.step !== 'making' && state.step !== 'sending')
+      world.setPending(null);
+  }, [world, state.step]);
+
+  useEffect((): (() => void) | undefined => {
+    if (!making) return undefined;
+    const timer = setInterval((): void => setNow(Date.now()), 1000);
+    return (): void => clearInterval(timer);
+  }, [making]);
+
+  const sending = state.step === 'sending' ? state : null;
+  useEffect((): (() => void) | undefined => {
+    if (!sending) return undefined;
+    let active = true;
+    sendLetter(village.villageId, {
+      senderName: sending.draft.senderName,
+      generationId: sending.comic.generationId,
+      piece: { ...sending.choice, placement: sending.placement },
+    })
+      .then((sent): void => {
+        if (!active) return;
+        // 이미 보낸 만화면 서버에 있는 처음 조각을 보여 주고, 방금 고른 조각은 치운다.
+        if (sent.created) {
+          world.commitPending(sent.letterId);
+          playSound('sent');
+        } else world.setPending(null);
+        const known = village.pieces.some(
+          (piece) => piece.letterId === sent.letterId,
+        );
+        onVillage({
+          ...village,
+          pieces: [
+            ...village.pieces.filter(
+              (piece) => piece.letterId !== sent.letterId,
+            ),
+            sent.piece,
+          ],
+          letterCount: village.letterCount + (known ? 0 : 1),
+        });
+        dispatch({ type: 'sendSucceeded' });
+      })
+      .catch((error: unknown): void => {
+        if (!active) return;
+        world.clearHere();
+        dispatch({
+          type: 'sendFailed',
+          message: villageErrorMessage(error, COPY.error.send),
+          final: isFinalSendError(error),
+        });
+      });
+    return (): void => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 보내는 단계에 들어설 때 한 번만 보낸다
+  }, [sending]);
+
+  const error = state.step === 'making' ? state.error : null;
+  useEffect((): void => {
+    if (error) say(error);
+  }, [error, say]);
+
+  useEffect((): void => {
+    setHandlers({
+      onMainTap: (): void => say(COPY.friend.mailboxOwnerOnly),
+      onPieceTap: setLetterId,
+      onSelect: setSelection,
+      onChange: (): void => {},
+    });
+  }, [setHandlers, say]);
+
+  const comicReady = state.step === 'making' && state.comic.status === 'ready';
+  const stage = comicReady
+    ? COPY.santa.steps.length
+    : Math.min(
+        COPY.santa.steps.length - 1,
+        Math.floor(
+          (now - (state.step === 'making' ? state.startedAt : now)) / STAGE_MS,
+        ),
+      );
+  const piece = village.pieces.find((item) => item.letterId === letterId);
+  const placeable =
+    state.step === 'making' &&
+    state.piece.status === 'choosing' &&
+    state.piece.choice !== null;
+
+  const barText =
+    state.step === 'making'
+      ? state.piece.status === 'placed'
+        ? COPY.friend.finishing
+        : COPY.friend.choose
+      : state.step === 'sending'
+        ? COPY.friend.finishing
+        : '';
+
+  return (
+    <>
+      {piece && !making && (
+        <LetterCard
+          heading={COPY.letter.whose(
+            piece.senderName,
+            PIECE_CATALOG[piece.kind].name,
+          )}
+          body={COPY.letter.ownerOnly}
+        />
+      )}
+      {(making || state.step === 'sending') && (
+        <SantaCorner
+          stage={state.step === 'sending' ? COPY.santa.steps.length : stage}
+        />
+      )}
+      <div css={dockStyle}>
+        {choice && selection?.target === 'pending' && (
+          <PieceTools
+            key={choice.kind}
+            name={PIECE_CATALOG[choice.kind].name}
+            yawDeg={selection.yawDeg}
+            onTurn={(deg): void => world.turnSelected(deg)}
+            choice={choice}
+            onChoice={(next): void =>
+              dispatch({ type: 'choosePiece', choice: next })
+            }
+          />
+        )}
+        <p role="status" css={statusStyle}>
+          {status}
+        </p>
+        <div css={barStyle}>
+          {state.step === 'browsing' ||
+          state.step === 'writing' ||
+          state.step === 'joining' ||
+          state.step === 'sent' ||
+          state.step === 'stopped' ||
+          state.step === 'limited' ? (
+            closed ? (
+              <p css={hintStyle}>{COPY.friend.closed}</p>
+            ) : (
+              <>
+                <p css={hintStyle}>
+                  <PieceThumb kind="cabin" look={null} px={80} />
+                  {COPY.friend.hint}
+                </p>
+                <button
+                  type="button"
+                  css={bigButton}
+                  onClick={(): void => {
+                    setLetterId(null);
+                    const kept =
+                      readDraft(village.villageId, memberId)?.draft ?? null;
+                    dispatch(
+                      remaining === 0
+                        ? { type: 'limitReached', draft: kept }
+                        : { type: 'write', draft: kept ?? EMPTY_DRAFT },
+                    );
+                  }}
+                >
+                  <PaperCanvas draw={drawLetter} />
+                  {COPY.friend.write}
+                </button>
+              </>
+            )
+          ) : (
+            <>
+              {state.step === 'making' && (
+                <button
+                  type="button"
+                  css={barButtonStyle}
+                  onClick={(): void => dispatch({ type: 'askCancel' })}
+                >
+                  {COPY.friend.cancel}
+                </button>
+              )}
+              {placeable ? (
+                <button
+                  type="button"
+                  css={barPrimaryStyle}
+                  onClick={(): void => {
+                    const placement = world.pendingPlacement();
+                    if (!placement) return;
+                    playSound('place');
+                    dispatch({ type: 'place', placement });
+                  }}
+                >
+                  {COPY.friend.place}
+                </button>
+              ) : (
+                <span css={barTextStyle}>{barText}</span>
+              )}
+            </>
+          )}
+        </div>
+        {state.step === 'making' && state.piece.status === 'choosing' && (
+          <Palette
+            current={choice?.kind ?? null}
+            onPick={(kind): void =>
+              dispatch({
+                type: 'choosePiece',
+                choice: {
+                  kind,
+                  look: PIECE_CATALOG[kind].defaultLook,
+                  size: 'MEDIUM',
+                },
+              })
+            }
+          />
+        )}
+      </div>
+      {state.step === 'writing' && (
+        <LetterSheet
+          open
+          owner={owner}
+          draft={state.draft}
+          remaining={remaining}
+          error={state.error}
+          onClose={(): void => dispatch({ type: 'closeSheet' })}
+          onSubmit={(text): void => {
+            dispatch({
+              type: 'submit',
+              text,
+              loggedIn: memberId !== null,
+              idempotencyKey: crypto.randomUUID(),
+              at: Date.now(),
+            });
+            if (memberId !== null) say(COPY.friend.started);
+          }}
+        />
+      )}
+      {memberId === null ? (
+        <JoinDialog
+          open={state.step === 'joining'}
+          purpose="signup"
+          onLogin={(provider): void => {
+            if (state.step !== 'joining') return;
+            keepDraftForLogin(village.villageId, state.draft);
+            rememberLoginReturnPath(`/village/${village.villageId}`);
+            startLogin(provider);
+          }}
+          onBack={(): void => dispatch({ type: 'backToWriting' })}
+        />
+      ) : (
+        <JoinDialog
+          open={state.step === 'joining'}
+          purpose="terms"
+          onAgree={(): void => {
+            if (state.step !== 'joining') return;
+            const { draft } = state;
+            acceptRequiredTerms()
+              .then((): void =>
+                dispatch({
+                  type: 'termsAccepted',
+                  draft,
+                  idempotencyKey: crypto.randomUUID(),
+                  at: Date.now(),
+                }),
+              )
+              .catch((error: unknown): void =>
+                say(villageErrorMessage(error, COPY.error.request)),
+              );
+          }}
+          onBack={(): void => dispatch({ type: 'backToWriting' })}
+        />
+      )}
+      <NoticeDialog
+        open={state.step === 'stopped'}
+        id="santa-stopped"
+        heading={COPY.stopped.heading}
+        primary={{
+          label: COPY.notice.close,
+          onClick: (): void => dispatch({ type: 'closeNotice' }),
+        }}
+        onClose={(): void => dispatch({ type: 'closeNotice' })}
+      >
+        {state.step === 'stopped' && <p>{state.message}</p>}
+      </NoticeDialog>
+      <NoticeDialog
+        open={state.step === 'limited'}
+        id="santa-limited"
+        heading={COPY.limit.heading}
+        primary={{
+          label: COPY.notice.close,
+          onClick: (): void => dispatch({ type: 'closeNotice' }),
+        }}
+        onClose={(): void => dispatch({ type: 'closeNotice' })}
+      >
+        <p>{COPY.limit.description}</p>
+        {limitedDraft && <p>{COPY.limit.kept}</p>}
+      </NoticeDialog>
+      <NoticeDialog
+        open={state.step === 'making' && state.confirmingCancel}
+        id="santa-cancel"
+        heading={COPY.cancel.heading}
+        primary={{
+          label: COPY.cancel.keep,
+          onClick: (): void => dispatch({ type: 'keepMaking' }),
+        }}
+        secondary={{
+          label: COPY.cancel.confirm,
+          onClick: (): void => dispatch({ type: 'cancel' }),
+        }}
+        onClose={(): void => dispatch({ type: 'keepMaking' })}
+      >
+        <p>{COPY.cancel.description}</p>
+      </NoticeDialog>
+      <PaperDialog
+        open={state.step === 'sent'}
+        labelledBy="santa-sent"
+        onClose={(): void => dispatch({ type: 'closeSent' })}
+      >
+        {state.step === 'sent' && (
+          <div css={centerStyle}>
+            <h2 id="santa-sent">{COPY.sent.heading}</h2>
+            <div css={sentComicStyle}>
+              <Comic
+                open
+                imageUrl={state.comic.imageUrl}
+                title={state.comic.title}
+              />
+            </div>
+            <p>{COPY.sent.description(state.comic.title, owner)}</p>
+            <div css={stackStyle}>
+              <button
+                type="button"
+                css={primaryButton}
+                onClick={(): void => void navigate('/village/new')}
+              >
+                {COPY.sent.makeMine}
+              </button>
+              <button
+                type="button"
+                css={plainButton}
+                onClick={(): void => dispatch({ type: 'closeSent' })}
+              >
+                {COPY.sent.close}
+              </button>
+            </div>
+          </div>
+        )}
+      </PaperDialog>
+    </>
+  );
+};
+
+export default FriendView;
+
+const centerStyle = css`
+  text-align: center;
+  & p {
+    margin: 0 0 12px;
+    line-height: 1.5;
+  }
+`;
+
+const sentComicStyle = css`
+  margin-bottom: 12px;
+`;

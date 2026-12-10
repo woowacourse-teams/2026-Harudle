@@ -9,8 +9,10 @@ import { blockHandlers } from './blockHandlers';
 import { characterHandlers } from './characterHandlers';
 import { profileHandlers } from './profileHandlers';
 import { notificationHandlers } from './notificationHandlers';
+import { villageHandlers } from '../events/santa-village/mocks/villageHandlers';
 
 export const worker = setupWorker(
+  ...villageHandlers,
   ...adminModerationHandlers,
   ...adminPostcardHandlers,
   ...guestFeedTrialHandlers,
