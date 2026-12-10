@@ -1,11 +1,11 @@
 import { css } from '@emotion/react';
-import closeIcon from '../../../assets/icons/bottom-sheet-close.svg';
 import chevronIcon from '../../../assets/icons/chevron-right.svg';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import { ENTRY_COLORS } from './colors';
 import type { EntryTarget, EntryText } from './entry';
 import EntryPress from './EntryPress';
 import mailboxImage from './mailbox.webp';
+import unfoldIcon from './unfold.svg';
 
 const COPY = SANTA_VILLAGE_COPY.entry;
 
@@ -13,11 +13,10 @@ interface EntryBandProps {
   readonly text: EntryText | null;
   readonly target: EntryTarget | null;
   readonly onInstall: () => void;
-  // 마을 주인에게는 닫기 단추를 주지 않는다.
-  readonly onHide: (() => void) | null;
+  readonly onUnfold: () => void;
 }
 
-const EntryBand = ({ text, target, onInstall, onHide }: EntryBandProps) => (
+const EntryBand = ({ text, target, onInstall, onUnfold }: EntryBandProps) => (
   <section css={bandStyle} aria-label={COPY.title}>
     <EntryPress target={target} onInstall={onInstall} css={pressStyle}>
       <img src={mailboxImage} alt="" css={iconStyle} />
@@ -27,16 +26,14 @@ const EntryBand = ({ text, target, onInstall, onHide }: EntryBandProps) => (
       </span>
       <img src={chevronIcon} alt="" width={20} height={20} />
     </EntryPress>
-    {onHide && (
-      <button
-        type="button"
-        css={hideStyle}
-        aria-label={COPY.hide}
-        onClick={onHide}
-      >
-        <img src={closeIcon} alt="" width={16} height={16} />
-      </button>
-    )}
+    <button
+      type="button"
+      css={unfoldStyle}
+      aria-label={COPY.unfold}
+      onClick={onUnfold}
+    >
+      <img src={unfoldIcon} alt="" width={20} height={20} />
+    </button>
   </section>
 );
 
@@ -100,14 +97,15 @@ const pendingStyle = css`
   visibility: hidden;
 `;
 
-const hideStyle = css`
+// 띠 링크의 오른쪽 여백(44px) 자리에 올려 화살표와 겹치지 않게 한다.
+const unfoldStyle = css`
   position: absolute;
-  top: 26px;
-  right: 2px;
+  top: 22px;
+  right: 0;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   background: none;

@@ -7,10 +7,11 @@ import { getGenerationUsage } from '../../../domain/generationUsage';
 import { authFetch } from '../../../shared/auth';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import {
+  fromVillageResponse,
   isMailbox,
   isSendLetterResponse,
   isUploadedPhoto,
-  isVillage,
+  isVillageResponse,
   SANTA_VILLAGE_ERROR,
   type Mailbox,
   type MainPiece,
@@ -41,6 +42,9 @@ const parse = async <T>(
   return body;
 };
 
+const parseVillage = async (response: Response): Promise<Village> =>
+  fromVillageResponse(await parse(response, isVillageResponse));
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'Content-Type': 'application/json' },
@@ -56,16 +60,15 @@ export const getVillage = async (
   villageId: VillageId,
   signal?: AbortSignal,
 ): Promise<Village> =>
-  parse(
+  parseVillage(
     await fetch(`${API_BASE_URL}/public/santa-villages/${villageId}`, {
       signal,
     }),
-    isVillage,
   );
 
 export const getMyVillage = async (): Promise<Village | null> => {
   try {
-    return await parse(await authFetch(`${BASE}/me`), isVillage);
+    return await parseVillage(await authFetch(`${BASE}/me`));
   } catch (error: unknown) {
     if (isVillageNotFound(error)) return null;
     throw error;
@@ -73,10 +76,10 @@ export const getMyVillage = async (): Promise<Village | null> => {
 };
 
 export const createVillage = async (main: MainPiece): Promise<Village> =>
-  parse(await authFetch(BASE, json('POST', { main })), isVillage);
+  parseVillage(await authFetch(BASE, json('POST', { main })));
 
 export const updateMyVillage = async (patch: VillagePatch): Promise<Village> =>
-  parse(await authFetch(`${BASE}/me`, json('PATCH', patch)), isVillage);
+  parseVillage(await authFetch(`${BASE}/me`, json('PATCH', patch)));
 
 export const sendLetter = async (
   villageId: VillageId,

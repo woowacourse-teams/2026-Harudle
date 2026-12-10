@@ -33,6 +33,9 @@ const C = {
 };
 const EVE = { key: '#ffb690', ki: 2.7, dir: [-0.85, 0.5, 0.5], fill: '#8090d2', fi: 1.25, sky: '#a2acde', skyG: '#5a648e', si: 0.95, leak: '#4c5ca0', glow: 1.25, lamp: 5,
   post: { exposure: 0.98, tint: [1.0, 0.98, 1.03], saturation: 1.0, haze: '#8f9ccc', hazeStart: 26, hazeEnd: 85, hazeAmount: 0.35, vignette: 0.12, vignetteColor: '#141a3c', shadowTint: '#1c2450' } };
+// 밤: 달빛은 푸르고 약하게, 먼 곳은 짙은 남색 안개에 잠기게 하고, 창문과 가로등 불빛을 저녁보다 세게 켠다
+const NIGHT = { key: '#b4c6ff', ki: 1.3, dir: [-0.85, 0.5, 0.5], fill: '#5670bc', fi: 0.78, sky: '#34468f', skyG: '#191b30', si: 0.7, leak: '#1c2866', glow: 1.7, lamp: 7,
+  post: { exposure: 0.95, tint: [0.97, 0.98, 1.05], saturation: 1.05, haze: '#0c1638', hazeStart: 22, hazeEnd: 72, hazeAmount: 0.8, vignette: 0.22, vignetteColor: '#060818', shadowTint: '#0f1740' } };
 // 하네스는 페이지에 하나만 산다(window.__papercraft). 조각을 짓는 함수가 지금 마을의 하네스를 쓰도록 여기에 둔다.
 let H = null;
 const D = P2.draw2;
@@ -717,12 +720,12 @@ const MAINS = { tree: 1.75, snowman: 3.4, mailbox: 2.8, teddy: 3.2, santa: 3.4 }
 const SIZE_SCALE = { SMALL: 0.8, MEDIUM: 1, LARGE: 1.3 };
 const MAIN = { x: 0, z: 10 };                                         // 화면 가운데 앞쪽: 뒤의 집과 조각을 가리지 않는 빈 눈밭
 const at = (z, off) => pathX(z) + off;
-// 기본 풍경: 서버에 저장하지 않고 마을마다 같은 자리에 세운다
+// 기본 풍경: 마을마다 같은 자리에 세운다. 주인이 옮긴 조각만 key별로 서버에 저장한다(setScenery). key는 서버에 남으므로 바꾸지 않는다
 const STARTERS = [
-  ['cabin', at(-16, -7.5), -16, 0.3], ['workshop', at(-9, 8.5), -10, -0.35], ['cottage', at(-3, -7), -4, 0.4], ['cabin', at(2, 8), 2, -0.3],
-  ['lamp', at(-14, 2.9), -14], ['lamp', at(-2, 2.9), -1], ['sign', at(3.5, -1.2), 3.5], ['santa', at(-7, 3.4), -5.5], ['sleigh', at(-6, 7), -3],
-  ['fence', at(1, -15.5), 2.5], ['fir', -17, -19], ['fir', 15, -20], ['fir', -18, -6], ['drift', -14, 3], ['drift', 17, -14],
-].map(([kind, x, z, yaw], i) => ({ kind, x, z, yaw: yaw ?? null, seed: 100 + i * 7 }));
+  ['cabin-1', 'cabin', at(-16, -7.5), -16, 0.3], ['workshop', 'workshop', at(-9, 8.5), -10, -0.35], ['cottage', 'cottage', at(-3, -7), -4, 0.4], ['cabin-2', 'cabin', at(2, 8), 2, -0.3],
+  ['lamp-1', 'lamp', at(-14, 2.9), -14], ['lamp-2', 'lamp', at(-2, 2.9), -1], ['sign', 'sign', at(3.5, -1.2), 3.5], ['santa', 'santa', at(-7, 3.4), -5.5], ['sleigh', 'sleigh', at(-6, 7), -3],
+  ['fence', 'fence', -8.2, 0.6, 0.4], ['fir-1', 'fir', -17, -19], ['fir-2', 'fir', 15, -20], ['fir-3', 'fir', -18, -6], ['drift-1', 'drift', -14, 3], ['drift-2', 'drift', 17, -14],
+].map(([starter, kind, x, z, yaw], i) => ({ starter, kind, x, z, yaw: yaw ?? null, seed: 100 + i * 7 }));
 const seedOf = (id) => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h >>> 0) % 1e6; };
 const wrapYaw = (y) => Math.atan2(Math.sin(y), Math.cos(y));
 
@@ -739,7 +742,7 @@ export function createVillageWorld(host, events) {
       ground: C.snow, stock: '#eef1f6', view: { pitch: 47, dist: 66, target: [0, 1.5, -6] }, bounds: { x0: -96, x1: 96, z0: -96, z1: 64 },
       light: { key: '#fbf0e0', fill: '#a4bbe0', sky: '#f2f5ff', ground: '#aab6d0', leak: '#6c84b0', distance: 140 },
       lens: { haze: '#aab4c8', aoTint: '#3a4a78', shadowTint: '#1c2a50', greenDesat: 0.1, edgeLineColor: '#9aa6c0', focusBand: 0.46, nearGain: 0.4 },   // 선명한 띠를 넓히고 가까운 쪽 흐림을 줄인다: 크게 세운 편지 모이는 곳의 머리까지 또렷하게
-      moods: { ...MOODS, eve: EVE }, mood: 'eve', autoOpen: false,
+      moods: { ...MOODS, eve: EVE, night: NIGHT }, mood: 'eve', autoOpen: false,
     });
     return build(host, events, on, () => {
       for (const [target, type, fn, opts] of added) target.removeEventListener(type, fn, opts);
@@ -777,17 +780,23 @@ function build(host, events, on, removeListeners) {
   for (let i = 0; i < LAMP_SLOTS; i++) H.lamp(0, -40, 0, 0, 11);
   const lampUsed = new Array(LAMP_SLOTS).fill(false);
 
-  // 조각: { id, kind, x, z, seed, h, light, top, look, size, main, pending, letter }. letter는 친구가 보낸 편지의 조각이다
+  // 조각: { id, kind, x, z, seed, h, light, top, look, size, main, pending, letter, starter, base }. letter는 친구가 보낸 편지의 조각이다.
+  // starter는 처음부터 있던 조각의 key이고 base는 그 기본 자리다. 한 조각은 main, letter, starter 가운데 하나만 갖는다
   const pieces = [];
   // 낮과 밤은 지금 시각을 따른다: 오전 6시부터 오후 6시 전까지 낮, 그 밖은 불 켜진 저녁. 주소 끝에 ?hour=19처럼 붙이면 그 시각으로 본다
   const hourNow = () => { const h = new URLSearchParams(location.search).get('hour'); return h === null ? new Date().getHours() : Number(h); };
   const isDay = () => { const h = hourNow(); return h >= 6 && h < 18; };
-  let selected = null, up = true, dayK = isDay() ? 1 : 0, mode = 'view', pending = null, ready = false, disposed = false;
+  const isNight = () => { const h = hourNow(); return h >= 21 || h < 6; };   // 오후 9시부터 오전 6시 전까지는 저녁보다 어두운 밤이다
+  let selected = null, up = true, dayK = isDay() ? 1 : 0, nightK = isNight() ? 1 : 0, mode = 'view', pending = null, ready = false, disposed = false;
   let life = null;
   const lightPos = (p) => { const [f, y] = KINDS[p.kind].lamp, yaw = p.h.group.rotation.y; return [p.x + Math.sin(yaw) * f, y, p.z + Math.cos(yaw) * f]; };
-  const applyMood = () => { if (H.lampLights) H.mixMood('eve', 'day', dayK); life?.setNight((1 - dayK) * 0.6); };
+  const applyMood = () => {
+    if (H.lampLights) { if (nightK > 0) H.mixMood('eve', 'night', nightK); else H.mixMood('eve', 'day', dayK); }
+    life?.setNight((1 - dayK) * 0.6 + nightK * 0.4);
+    host.dataset.light = nightK > 0.5 ? 'night' : dayK > 0.5 ? 'day' : 'eve';   // 화면의 반투명 단추가 어두운 밤에 바탕을 진하게 하도록 알린다
+  };
 
-  function addPiece({ id = null, kind, x, z, yaw = null, seed = (Math.random() * 1e6) | 0, look = null, size = 1, main = false, letter = false }) {
+  function addPiece({ id = null, kind, x, z, yaw = null, seed = (Math.random() * 1e6) | 0, look = null, size = 1, main = false, letter = false, starter = null }) {
     const K = KINDS[kind], L = lookFor(kind, look), r = P2.rng(seed + 17), scale = size * (K.scale || 1) * (1 + (K.grow ? (r() - 0.5) * 2 * K.grow : 0));   // scale: 소품은 마을에서 너무 작지 않게 키워 세운다
     let h;
     if (K.house) {
@@ -806,7 +815,7 @@ function build(host, events, on, removeListeners) {
       h = H.popup(pts, paint, { x, z, yaw, cross: K.cross || false, sway: K.sway || 0, scale, effects: 1, res: Math.max(1, scale * scale) });   // 키운 조각은 그만큼 촘촘하게 찍는다 (하네스가 크기로 한 번 나누므로 제곱)
     }
     if (K.house || K.glow) H.glowing(h.group);
-    const p = { id, kind, x, z, seed, h, light: -1, top: K.top * scale, look: L, size, main, letter, pending: false, fresh: 0, badge: null };
+    const p = { id, kind, x, z, seed, h, light: -1, top: K.top * scale, look: L, size, main, letter, starter, base: null, pending: false, fresh: 0, badge: null };
     h.group.userData.piece = p;
     if (K.lamp) {
       p.light = lampUsed.indexOf(false);
@@ -871,20 +880,54 @@ function build(host, events, on, removeListeners) {
 
   // ---- 둘레: 꾸미는 자리 밖을 채우는 전나무 숲과 눈 더미 (움직이지 않는다) --------------------------------------------
   // 마을이 먼저 보인 뒤에 세운다: 하나씩 내어 주면 맨 아래의 불러오기가 화면을 그리는 사이사이에 받아 일으킨다
+  // 둘레 전나무는 도장 석 장으로 찍은 같은 나무다. 한 그루씩 그리면 그림자까지 프레임마다 수천 번을 그리게 되어 휴대폰이 달아오른다.
+  // 나무는 장면 밖(grove)에 세워 움직임만 계산하고, 같은 도장의 같은 종이 장끼리 묶어 한 번에 그린다
+  const grove = new THREE.Group(), groveTrees = [], groveDraws = [], groveDrifts = [];
+  const groveSeen = new THREE.Frustum(), _pv = new THREE.Matrix4();
+  const SHADOW_REACH = 3.5;                                              // 낮게 뜬 저녁 해(27도)에 그림자가 키의 두 배까지 눕는다: 나무와 그림자가 닿는 반지름을 키의 몇 배로 잡는다
+  const GROVE_ROWS = [], GROVE_COLS = [];
+  for (let gz = -74; gz <= 40; gz += 5) GROVE_ROWS.push(gz);
+  for (let gx = -72; gx <= 72; gx += 5) GROVE_COLS.push(gx);
+  function plantFir(h, stamp, height) {
+    const sheets = []; h.group.traverse((o) => { if (o.isMesh) sheets.push(o); });
+    grove.add(h.group);                                                  // 장면에서 빼낸다: 아래 묶음이 대신 그린다
+    groveDraws[stamp] ??= sheets.map((sheet) => {
+      const draw = new THREE.InstancedMesh(sheet.geometry, sheet.material, GROVE_ROWS.length * GROVE_COLS.length);
+      draw.count = 0; draw.frustumCulled = false; draw.castShadow = draw.receiveShadow = true; draw.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      H.scene.add(draw); return draw;
+    });
+    groveTrees.push({ h, sheets, draws: groveDraws[stamp], reach: new THREE.Sphere(new THREE.Vector3(h.x, 0, h.z), height * SHADOW_REACH) });
+  }
+  // 화면에도, 화면에 드는 그림자에도 닿지 않는 나무는 계산하지도 그리지도 않는다. 카메라를 놓은 뒤에 불러야 한다
+  function drawGrove(camera) {
+    groveSeen.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const draws of groveDraws) for (const draw of draws || []) draw.count = 0;
+    for (const t of groveTrees) {
+      if (!groveSeen.intersectsSphere(t.reach)) continue;
+      t.h.group.updateMatrixWorld();
+      const slot = t.draws[0].count;
+      for (let i = 0; i < t.sheets.length; i++) { t.draws[i].setMatrixAt(slot, t.sheets[i].matrixWorld); t.draws[i].count = slot + 1; }
+    }
+    for (const draws of groveDraws) for (const draw of draws || []) draw.instanceMatrix.needsUpdate = true;
+    for (const d of groveDrifts) d.h.group.visible = groveSeen.intersectsSphere(d.reach);   // 눈 더미는 저마다 다른 그림이라 묶지 못한다: 닿지 않는 것만 건너뛴다
+  }
   function* plantAround() {
-    const rnd = P2.rng(404), firArt = DRAWN.fir(lookFor('fir'));
+    const rnd = P2.rng(404), firArt = DRAWN.fir(lookFor('fir')), firH = P2.bbox(firArt[0]).h;
     const stamps = [0, 1, 2].map(() => H.printed(firArt[0], firArt[1], { cross: true, res: 0.75 }));
     const inArea = (x, z, m) => x > AREA.x0 - m && x < AREA.x1 + m && z > AREA.z0 - m && z < AREA.z1 + m;
-    for (let gz = -74; gz <= 40; gz += 5) for (let gx = -72; gx <= 72; gx += 5) {
+    for (const gz of GROVE_ROWS) for (const gx of GROVE_COLS) {
       const x = gx + (rnd() - 0.5) * 3, z = gz + (rnd() - 0.5) * 3, pick = rnd(), s = 0.8 + rnd() * 0.5;
       if (inArea(x, z, 2.5) || pathDist(x, z) < 3.2) continue;
-      if (pick < 0.62) yield H.popup(firArt[0], null, { materials: stamps[Math.floor(rnd() * 3)], cross: true, x, z, scale: s, sway: 0.5 });
-      else if (pick < 0.8) { const w = 4.5 + rnd() * 3; yield H.popup(driftPts(w, w * 0.4), paintDrift, { x, z, cross: 'quarter', angle: 125, res: 0.75 }); }
+      if (pick < 0.62) { const stamp = Math.floor(rnd() * 3), h = H.popup(firArt[0], null, { materials: stamps[stamp], cross: true, x, z, scale: s, sway: 0.5 }); plantFir(h, stamp, firH * s); yield h; }
+      else if (pick < 0.8) {
+        const w = 4.5 + rnd() * 3, h = H.popup(driftPts(w, w * 0.4), paintDrift, { x, z, cross: 'quarter', angle: 125, res: 0.75 });
+        groveDrifts.push({ h, reach: new THREE.Sphere(new THREE.Vector3(x, 0, z), w / 2 + w * 0.4 * SHADOW_REACH) }); yield h;
+      }
     }
   }
 
   // ---- 뒷장: 종이 산과 종이 하늘 (시점을 낮춰 "하늘 보기"를 할 때 보인다) ----------------------------------------------
-  const sky = { eve: null, day: null };
+  const sky = { eve: null, day: null, night: null };
   {
     const peak = (seed) => P2.drawnPiece((g, ink) => {
       const r = P2.rng(seed), a = -1.2 + r() * 0.8, b = 1.1 + r() * 0.9, h1 = 3.2 + r() * 0.8, h2 = 2.3 + r() * 0.8;
@@ -908,6 +951,21 @@ function build(host, events, on, removeListeners) {
       }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     };
+    // 밤하늘: 노을 없이 짙은 남색에 별만 남긴다. 저녁 하늘 위에 겹쳐 두고 밤에만 비친다
+    const paintNight = () => {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'), rr = P2.rng(9);
+      const grad = g.createLinearGradient(0, 0, 0, 512);
+      for (const [t, col] of [[0, '#070a22'], [0.55, '#111a48'], [1, '#22306c']]) grad.addColorStop(t, col);
+      g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+      for (let i = 0; i < 260; i++) { const y = rr() * 380; g.fillStyle = `rgba(255,250,235,${0.45 + rr() * 0.55})`; g.beginPath(); g.arc(rr() * 1024, y, 0.5 + rr() * 1.3, 0, 7); g.fill(); }   // 저녁 하늘과 같은 씨앗: 별이 같은 자리에 남는다
+      g.fillStyle = 'rgba(214,226,255,0.2)'; g.beginPath(); g.arc(640, 170, 48, 0, 7); g.fill();
+      g.fillStyle = '#eef3ff'; g.beginPath(); g.arc(640, 170, 26, 0, 7); g.fill();
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+    {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(640, 170), new THREE.MeshBasicMaterial({ map: paintNight(), transparent: true, opacity: nightK, fog: false }));
+      m.position.set(0, 70, -99.75); m.visible = nightK > 0; H.scene.add(m); sky.night = m;
+    }
     for (const key of ['eve', 'day']) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(640, 170), new THREE.MeshBasicMaterial({ map: paintSky(key === 'day'), transparent: key === 'day', opacity: key === 'day' ? 0 : 1, fog: false }));
       m.position.set(0, 70, key === 'day' ? -99.5 : -100); H.scene.add(m); sky[key] = m;
@@ -922,10 +980,10 @@ function build(host, events, on, removeListeners) {
   H.onRestart(() => life.reset(H.target));
 
   // ---- 고르기: 편집 중에는 주인이, 놓는 중에는 친구가 조각을 고른다 ---------------------------------------------------
-  const canTouch = (p) => p === pending || (mode === 'edit' && p.letter);
+  const canTouch = (p) => p === pending || (mode === 'edit' && (p.letter || p.starter !== null));
   const canTurn = (p) => canTouch(p) || (p.main && mode === 'edit');   // 편지가 모이는 곳: 자리는 고정이고 방향만 돌린다
   const yawDeg = (p) => { const d = Math.round(p.h.group.rotation.y * 180 / Math.PI) % 360; return d > 180 ? d - 360 : d < -180 ? d + 360 : d; };
-  const targetOf = (p) => (p.main ? 'main' : p === pending ? 'pending' : p.id);
+  const targetOf = (p) => (p.main ? 'main' : p === pending ? 'pending' : p.starter ?? p.id);
   function select(p) {
     if (p && !canTurn(p)) p = null;
     if (selected === p) return;
@@ -940,12 +998,14 @@ function build(host, events, on, removeListeners) {
     life.update(dt, H.target);
     const dayGoal = isDay() ? 1 : 0;                                     // 오후 6시가 되면 보고 있는 중에도 저녁으로 넘어간다
     if (dayK !== dayGoal) { dayK = Math.abs(dayGoal - dayK) < dt / 1.2 ? dayGoal : dayK + Math.sign(dayGoal - dayK) * dt / 1.2; applyMood(); }
+    const nightGoal = isNight() ? 1 : 0;                                 // 오후 9시가 되면 저녁에서 밤으로 넘어간다
+    if (nightK !== nightGoal) { nightK = Math.abs(nightGoal - nightK) < dt / 1.2 ? nightGoal : nightK + Math.sign(nightGoal - nightK) * dt / 1.2; applyMood(); }
     for (let i = leaving.length - 1; i >= 0; i--) if ((leaving[i].t -= dt) <= 0) disposePiece(leaving.splice(i, 1)[0].p);
     for (const p of pieces) {                                            // 편지 수와 "여기에 놓였어요" 표시
       if (p.fresh > 0) p.fresh -= dt;
       const here = p.fresh > 0, show = here || (p.main && mainLabel !== null && mode !== 'create'), label = here ? hereLabel : mainLabel;
       if (show && !p.badge) { p.badge = document.createElement('div'); badges.append(p.badge); }
-      if (p.badge && p.badge.textContent !== label) { p.badge.textContent = label; p.badge.classList.toggle('here', here); p.badge.classList.toggle('mail', !here); }
+      if (p.badge) { if (p.badge.textContent !== label) p.badge.textContent = label; p.badge.classList.toggle('here', here); p.badge.classList.toggle('mail', !here); }   // 글이 없는 표시(주인이 편지함에서 고른 조각)도 모양이 정해지게 글과 따로 맞춘다
       if (!show && p.badge) { p.badge.remove(); p.badge = null; }
       if (p.badge) { const [x, y] = screenOf(p, here || p.main ? -p.top : 0.3); p.badge.style.left = `${x}px`; p.badge.style.top = `${y}px`; }
     }
@@ -959,13 +1019,49 @@ function build(host, events, on, removeListeners) {
   const tiltBy = (dy) => { cam.pitch = Math.min(58, Math.max(14, cam.pitch + dy * 0.15)); };   // 두 손가락을 위아래로 끌면 고개를 들고 숙인다
   const _look = new THREE.Vector3();
   H.setCameraController((time, dt, c) => {
-    cam.now += (cam.pitch - cam.now) * (1 - Math.exp(-dt * 4)); sky.day.material.opacity = dayK;
+    cam.now += (cam.pitch - cam.now) * (1 - Math.exp(-dt * 4)); sky.day.material.opacity = dayK; sky.day.visible = dayK > 0; sky.night.material.opacity = nightK; sky.night.visible = nightK > 0;
     const k = 1 - Math.exp(-dt * 8), t = c.target, pit = (cam.now + Math.sin(time * 0.17) * 0.3) * Math.PI / 180;
     c.view.dist += (cam.dist - c.view.dist) * k; t.x += (cam.x - t.x) * k; t.z += (cam.z - t.z) * k;
     c.camera.position.set(t.x, t.y + Math.sin(pit) * c.view.dist, t.z + Math.cos(pit) * c.view.dist); const tilt = Math.max(0, (47 - cam.now) / 30);   // 하늘 보기일수록 고개를 들어 마을을 아래쪽에, 하늘을 위쪽에 둔다
     _look.set(t.x, t.y + tilt * 11, t.z - tilt * 6); c.camera.lookAt(_look);
     if (t.distanceTo(c.shadowAt) > 2) { c.shadowAt.copy(t); c.fitShadow(c.lights, c.shadowAt); }
+    c.camera.updateMatrixWorld(); drawGrove(c.camera);
   });
+  // 눈과 나무만 움직이는 동안에는 1초에 30번만 그린다. 손이 닿거나 마을이 움직이는 동안에는 화면이 내는 만큼 다 그린다.
+  // 쉬지 않고 화면 주사율대로 그리면 같은 그림에 그래픽 일을 두 배(120Hz 화면은 네 배)로 써서 휴대폰이 달아오르고 느려진다
+  const CALM_FPS = 30, STIR_MS = 600;
+  let stirredAt = -Infinity, tickAt = 0, tickMs = 1000 / 60, ticks = 0;
+  const stir = () => { stirredAt = performance.now(); };
+  const astir = (now) => touches.size > 0 || now - stirredAt < STIR_MS || !ready || leaving.length > 0 || dayK !== (isDay() ? 1 : 0) || nightK !== (isNight() ? 1 : 0)
+    || Math.abs(cam.dist - H.view.dist) > 0.05 || Math.abs(cam.x - H.target.x) > 0.02 || Math.abs(cam.z - H.target.z) > 0.02 || Math.abs(cam.pitch - cam.now) > 0.02
+    || H.hinges.some((h) => h.pending || h.spring.atRest === false);
+  // 주소에 ?fps를 붙이면 계기판을 띄운다: 휴대폰에서 몇 분 켜 두고 실제로 느려지는지 본다.
+  // 화면(브라우저가 프레임을 내는 횟수)이 떨어지면 그래픽이, 한 장을 그리는 시간이 늘면 CPU가 달아올라 느려진 것이다
+  const meter = new URLSearchParams(location.search).has('fps') ? document.createElement('pre') : null;
+  const gauge = { since: 0, at: 0, shown: 0, drawn: 0, ms: 0, worst: 0, gap: 0, minute: { shown: 0, drawn: 0, ms: 0, secs: 0 }, minutes: [] };
+  if (meter) {
+    meter.style.cssText = 'position:absolute;left:8px;top:calc(env(safe-area-inset-top) + 64px);z-index:9;margin:0;padding:6px 8px;border-radius:8px;background:rgb(0 0 0 / 65%);color:#fff;font:11px/1.45 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre';
+    host.append(meter);
+  }
+  function gaugeTick(now, draws, busy) {
+    const g = gauge, m = g.minute;
+    if (!g.since) g.since = g.at = now;
+    g.shown++; if (tickAt) g.gap = Math.max(g.gap, now - tickAt);
+    if (draws) { g.drawn++; const t0 = performance.now(); queueMicrotask(() => { const ms = performance.now() - t0; g.ms += ms; g.worst = Math.max(g.worst, ms); }); }   // 이 프레임을 다 그린 바로 뒤에 불린다
+    if (now - g.at < 1000) return;
+    const secs = (now - g.at) / 1000, each = g.drawn ? g.ms / g.drawn : 0;
+    m.shown += g.shown; m.drawn += g.drawn; m.ms += g.ms; m.secs += secs;
+    if (m.secs >= 60) { g.minutes.push(`${g.minutes.length + 1}분  화면 ${Math.round(m.shown / m.secs)}  한 장 ${(m.drawn ? m.ms / m.drawn : 0).toFixed(1)}ms`); if (g.minutes.length > 8) g.minutes.shift(); g.minute = { shown: 0, drawn: 0, ms: 0, secs: 0 }; }
+    meter.textContent = [`${busy ? '움직임' : '쉼'}  그림 ${Math.round(g.drawn / secs)}/s  화면 ${Math.round(g.shown / secs)}/s`,
+      `한 장 ${each.toFixed(1)}ms (최대 ${g.worst.toFixed(0)})  가장 긴 멈춤 ${Math.round(g.gap)}ms`, ...g.minutes].join('\n');
+    g.at = now; g.shown = g.drawn = g.ms = g.worst = g.gap = 0;
+  }
+  H.pace = (now) => {
+    const busy = astir(now), draws = ++ticks % (busy ? 1 : Math.max(1, Math.round(1000 / CALM_FPS / tickMs))) === 0;
+    if (meter) gaugeTick(now, draws, busy);
+    tickMs += (Math.min(50, now - tickAt) - tickMs) * 0.1; tickAt = now;   // 화면이 한 프레임을 내는 간격
+    return draws;
+  };
   H.cue(0.2, () => { H.setOpen(true); up = true; });
   H.start();
   applyMood();
@@ -996,6 +1092,8 @@ function build(host, events, on, removeListeners) {
   }, true);
   on(window, 'pointermove', (e) => {
     if (pan && touches.has(e.pointerId)) {
+      // 편집 중에 편지가 모이는 곳을 끌면 옮겨지지 않고 화면만 움직인다. 왜 안 움직이는지 한 번 알린다
+      if (mode === 'edit' && tap?.p?.main && !tap.told && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) { tap.told = true; events.onMainMove(); }
       const [px, py] = touches.get(e.pointerId), before = touches.size === 2 ? spread() : 0;
       touches.set(e.pointerId, [e.clientX, e.clientY]);
       if (touches.size === 2) { const now = spread(); if (before > 0 && now > 0) zoomBy(before / now); tiltBy((e.clientY - py) / 2); return; }
@@ -1007,16 +1105,25 @@ function build(host, events, on, removeListeners) {
     const n = toNdc(e), q = H.groundAt(n.x, n.y);
     if (q) moveTo(drag.p, q.x + drag.dx, q.z + drag.dz);
   }, true);
+  // 구경할 때 누른 조각은 접혔다가 다시 일어선다. 바람에 다 누워 있거나 이미 접히는 중이면 건드리지 않는다
+  const BOW_MS = 1100;
+  function bow(p) {
+    if (!up || p.bowing) return;
+    p.bowing = true; H.fold(p.h, false, 0);
+    setTimeout(() => { p.bowing = false; if (!disposed && up && pieces.includes(p)) H.fold(p.h, true, 0); }, BOW_MS);
+  }
   const endDrag = (e) => {
     // 거의 움직이지 않고 뗀 손가락은 누르기다: 편지가 모이는 곳이면 편지함을, 친구 조각이면 편지를 연다
     if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && mode !== 'edit') {
       if (tap.p?.main) events.onMainTap();
       else events.onPieceTap(tap.p?.letter && !tap.p.pending ? tap.p.id : null);
+      if (mode === 'view' && tap.p && !tap.p.main) bow(tap.p);
     }
     tap = null; touches.delete(e.pointerId); if (!touches.size) pan = 0; canvas.style.cursor = '';
     if (!drag) return; drag = null; events.onChange();
   };
   on(window, 'pointerup', endDrag, true); on(window, 'pointercancel', endDrag, true);
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown']) on(window, type, stir, { capture: true, passive: true });   // 단추나 돌리기 막대를 만지는 동안에도 다 그린다
   // 트랙패드나 손가락으로 벌릴 때 페이지 자체가 확대되면 아래 단추와 오른쪽 단추가 화면 밖으로 밀려난다: 페이지 확대는 막고 마을만 확대한다
   on(window, 'wheel', (e) => { if (e.ctrlKey && e.target !== canvas) { e.preventDefault(); if (!e.target.closest?.('dialog')) zoomBy(Math.exp(e.deltaY * 0.0015)); } }, { passive: false });
   for (const type of ['gesturestart', 'gesturechange', 'gestureend']) on(window, type, (e) => e.preventDefault(), { passive: false });   // 사파리의 두 손가락 확대
@@ -1113,6 +1220,21 @@ function build(host, events, on, removeListeners) {
     }
     applyMood();
   }
+  // 서버가 기억하는 처음 조각의 자리(key별). 아직 세우지 않은 조각은 세울 때 이 자리로 간다
+  let scenery = new Map();
+  const savedAt = (p) => scenery.get(p.starter) ?? p.base;
+  const placementOf = (p) => ({ x: p.x, z: p.z, yaw: wrapYaw(p.h.group.rotation.y) });
+  function placeStarter(p) {
+    const s = savedAt(p);
+    if (p.x !== s.x || p.z !== s.z) placeAt(p, s.x, s.z);
+    p.h.group.rotation.y = s.yaw; syncLight(p);
+  }
+  function setScenery(list) {
+    scenery = new Map(list.map((v) => [v.key, v.placement]));
+    for (const p of pieces) if (p.starter !== null) placeStarter(p);
+  }
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  const moved = (p) => { const s = savedAt(p), now = placementOf(p); return !near(now.x, s.x) || !near(now.z, s.z) || !near(wrapYaw(now.yaw - s.yaw), 0); };
   // 친구가 고른 조각을 세운다. 이미 세운 것이 있으면 같은 자리에서 바뀐다
   function setPending(choice) {
     const old = pending;
@@ -1130,7 +1252,12 @@ function build(host, events, on, removeListeners) {
   (async () => {
     const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
     await nextFrame();
-    for (const it of STARTERS) { await nextFrame(); if (disposed) return; const p = addPiece(it); H.fold(p.h, up, 0); }
+    for (const it of STARTERS) {
+      await nextFrame(); if (disposed) return;
+      const p = addPiece(it);
+      p.base = placementOf(p);                                           // 씨앗으로 방향을 정한 조각도 있어서 실제로 놓인 방향을 기본으로 삼는다
+      placeStarter(p); H.fold(p.h, up, 0);
+    }
     applyMood();
     let n = 0; for (const h of plantAround()) { if (disposed) return; H.fold(h, up, 0); if (++n % 12 === 0) await nextFrame(); }
     ready = true; events.onReady();
@@ -1139,6 +1266,7 @@ function build(host, events, on, removeListeners) {
   return {
     setMain,
     setLetters,
+    setScenery,
     setMode(next) {
       if (mode === next) return;
       const leavingCreate = mode === 'create';
@@ -1157,7 +1285,8 @@ function build(host, events, on, removeListeners) {
     clearHere() { for (const q of pieces) q.fresh = 0; },
     edits() {
       const m = pieces.find((p) => p.main);
-      return { mainYaw: m ? wrapYaw(m.h.group.rotation.y) : 0, placements: pieces.filter((p) => p.letter && !p.pending).map((p) => ({ id: p.id, placement: { x: p.x, z: p.z, yaw: wrapYaw(p.h.group.rotation.y) } })) };
+      return { mainYaw: m ? wrapYaw(m.h.group.rotation.y) : 0, placements: pieces.filter((p) => p.letter && !p.pending).map((p) => ({ id: p.id, placement: placementOf(p) })),
+        scenery: pieces.filter((p) => p.starter !== null && moved(p)).map((p) => ({ key: p.starter, placement: placementOf(p) })) };
     },
     focus(id) { const p = pieces.find((q) => q.id === id); if (!p) return; cam.x = p.x; cam.z = p.z + 4; for (const q of pieces) q.fresh = 0; p.fresh = 5; },
     nextView() { const i = VIEWS.findIndex((p) => Math.abs(p - cam.pitch) < 4), next = (i + 1) % VIEWS.length; cam.pitch = VIEWS[next]; return next; },
@@ -1167,11 +1296,12 @@ function build(host, events, on, removeListeners) {
     dispose() {
       disposed = true;
       removeListeners();
+      P2.onPrint(null);                                                    // 하네스가 걸어 둔 인쇄 기록이 마을 전체를 붙들고 있다: 놓아야 나간 뒤에 메모리가 비워진다
       H.renderer.setAnimationLoop(null);
       H.scene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
       H.renderer.dispose(); H.renderer.forceContextLoss();
       H.sound.ctx?.close().catch(() => {});
-      canvas.remove(); badges.remove();
+      canvas.remove(); badges.remove(); meter?.remove();
       if (window.__papercraft) delete window.__papercraft;
       if (H === mine) H = null;
     },

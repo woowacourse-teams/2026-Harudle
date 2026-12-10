@@ -39,6 +39,7 @@ export default Palette;
 
 const paletteStyle = css`
   display: flex;
+  flex: none;
   gap: 8px;
   margin-top: 10px;
   padding: 10px 14px;

@@ -56,13 +56,7 @@ export const entryTarget = (state: EntryState, inApp: boolean): EntryTarget => {
     : { kind: 'installSheet' };
 };
 
-export type Fold = 'card' | 'band' | 'hidden';
-
-// 마을 주인에게 띠는 편지함으로 돌아가는 길이라 끝까지 숨기지 않는다.
-export const canHide = (state: EntryState): boolean => state.kind === 'invite';
-
-export const shownFold = (stored: Fold, state: EntryState): Fold =>
-  stored === 'hidden' && !canHide(state) ? 'band' : stored;
+export type Fold = 'card' | 'band';
 
 export interface EntryText {
   readonly title: string;

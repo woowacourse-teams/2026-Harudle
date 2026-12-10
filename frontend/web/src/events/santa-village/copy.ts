@@ -4,6 +4,7 @@ export const SANTA_VILLAGE_COPY = {
   title: (owner: string): string => `${owner}의 산타마을`,
   ownerFallback: '마을 주인',
   loading: '마을을 불러오는 중',
+  home: '하루들로 돌아가기',
   create: {
     heading: '편지가 모이는 곳을 골라 주세요',
     description:
@@ -43,7 +44,7 @@ export const SANTA_VILLAGE_COPY = {
       opened: '편지가 열렸어요',
     },
     fold: '산타마을 카드 접기',
-    hide: '산타마을 안내 닫기',
+    unfold: '산타마을 카드 펼치기',
   },
   owner: {
     count: (count: number, dDay: number): string =>
@@ -53,6 +54,7 @@ export const SANTA_VILLAGE_COPY = {
     edit: '마을 편집',
     editDone: '편집 끝',
     editStart: '조각을 눌러 옮기거나 돌려 보세요.',
+    mainFixed: '편지가 모이는 곳은 옮길 수 없어요. 방향만 돌릴 수 있어요.',
     editSaved: '편집을 마쳤어요.',
     editSaving: '저장하는 중…',
     share: '내 마을 공유하기',
@@ -63,6 +65,7 @@ export const SANTA_VILLAGE_COPY = {
     write: '네컷만화 편지 쓰기',
     hint: '편지를 쓰면 친구의 마을을 꾸며 줄 수 있어요',
     choose: '놓을 조각을 골라 주세요.',
+    chooseWhileDrawing: '그리는 동안 조각을 골라 주세요.',
     finishing: '산타가 만화를 마무리하고 있어요.',
     place: '여기에 놓기',
     cancel: '취소',
@@ -96,13 +99,13 @@ export const SANTA_VILLAGE_COPY = {
     signup: {
       heading: '3초 만에 가입하고 보내요',
       description:
-        '쓴 글은 그대로 남아 있어요. 가입하면 바로 만화를 그리기 시작해요.',
+        '쓴 글은 그대로 남아 있어요.\n가입하면 바로 만화를 그리기 시작해요.',
       back: '글 고치러 돌아가기',
     },
     terms: {
       heading: '약관에 동의하고 보내요',
       description:
-        '쓴 글은 그대로 남아 있어요. 동의하면 바로 만화를 그리기 시작해요.',
+        '쓴 글은 그대로 남아 있어요.\n동의하면 바로 만화를 그리기 시작해요.',
       back: '글 고치러 돌아가기',
     },
     village: {
@@ -125,6 +128,11 @@ export const SANTA_VILLAGE_COPY = {
     heading: '오늘은 네컷만화를 다 만들었어요',
     description: '내일 다시 써 주세요.',
     kept: '쓴 글은 내일까지 남겨 둘게요. 편지지를 다시 열면 이어서 쓸 수 있어요.',
+  },
+  leave: {
+    heading: '편지를 보내기 전에 나갈까요?',
+    description: '지금 나가면 이 편지는 보내지 못해요.',
+    confirm: '나가기',
   },
   cancel: {
     heading: '편지 쓰기를 그만둘까요?',
@@ -177,14 +185,17 @@ export const SANTA_VILLAGE_COPY = {
   share: {
     heading: '내 마을 공유하기',
     imageAlt: '공유할 내 산타마을 사진',
-    photo: '사진으로 공유',
-    link: '링크 공유',
-    copyLink: '링크 복사',
+    making: '사진을 만들고 있어요',
+    photoFailed: '사진을 만들지 못했어요',
+    photo: '공유 사진 저장하기',
+    link: '마을 링크 공유하기',
+    copyLink: '마을 링크 복사하기',
     close: '닫기',
-    saved: '사진을 저장했어요. 올리고 싶은 SNS에서 골라 주세요.',
+    savedWithLink:
+      '사진을 저장하고 마을 링크를 복사했어요. 스토리에 올리고 링크를 붙여 보세요.',
     savedForStory: '사진을 저장했어요. 인스타그램에서 스토리로 올려 보세요.',
-    copied: '링크를 복사했어요.',
-    copyFailed: '링크를 복사하지 못했어요. 다시 시도해 주세요.',
+    copied: '마을 링크를 복사했어요. 친구에게 붙여넣어 보내 보세요.',
+    copyFailed: '마을 링크를 복사하지 못했어요. 다시 시도해 주세요.',
     shareFailed: '공유하지 못했어요. 다시 시도해 주세요.',
     lines:
       '편지 한 통으로 내 마을을 꾸며 주세요\n산타가 네컷만화로 그려서 25일에 전해 줘요',

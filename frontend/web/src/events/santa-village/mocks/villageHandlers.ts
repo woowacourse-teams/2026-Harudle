@@ -5,10 +5,13 @@ import {
   isLook,
   isMainKind,
   isPieceKind,
+  isSceneryKey,
   PIECE_SIZES,
   SANTA_VILLAGE_ERROR,
   type MainPiece,
   type Placement,
+  type SceneryKey,
+  type SceneryPlacement,
 } from '../api/types';
 import { MOCK_SCENARIO_HEADER } from '../../../mocks/mockScenarios';
 import {
@@ -88,6 +91,31 @@ const scenarioIs = (request: Request, scenario: string): boolean =>
   request.headers.get(MOCK_SCENARIO_HEADER) === scenario;
 
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const MAX_SCENERY = 32;
+
+// 보낸 key만 덮어쓴 목록을 key 순서로 돌려준다. 형식이 틀리거나 합친 key가 32개를 넘으면 null이다.
+const mergeScenery = (
+  saved: readonly SceneryPlacement[],
+  sent: unknown,
+): SceneryPlacement[] | null => {
+  if (!Array.isArray(sent) || sent.length > MAX_SCENERY) return null;
+  const merged = new Map(
+    saved.map((item): [SceneryKey, Placement] => [item.key, item.placement]),
+  );
+  for (const item of sent) {
+    if (
+      !isRecord(item) ||
+      !isSceneryKey(item.key) ||
+      !isPlacement(item.placement)
+    )
+      return null;
+    merged.set(item.key, item.placement);
+  }
+  if (merged.size > MAX_SCENERY) return null;
+  return [...merged.entries()]
+    .sort(([a], [b]): number => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, placement]): SceneryPlacement => ({ key, placement }));
+};
 
 const readJson = async (request: Request): Promise<unknown> =>
   request.json().catch((): null => null);
@@ -185,6 +213,11 @@ export const villageHandlers = [
         )
           return failure(request, 400, SANTA_VILLAGE_ERROR.LETTER_NOT_FOUND);
       }
+      const scenery =
+        body.scenery === undefined
+          ? undefined
+          : mergeScenery(village.scenery ?? [], body.scenery);
+      if (scenery === null) return failure(request, 400, 'VALIDATION_ERROR');
       if (body.main !== undefined) {
         if (!isMainPiece(body.main))
           return failure(request, 400, 'VALIDATION_ERROR');
@@ -198,6 +231,7 @@ export const villageHandlers = [
         );
         if (letter) letter.placement = placement;
       }
+      if (scenery) village.scenery = scenery;
       saveMockVillages();
       return HttpResponse.json(toVillage(village));
     },

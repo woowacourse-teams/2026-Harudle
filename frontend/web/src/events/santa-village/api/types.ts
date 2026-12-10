@@ -1,8 +1,10 @@
 declare const villageIdBrand: unique symbol;
 declare const letterIdBrand: unique symbol;
+declare const sceneryKeyBrand: unique symbol;
 
 export type VillageId = string & { readonly [villageIdBrand]: true };
 export type LetterId = string & { readonly [letterIdBrand]: true };
+export type SceneryKey = string & { readonly [sceneryKeyBrand]: true };
 
 export const MAIN_KINDS = [
   'tree',
@@ -75,14 +77,25 @@ export interface VillagePiece extends PieceChoice {
   readonly placement: Placement;
 }
 
+// 처음부터 있던 조각(기본 풍경) 가운데 주인이 옮긴 것의 자리다. 어떤 key가 어떤 조각인지는 장면만 안다.
+export interface SceneryPlacement {
+  readonly key: SceneryKey;
+  readonly placement: Placement;
+}
+
 export interface Village {
   readonly villageId: VillageId;
   readonly ownerNickname: string | null;
   readonly main: MainPiece;
   readonly pieces: readonly VillagePiece[];
+  readonly scenery: readonly SceneryPlacement[];
   readonly letterCount: number;
   readonly opensAt: string;
   readonly closesAt: string;
+}
+
+export interface VillageResponse extends Omit<Village, 'scenery'> {
+  readonly scenery?: readonly SceneryPlacement[];
 }
 
 interface LetterBase {
@@ -143,6 +156,7 @@ export interface VillagePatch {
     readonly letterId: LetterId;
     readonly placement: Placement;
   }[];
+  readonly scenery?: readonly SceneryPlacement[];
 }
 
 // 앱이 사진첩에 저장할 수 있게 올린 마을 사진이다. 주소는 expiresAt까지만 열린다.
@@ -184,6 +198,11 @@ export const isVillageId = (value: unknown): value is VillageId =>
 export const isLetterId = (value: unknown): value is LetterId =>
   typeof value === 'string' && UUID.test(value);
 
+const SCENERY_KEY = /^[a-z][a-z0-9-]{0,23}$/;
+
+export const isSceneryKey = (value: unknown): value is SceneryKey =>
+  typeof value === 'string' && SCENERY_KEY.test(value);
+
 export const isMainKind = isOneOf(MAIN_KINDS);
 export const isPieceKind = isOneOf(PIECE_KINDS);
 const isPieceSize = isOneOf(PIECE_SIZES);
@@ -222,16 +241,28 @@ const isVillagePiece = (value: unknown): value is VillagePiece =>
   isPieceSize(value.size) &&
   isPlacement(value.placement);
 
-export const isVillage = (value: unknown): value is Village =>
+export const isSceneryPlacement = (value: unknown): value is SceneryPlacement =>
+  isRecord(value) && isSceneryKey(value.key) && isPlacement(value.placement);
+
+export const isVillageResponse = (value: unknown): value is VillageResponse =>
   isRecord(value) &&
   isVillageId(value.villageId) &&
   (value.ownerNickname === null || typeof value.ownerNickname === 'string') &&
   isMainPiece(value.main) &&
   Array.isArray(value.pieces) &&
   value.pieces.every(isVillagePiece) &&
+  (value.scenery === undefined ||
+    (Array.isArray(value.scenery) &&
+      value.scenery.every(isSceneryPlacement))) &&
   isFiniteNumber(value.letterCount) &&
   typeof value.opensAt === 'string' &&
   typeof value.closesAt === 'string';
+
+// scenery가 없는 응답은 옮긴 조각이 없는 마을로 본다.
+export const fromVillageResponse = ({
+  scenery = [],
+  ...village
+}: VillageResponse): Village => ({ ...village, scenery });
 
 const isComic = (value: unknown): value is Comic =>
   isRecord(value) &&

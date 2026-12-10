@@ -23,7 +23,7 @@ const noticeStyle = css`
   ${card};
   position: fixed;
   left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--village-cover, 0px));
   z-index: 12;
   display: flex;
   flex-direction: column;

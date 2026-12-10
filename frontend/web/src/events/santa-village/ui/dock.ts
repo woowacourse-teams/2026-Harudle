@@ -1,13 +1,29 @@
 import { css } from '@emotion/react';
 import { card, glass, PAPER, paperButton, primaryButton } from './paper';
 
+// 오른쪽 단추 줄의 자리. count는 Fab이 그리는 단추 수와 같아야 한다.
+export const FAB = { top: 76, size: 46, gap: 10, count: 4 } as const;
+const FAB_BOTTOM = `calc(${FAB.top}px + env(safe-area-inset-top) + ${
+  FAB.count * FAB.size + (FAB.count - 1) * FAB.gap
+}px)`;
+
 export const dockStyle = css`
   position: fixed;
   left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--village-cover, 0px));
   z-index: 6;
+  display: flex;
+  flex-direction: column;
   width: min(560px, calc(100vw - 32px));
   transform: translateX(-50%);
+  /* 683px 아래에서는 묶음이 오른쪽 단추 줄과 같은 세로줄에 놓인다. 단추 줄 아래까지만 자라고,
+     넘치면 조각 도구 카드가 줄어 안에서 스크롤된다. */
+  @media (max-width: 683px) {
+    max-height: calc(
+      100% - ${FAB_BOTTOM} - 10px -
+        16px - env(safe-area-inset-bottom) - var(--village-cover, 0px)
+    );
+  }
 `;
 
 export const barStyle = css`

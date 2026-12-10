@@ -1,4 +1,4 @@
-import { css } from '@emotion/react';
+import { css, keyframes } from '@emotion/react';
 import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
@@ -48,6 +48,7 @@ import NoticeDialog from './ui/NoticeDialog';
 import Palette from './ui/Palette';
 import {
   bigButton,
+  PAPER,
   PaperCanvas,
   PaperDialog,
   plainButton,
@@ -77,6 +78,8 @@ interface FriendViewProps {
   readonly say: (text: string) => void;
   readonly playSound: (effect: SoundEffect) => void;
   readonly onVillage: (village: Village) => void;
+  // 만화를 그리거나 편지를 보내는 중인지 알린다. 그동안 마을을 나가려 하면 화면이 한 번 묻는다.
+  readonly onBusy: (busy: boolean) => void;
 }
 
 const FriendView = ({
@@ -88,6 +91,7 @@ const FriendView = ({
   say,
   playSound,
   onVillage,
+  onBusy,
 }: FriendViewProps) => {
   const navigate = useNavigate();
   const startLogin = useLoginStart();
@@ -171,6 +175,11 @@ const FriendView = ({
   useComicJob(state, dispatch);
 
   const making = state.step === 'making';
+  const busy = making || state.step === 'sending';
+  useEffect((): (() => void) => {
+    onBusy(busy);
+    return (): void => onBusy(false);
+  }, [busy, onBusy]);
   const choice =
     state.step === 'making' && state.piece.status === 'choosing'
       ? state.piece.choice
@@ -179,6 +188,7 @@ const FriendView = ({
   useEffect((): void => {
     world.setMain(village.main);
     world.setLetters(toSceneLetters(village));
+    world.setScenery(village.scenery);
     world.setHereLabel(COPY.friend.here);
     world.setMainBadge(null);
   }, [world, village]);
@@ -256,6 +266,7 @@ const FriendView = ({
   useEffect((): void => {
     setHandlers({
       onMainTap: (): void => say(COPY.friend.mailboxOwnerOnly),
+      onMainMove: (): void => {},
       onPieceTap: setLetterId,
       onSelect: setSelection,
       onChange: (): void => {},
@@ -281,7 +292,9 @@ const FriendView = ({
     state.step === 'making'
       ? state.piece.status === 'placed'
         ? COPY.friend.finishing
-        : COPY.friend.choose
+        : comicReady
+          ? COPY.friend.choose
+          : COPY.friend.chooseWhileDrawing
       : state.step === 'sending'
         ? COPY.friend.finishing
         : '';
@@ -377,7 +390,14 @@ const FriendView = ({
                   {COPY.friend.place}
                 </button>
               ) : (
-                <span css={barTextStyle}>{barText}</span>
+                <span
+                  css={[
+                    barTextStyle,
+                    state.step === 'making' && !comicReady && drawingStyle,
+                  ]}
+                >
+                  {barText}
+                </span>
               )}
             </>
           )}
@@ -545,4 +565,29 @@ const centerStyle = css`
 
 const sentComicStyle = css`
   margin-bottom: 12px;
+`;
+
+const spin = keyframes`
+  to { transform: rotate(360deg); }
+`;
+
+// 만화를 그리는 동안 조각을 고른다는 것을 글 앞의 작은 고리로 알린다.
+const drawingStyle = css`
+  gap: 8px;
+  &::before {
+    content: '';
+    flex: none;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgb(58 36 24 / 22%);
+    border-top-color: ${PAPER.red};
+    border-radius: 50%;
+    animation: ${spin} 0.8s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      animation: none;
+    }
+  }
 `;
