@@ -4,9 +4,14 @@ import { AppState, BackHandler, Platform } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { handleWebViewMessage } from './bridge/handleWebViewMessage';
 import {
+  createFeedNotificationHandoff,
+  type FeedNotificationOpen,
+} from './push/feedNotification';
+import {
   refreshPushRegistration,
   stopPushListener,
 } from './push/pushRegistration';
+import { subscribeToNotificationOpens } from './push/subscribeToNotificationOpens';
 
 const WEB_URL = 'https://www.harudle.com/';
 const WEB_ORIGIN = new URL(WEB_URL).origin;
@@ -21,7 +26,7 @@ export default function WebViewScreen() {
     SplashScreen.hide();
   };
 
-  const handleRenderProcessGone = (): void => {
+  const resetWebView = (): void => {
     canGoBackRef.current = false;
     setWebViewKey((key) => key + 1);
   };
@@ -44,6 +49,21 @@ export default function WebViewScreen() {
     `);
     },
     [],
+  );
+
+  const [feedNotification] = useState(createFeedNotificationHandoff);
+  const sendFeedNotification = useCallback(
+    (payload: FeedNotificationOpen): void =>
+      sendMessage({ type: 'push.feedOpened', payload }),
+    [sendMessage],
+  );
+
+  useEffect(
+    (): (() => void) =>
+      subscribeToNotificationOpens((data): void => {
+        feedNotification.open(data, sendFeedNotification);
+      }),
+    [feedNotification, sendFeedNotification],
   );
 
   useEffect((): (() => void) => {
@@ -98,10 +118,13 @@ export default function WebViewScreen() {
           (result): void =>
             sendMessage({ type: 'push.registrationResult', payload: result }),
           WEB_ORIGIN,
+          (message): void =>
+            feedNotification.receive(message, sendFeedNotification),
         );
       }}
       onLoad={handleLoad}
-      onRenderProcessGone={handleRenderProcessGone}
+      onRenderProcessGone={resetWebView}
+      onContentProcessDidTerminate={resetWebView}
       onNavigationStateChange={(state) => {
         canGoBackRef.current = state.canGoBack;
       }}

@@ -22,12 +22,21 @@ const isBridgeMessage = (value: unknown): value is BridgeMessage => {
   );
 };
 
+const isTrustedOrigin = (url: string, webOrigin: string): boolean => {
+  try {
+    return new URL(url).origin === webOrigin;
+  } catch {
+    return false;
+  }
+};
+
 export const handleWebViewMessage = async (
   event: WebViewMessageEvent,
   onAppleSignInResult: (result: AppleSignInResult) => void,
   onImageResult: (result: ImageActionResult) => void,
   onPushResult: (result: PushRegistrationResult) => void,
   webOrigin: string,
+  onFeedNotificationMessage: (message: BridgeMessage) => void,
 ): Promise<void> => {
   let message: unknown;
   try {
@@ -40,27 +49,23 @@ export const handleWebViewMessage = async (
   if (!isBridgeMessage(message)) return;
 
   switch (message.type) {
+    case 'push.feedReady':
+    case 'push.feedHandled': {
+      if (!isTrustedOrigin(event.nativeEvent.url, webOrigin)) return;
+      onFeedNotificationMessage(message);
+      return;
+    }
     case 'push.register':
     case 'push.sync':
     case 'push.unregister': {
-      try {
-        if (new URL(event.nativeEvent.url).origin !== webOrigin)
-          return;
-      } catch {
-        return;
-      }
+      if (!isTrustedOrigin(event.nativeEvent.url, webOrigin)) return;
       await handlePushMessage(message, onPushResult);
       return;
     }
     case 'image.save':
     case 'image.copy': {
       // 외부 페이지에서는 앱의 이미지 기능을 실행하지 않는다.
-      try {
-        if (new URL(event.nativeEvent.url).origin !== webOrigin)
-          return;
-      } catch {
-        return;
-      }
+      if (!isTrustedOrigin(event.nativeEvent.url, webOrigin)) return;
       const result = await handleImageAction(message);
       if (result) onImageResult(result);
       return;
