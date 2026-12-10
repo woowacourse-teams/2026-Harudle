@@ -30,6 +30,7 @@ import {
   keepRequestedDraft,
   readDraft,
 } from './session';
+import type { SoundEffect } from './sound/villageSound';
 import Comic from './ui/Comic';
 import {
   barButtonStyle,
@@ -74,6 +75,7 @@ interface FriendViewProps {
   readonly memberId: string | null;
   readonly status: string;
   readonly say: (text: string) => void;
+  readonly playSound: (effect: SoundEffect) => void;
   readonly onVillage: (village: Village) => void;
 }
 
@@ -84,6 +86,7 @@ const FriendView = ({
   memberId,
   status,
   say,
+  playSound,
   onVillage,
 }: FriendViewProps) => {
   const navigate = useNavigate();
@@ -211,8 +214,10 @@ const FriendView = ({
       .then((sent): void => {
         if (!active) return;
         // 이미 보낸 만화면 서버에 있는 처음 조각을 보여 주고, 방금 고른 조각은 치운다.
-        if (sent.created) world.commitPending(sent.letterId);
-        else world.setPending(null);
+        if (sent.created) {
+          world.commitPending(sent.letterId);
+          playSound('sent');
+        } else world.setPending(null);
         const known = village.pieces.some(
           (piece) => piece.letterId === sent.letterId,
         );
@@ -364,7 +369,9 @@ const FriendView = ({
                   css={barPrimaryStyle}
                   onClick={(): void => {
                     const placement = world.pendingPlacement();
-                    if (placement) dispatch({ type: 'place', placement });
+                    if (!placement) return;
+                    playSound('place');
+                    dispatch({ type: 'place', placement });
                   }}
                 >
                   {COPY.friend.place}

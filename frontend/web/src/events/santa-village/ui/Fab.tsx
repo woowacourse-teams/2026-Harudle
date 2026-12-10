@@ -9,11 +9,13 @@ const COPY = SANTA_VILLAGE_COPY.fab;
 const WIND_COOLDOWN_MS = 5200;
 
 interface FabProps {
-  readonly world: VillageWorld;
+  readonly world: Pick<VillageWorld, 'shootPhoto' | 'wind' | 'nextView'>;
   readonly onSay: (message: string) => void;
+  readonly carolOn: boolean;
+  readonly onToggleCarol: () => void;
 }
 
-const Fab = ({ world, onSay }: FabProps) => {
+const Fab = ({ world, onSay, carolOn, onToggleCarol }: FabProps) => {
   const [flash, setFlash] = useState(0);
   const [calm, setCalm] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -68,6 +70,19 @@ const Fab = ({ world, onSay }: FabProps) => {
             <circle cx="12" cy="12" r="2.8" />
           </svg>
         </button>
+        <button
+          type="button"
+          aria-label={COPY.carol}
+          aria-pressed={carolOn}
+          onClick={onToggleCarol}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 17.5V6l10-2v11.5" />
+            <circle cx="6.5" cy="17.5" r="2.5" />
+            <circle cx="16.5" cy="15.5" r="2.5" />
+            {!carolOn && <path d="M3.5 3.5l17 17" />}
+          </svg>
+        </button>
       </div>
       {flash > 0 && <div key={flash} css={flashStyle} aria-hidden="true" />}
     </>
@@ -99,6 +114,10 @@ const fabStyle = css`
   }
   & button:active {
     transform: scale(0.92);
+  }
+  & button[aria-pressed='true'] {
+    background: ${PAPER.red};
+    color: ${PAPER.cream};
   }
   & button:disabled {
     opacity: 0.5;

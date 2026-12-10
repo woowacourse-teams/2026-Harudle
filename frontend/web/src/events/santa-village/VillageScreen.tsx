@@ -21,6 +21,7 @@ import {
   isTermsRequired,
 } from './api/terms';
 import { dropDraft, hasLoginHistory, readDraft } from './session';
+import { useVillageSound } from './sound/useVillageSound';
 import AppOnlyNotice from './ui/AppOnlyNotice';
 import Fab from './ui/Fab';
 import JoinDialog from './ui/JoinDialog';
@@ -64,6 +65,7 @@ const VillageScreen = () => {
   const [visit, setVisit] = useState<Visit>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [status, say] = useStatus();
+  const sound = useVillageSound();
 
   useEffect((): (() => void) => {
     const controller = new AbortController();
@@ -154,7 +156,14 @@ const VillageScreen = () => {
           <h1>{title}</h1>
         </div>
       )}
-      {world && village && <Fab world={world} onSay={say} />}
+      {world && village && (
+        <Fab
+          world={world}
+          onSay={say}
+          carolOn={sound.carolOn}
+          onToggleCarol={sound.toggleCarol}
+        />
+      )}
       {visit.status === 'appOnly' && <AppOnlyNotice />}
       <JoinDialog
         open={visit.status === 'consenting'}
@@ -194,6 +203,7 @@ const VillageScreen = () => {
           village={visit.status === 'owner' ? visit.village : null}
           status={status}
           say={say}
+          playSound={sound.play}
           onVillage={(next): void => {
             if (visit.status === 'creating')
               void navigate(`/village/${next.villageId}`, { replace: true });
@@ -209,6 +219,7 @@ const VillageScreen = () => {
           memberId={visit.memberId}
           status={status}
           say={say}
+          playSound={sound.play}
           onVillage={(next): void => setVisit({ ...visit, village: next })}
         />
       )}

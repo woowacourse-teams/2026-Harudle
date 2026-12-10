@@ -93,6 +93,27 @@ const placeSnowman = async (page: Page): Promise<void> => {
 
 const drawing = /산타가 네컷만화를 그리고 있어요|네컷만화를 다 그렸어요/;
 
+// 오르골은 오실레이터로 합성한다. 장면의 종이 소리는 버퍼를 재생하므로 오실레이터만 센다.
+const countTones = async (page: Page): Promise<void> =>
+  page.addInitScript((): void => {
+    const original = AudioScheduledSourceNode.prototype.start;
+    let count = 0;
+    Reflect.set(window, '__tones', (): number => count);
+    AudioScheduledSourceNode.prototype.start = function start(
+      this: AudioScheduledSourceNode,
+      when?: number,
+    ): void {
+      if (this instanceof OscillatorNode) count += 1;
+      original.call(this, when);
+    };
+  });
+
+const tones = async (page: Page): Promise<number> =>
+  page.evaluate((): number => {
+    const read: unknown = Reflect.get(window, '__tones');
+    return typeof read === 'function' ? Number(read()) : 0;
+  });
+
 test.describe('산타마을', () => {
   test.setTimeout(180_000);
   test.use({ viewport: { width: 390, height: 800 } });
@@ -223,6 +244,45 @@ test.describe('산타마을', () => {
       await viewButton.click();
       await expect(page.getByText(notice)).toBeVisible();
     }
+  });
+
+  test('오르골 캐롤 단추는 꺼진 채로 시작하고, 누르면 켜지며 캐롤을 예약한다', async ({
+    page,
+  }) => {
+    await countTones(page);
+    await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(page);
+
+    const carol = page.getByRole('button', { name: '오르골 캐롤' });
+    await expect(carol).toHaveAttribute('aria-pressed', 'false');
+    expect(await tones(page)).toBe(0);
+
+    await carol.click();
+    await expect(carol).toHaveAttribute('aria-pressed', 'true');
+    await expect
+      .poll(async (): Promise<number> => tones(page))
+      .toBeGreaterThan(0);
+  });
+
+  test('켜 둔 캐롤은 다시 들어오면 켜진 모양이고, 화면을 한 번 누르면 예약한다', async ({
+    page,
+  }) => {
+    await countTones(page);
+    await page.goto(`/village/${FRIEND_VILLAGE_ID}`);
+    await villageBuilt(page);
+    await page.getByRole('button', { name: '오르골 캐롤' }).click();
+
+    await page.reload();
+    await villageBuilt(page);
+    const carol = page.getByRole('button', { name: '오르골 캐롤' });
+    await expect(carol).toHaveAttribute('aria-pressed', 'true');
+    // 브라우저는 누르기 전에는 소리를 막으므로 그 전에는 예약하지 않는다.
+    expect(await tones(page)).toBe(0);
+
+    await page.mouse.click(40, 400);
+    await expect
+      .poll(async (): Promise<number> => tones(page))
+      .toBeGreaterThan(0);
   });
 
   test.describe('로그인한 친구', () => {

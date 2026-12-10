@@ -11,6 +11,7 @@ import { SANTA_VILLAGE_COPY } from './copy';
 import { creatingState, ownerReducer } from './flow/ownerFlow';
 import { PIECE_CATALOG, type VillageWorld } from './scene/engine/village';
 import { daysUntil } from './session';
+import type { SoundEffect } from './sound/villageSound';
 import Comic, { comicSeed } from './ui/Comic';
 import CreatePanel from './ui/CreatePanel';
 import {
@@ -39,6 +40,7 @@ interface OwnerViewProps {
   readonly village: Village | null;
   readonly status: string;
   readonly say: (text: string) => void;
+  readonly playSound: (effect: SoundEffect) => void;
   readonly onVillage: (village: Village) => void;
 }
 
@@ -48,6 +50,7 @@ const OwnerView = ({
   village,
   status,
   say,
+  playSound,
   onVillage,
 }: OwnerViewProps) => {
   const [state, dispatch] = useReducer(ownerReducer, village, (initial) =>
@@ -111,9 +114,15 @@ const OwnerView = ({
     );
   }, [world, village, newCount, letterCount]);
 
+  // 편지함은 둘러보는 중에만 열린다. 열린 편지함을 여는 순간에만 봉인 뜯는 소리를 낸다.
+  const unsealable =
+    state.step === 'viewing' &&
+    mailbox?.opened === true &&
+    mailbox.letters.length > 0;
   useEffect((): void => {
     setHandlers({
       onMainTap: (): void => {
+        if (unsealable) playSound('unseal');
         setLetterId(null);
         loadMailbox();
         dispatch({ type: 'openMailbox' });
@@ -122,7 +131,7 @@ const OwnerView = ({
       onSelect: (selection): void => dispatch({ type: 'select', selection }),
       onChange: (): void => dispatch({ type: 'changed' }),
     });
-  }, [setHandlers, loadMailbox]);
+  }, [setHandlers, loadMailbox, unsealable, playSound]);
 
   const create = (): void => {
     if (state.step !== 'creating') return;
