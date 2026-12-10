@@ -18,6 +18,17 @@ const comic = { generationId: 'g-1', title: '첫눈', imageUrl: '/comic.jpg' };
 const run = (...events: FriendEvent[]): FriendState =>
   events.reduce(friendReducer, INITIAL_FRIEND_STATE);
 
+// 동의 완료는 가입 창이 들고 있던 바로 그 글에만 이어진다.
+const agreeTo = (state: FriendState, at: number): FriendEvent => {
+  if (state.step !== 'joining') throw new Error('가입 창이 아니에요.');
+  return {
+    type: 'termsAccepted',
+    draft: state.draft,
+    idempotencyKey: 'key-3',
+    at,
+  };
+};
+
 const writeAndSubmit = (loggedIn: boolean): FriendEvent[] => [
   { type: 'write', draft: { senderName: '', story: '', idempotencyKey: null } },
   { type: 'submit', text, loggedIn, idempotencyKey: 'key-1', at: 1 },
@@ -167,18 +178,36 @@ describe('친구 편지 흐름', () => {
   it('로그인한 친구에게 약관 동의가 필요하면 쓴 글을 지닌 채 가입 창으로 가고, 동의하면 다시 그린다', () => {
     const joining = run(...writeAndSubmit(true), { type: 'termsRequired' });
     expect(joining).toEqual({ step: 'joining', draft });
-    expect(
-      friendReducer(joining, {
-        type: 'resume',
-        draft,
-        idempotencyKey: 'key-3',
-        at: 2,
-      }),
-    ).toMatchObject({
+    expect(friendReducer(joining, agreeTo(joining, 2))).toMatchObject({
       step: 'making',
       draft,
       comic: { status: 'requesting' },
     });
+  });
+
+  it('동의를 기다리는 사이 편지지를 닫았으면 늦게 끝난 동의로 그리지 않는다', () => {
+    const joining = run(...writeAndSubmit(true), { type: 'termsRequired' });
+    const agreed = agreeTo(joining, 2);
+    const closed = run(
+      ...writeAndSubmit(true),
+      { type: 'termsRequired' },
+      { type: 'backToWriting' },
+      { type: 'closeSheet' },
+    );
+    expect(friendReducer(closed, agreed)).toEqual({ step: 'browsing' });
+
+    // 글을 고쳐 다시 가입 창에 왔으면 앞선 동의는 새 글을 그리지 않는다.
+    const rejoined = friendReducer(
+      friendReducer(friendReducer(joining, { type: 'backToWriting' }), {
+        type: 'submit',
+        text,
+        loggedIn: true,
+        idempotencyKey: 'key-4',
+        at: 3,
+      }),
+      { type: 'termsRequired' },
+    );
+    expect(friendReducer(rejoined, agreed)).toBe(rejoined);
   });
 
   it('오늘 횟수를 다 쓴 채 로그인하고 돌아오면 쓴 글을 지닌 채 안내한다', () => {

@@ -440,7 +440,7 @@ const FriendView = ({
             acceptRequiredTerms()
               .then((): void =>
                 dispatch({
-                  type: 'resume',
+                  type: 'termsAccepted',
                   draft,
                   idempotencyKey: crypto.randomUUID(),
                   at: Date.now(),

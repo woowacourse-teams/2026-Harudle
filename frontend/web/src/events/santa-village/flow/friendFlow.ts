@@ -84,6 +84,13 @@ export type FriendEvent =
       readonly idempotencyKey: string;
       readonly at: number;
     }
+  // 가입 창에서 약관 동의를 요청한 글이다. 동의가 끝났을 때 아직 그 글의 가입 창이면 그린다.
+  | {
+      readonly type: 'termsAccepted';
+      readonly draft: Draft;
+      readonly idempotencyKey: string;
+      readonly at: number;
+    }
   | { readonly type: 'generationAccepted'; readonly generationId: string }
   | { readonly type: 'generationSucceeded'; readonly comic: FinishedComic }
   | { readonly type: 'generationFailed'; readonly message: string }
@@ -170,9 +177,14 @@ export const friendReducer = (
       return state.step === 'joining'
         ? { step: 'writing', draft: state.draft, error: null }
         : state;
-    // 로그인하고 돌아왔거나, 로그인한 채로 가입 창에서 약관에 동의했다.
+    // 로그인하고 돌아왔다.
     case 'resume':
-      return state.step === 'browsing' || state.step === 'joining'
+      return state.step === 'browsing'
+        ? startMaking(event.draft, event.idempotencyKey, event.at)
+        : state;
+    // 동의를 기다리는 사이 글로 돌아갔거나 편지지를 닫았으면 늦게 끝난 동의로 그리지 않는다.
+    case 'termsAccepted':
+      return state.step === 'joining' && state.draft === event.draft
         ? startMaking(event.draft, event.idempotencyKey, event.at)
         : state;
     case 'generationAccepted':
