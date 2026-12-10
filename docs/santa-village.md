@@ -73,9 +73,12 @@ interface VillagePiece {
   size: PieceSize;
   placement: Placement;
 }
+
+// 주인이 옮긴 처음 조각. key는 ^[a-z][a-z0-9-]{0,23}$
+interface SceneryPiece { key: string; placement: Placement }
 ```
 
-기본 풍경(집, 가로등, 울타리 같은 처음 조각)은 서버에 저장하지 않는다. FE가 고정 배치로 그린다.
+처음 조각(기본 풍경: 집, 가로등, 울타리, 산타, 썰매, 표지판, 전나무, 눈 더미)이 무엇이고 기본 자리가 어디인지는 FE만 안다. 서버는 주인이 옮긴 조각의 자리만 조각 열쇠(`key`)별로 저장하고, 어떤 열쇠가 실제 조각인지는 따지지 않는다. FE는 `scenery`에 없는 열쇠의 조각을 기본 자리에 그리고, 모르는 열쇠는 무시한다. FE가 쓰는 열쇠는 `cabin-1`, `workshop`, `cottage`, `cabin-2`, `lamp-1`, `lamp-2`, `sign`, `santa`, `sleigh`, `fence`, `fir-1`, `fir-2`, `fir-3`, `drift-1`, `drift-2`다. 편지가 모이는 곳은 지금처럼 자리가 고정이고 `main.yaw`로 방향만 돌린다.
 
 ### 마을 보기 (공개)
 
@@ -89,19 +92,22 @@ interface VillagePiece {
   "ownerNickname": "연준",
   "main": { "kind": "teddy", "look": { "main": "#a8703f" }, "yaw": 0.22 },
   "pieces": [ { "letterId": "…", "senderName": "유나", "kind": "snowman", "look": {}, "size": "MEDIUM", "placement": { "x": -8, "z": -1.5, "yaw": 0 } } ],
+  "scenery": [ { "key": "fence", "placement": { "x": -8.2, "z": 0.6, "yaw": 0.4 } } ],
   "letterCount": 4,
   "opensAt": "2026-12-25T00:00:00+09:00",
   "closesAt": "2026-12-26T00:00:00+09:00"
 }
 ```
 
-없으면 404 `SANTA_VILLAGE_NOT_FOUND`. 주인의 공개 닉네임이 아직 없으면 `ownerNickname`은 `null`이다.
+없으면 404 `SANTA_VILLAGE_NOT_FOUND`. 주인의 공개 닉네임이 아직 없으면 `ownerNickname`은 `null`이다. `scenery`는 항상 있고 `key` 오름차순이다. 주인이 처음 조각을 옮긴 적이 없으면 빈 배열이다.
 
 ### 내 마을 (주인)
 
 - `GET /api/v1/santa-villages/me`: 위와 같은 모양. 없으면 404 `SANTA_VILLAGE_NOT_FOUND`.
 - `POST /api/v1/santa-villages`: 본문 `{ "main": MainPiece }`. 201과 마을을 돌려준다. 이미 있으면 409 `SANTA_VILLAGE_ALREADY_EXISTS`. 한 회원에 마을 하나다.
-- `PATCH /api/v1/santa-villages/me`: 본문 `{ "main"?: MainPiece, "placements"?: [{ "letterId", "placement" }] }`. 편지가 모이는 곳을 바꾸거나 친구 조각을 옮긴다. 200과 바뀐 마을을 돌려준다. 다른 마을의 `letterId`나 친구가 일기를 지운 편지가 섞이면 400 `SANTA_VILLAGE_LETTER_NOT_FOUND`이고 아무것도 바꾸지 않는다.
+- `PATCH /api/v1/santa-villages/me`: 본문 `{ "main"?: MainPiece, "placements"?: [{ "letterId", "placement" }], "scenery"?: SceneryPiece[] }`. 편지가 모이는 곳을 바꾸거나 친구 조각과 처음 조각을 옮긴다. 200과 바뀐 마을(`scenery` 포함)을 돌려준다. 세 값을 한 트랜잭션으로 모두 적용하거나 모두 적용하지 않는다. 다른 마을의 `letterId`나 친구가 일기를 지운 편지가 섞이면 400 `SANTA_VILLAGE_LETTER_NOT_FOUND`이고 아무것도 바꾸지 않는다.
+  - `scenery`는 보낸 `key`의 자리만 저장한다. 있으면 덮어쓰고 없으면 새로 두며, 보내지 않은 `key`는 그대로 둔다. 같은 `key`가 여러 번 오면 마지막 것을 쓴다. 저장한 `key`를 지우는 요청은 없다.
+  - 한 요청의 `scenery`는 32개 이하이고, 저장한 뒤 한 마을의 서로 다른 `key`도 32개 이하다. `key` 형식, `placement` 범위(친구 조각과 같은 `Placement` 규칙), 개수를 어기면 400 `VALIDATION_ERROR`이고 아무것도 바꾸지 않는다.
 
 ### 편지 보내기 (친구)
 
@@ -192,7 +198,7 @@ bash deploy/scripts/santa_village_photo_lifecycle.sh <bucket> --apply
 
 ## 저장 구조 (BE)
 
-- `santa_villages`: `id`, `owner_user_id`(UNIQUE, users FK, 삭제 시 함께 삭제), `main_kind`, `main_look`(jsonb), `main_yaw`, `created_at`, `updated_at`.
+- `santa_villages`: `id`, `owner_user_id`(UNIQUE, users FK, 삭제 시 함께 삭제), `main_kind`, `main_look`(jsonb), `main_yaw`, `scenery`(jsonb, 기본값 `{}`), `created_at`, `updated_at`. `scenery`는 V58에서 더한 열이고 `{ "fence": { "x": -8.2, "z": 0.6, "yaw": 0.4 } }`처럼 조각 열쇠 → 자리인 객체다. 그 전에 만든 마을은 `{}`라서 모든 처음 조각이 기본 자리에 보인다.
 - `santa_village_letters`: `id`, `village_id`(FK, 함께 삭제), `sender_user_id`(users FK, 함께 삭제), `sender_name`, `generation_id`(UNIQUE), `diary_id`(diaries FK, 탈퇴로 일기 행이 지워질 때 함께 삭제), `piece_kind`, `piece_look`(jsonb), `piece_size`, `x`, `z`, `yaw`, `seen_at`, `created_at`.
 - 회원 탈퇴 시 FK로 함께 지워지므로 탈퇴 코드를 고치지 않는다. 일기를 지울 때는 `diaries.deleted_at`만 채워지고 행이 남아 FK가 동작하지 않는다. 그래서 편지 조회 쿼리가 `deleted_at`이 비어 있는 일기의 편지만 읽는다.
 
@@ -201,7 +207,7 @@ bash deploy/scripts/santa_village_photo_lifecycle.sh <bucket> --apply
 - BE 코드는 `com.harudle.event.santavillage` 패키지에만 둔다. 산타마을 오류 코드와 처리기도 이 패키지(`SantaVillageError`, `SantaVillageExceptionHandler`)에 두어 공용 `ErrorType`과 `GlobalExceptionHandler`는 바꾸지 않는다. 공용 코드에는 `ProblemDetailFactory`에 코드를 직접 받는 생성 메서드 하나만 더한다. 그래서 Swagger 오류 예시에는 공용 오류(검증, 인증)만 나오고, 산타마을 오류 코드는 이 문서가 기준이다. 생성, 닉네임, 이미지 주소는 기존 읽기 전용 포트를 호출한다. 링크 미리보기의 공개 도메인은 기존 `FeedUrlProperties`에서 읽는다. 차단 여부는 `BlockInteractionPolicy.lockAndIsBlocked`로 확인한다. 다른 접촉 쓰기와 같이 회원 쌍을 트랜잭션 동안 잠그고, 차단 기록은 바꾸지 않는다. 사진 저장소는 기존 `s3Client`, `s3Presigner`, `S3StorageProperties` 빈을 받아 쓰기만 하고 제품 저장소 클래스는 바꾸지 않는다.
 - FE 코드는 `frontend/web/src/events/santa-village/`에만 둔다. 제품 코드는 라우트 등록, MSW 등록, `three` 의존성, 로그인 뒤 돌아갈 경로만 건드린다.
 - Nginx는 `frontend/nginx/default.conf`에 "산타마을 이벤트 전용" 블록만 더한다.
-- 이벤트가 끝나면 두 폴더, 마이그레이션 테이블과 Nginx의 산타마을 블록을 지우는 것으로 정리한다.
+- 이벤트가 끝나면 두 폴더, 마이그레이션 테이블과 Nginx의 산타마을 블록을 지우는 것으로 정리한다. `scenery` 열은 `santa_villages`를 지울 때 함께 지워지므로 따로 정리하지 않는다.
 - 사진 수명 주기 규칙은 이벤트 뒤에도 남아 있어도 해가 없다. 지우려면 같은 방식으로 현재 설정을 읽어 `santa-village-photos-expire-1d`만 빼고 쓴다. 두 스크립트(`santa_village_photo_lifecycle.sh`, `test_santa_village_photo_lifecycle.sh`)도 함께 지운다.
 
 ## 열린 질문

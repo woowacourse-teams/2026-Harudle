@@ -2,6 +2,7 @@ package com.harudle.event.santavillage.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.harudle.event.santavillage.domain.Scenery;
 import com.harudle.event.santavillage.service.dto.SantaVillageView;
 import java.net.URI;
 import java.util.List;
@@ -43,6 +44,7 @@ class SantaVillagePreviewHtmlTest {
     }
 
     private static SantaVillageView village(String nickname, int letterCount) {
-        return new SantaVillageView(UUID.randomUUID(), nickname, null, List.of(), letterCount, null, null);
+        return new SantaVillageView(UUID.randomUUID(), nickname, null, List.of(), Scenery.empty(), letterCount, null,
+                null);
     }
 }

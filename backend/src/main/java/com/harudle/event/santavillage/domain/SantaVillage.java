@@ -35,6 +35,10 @@ public class SantaVillage {
     @Column(name = "main_yaw", nullable = false)
     private double mainYaw;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "scenery", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Placement> scenery;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -51,6 +55,7 @@ public class SantaVillage {
         village.id = UUID.randomUUID();
         village.ownerUserId = ownerUserId;
         village.changeMain(main);
+        village.scenery = Map.of();
         return village;
     }
 
@@ -62,6 +67,14 @@ public class SantaVillage {
 
     public MainPiece main() {
         return new MainPiece(mainKind, new Look(mainLook), mainYaw);
+    }
+
+    public void moveScenery(Scenery moved) {
+        this.scenery = scenery().merge(moved).placements();
+    }
+
+    public Scenery scenery() {
+        return new Scenery(scenery);
     }
 
     public UUID getId() {

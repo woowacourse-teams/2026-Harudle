@@ -12,6 +12,7 @@ import com.harudle.support.MockMvcIntegrationTest;
 import io.restassured.http.ContentType;
 import io.restassured.module.mockmvc.RestAssuredMockMvc;
 import io.restassured.module.mockmvc.response.MockMvcResponse;
+import jakarta.persistence.EntityManager;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -23,6 +24,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +60,7 @@ class SantaVillageApiIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AccessTokenService accessTokens;
+    @Autowired private EntityManager entityManager;
     @MockitoBean private ImageUrlProvider images;
     @TestBean(name = "serviceClock") private Clock serviceClock;
 
@@ -250,6 +254,104 @@ class SantaVillageApiIntegrationTest {
         var unchanged = get(owner, VILLAGES + "/me");
         assertThat(unchanged.jsonPath().getString("main.kind")).isEqualTo("santa");
         assertThat(unchanged.jsonPath().getDouble("pieces[0].placement.x")).isEqualTo(30.0);
+    }
+
+    @Test
+    @DisplayName("주인이 옮긴 처음 조각만 열쇠 순서로 저장되고, 다른 열쇠를 옮겨도 앞의 자리가 남고 같은 열쇠는 덮어쓴다")
+    void ownerMovesStarterPiecesAndFriendsSeeThem() {
+        UUID owner = member();
+        var created = post(owner, VILLAGES, TEDDY);
+        String villageId = created.jsonPath().getString("villageId");
+        String otherVillageId = village(member());
+        assertThat(created.jsonPath().getList("scenery")).isEmpty();
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getList("scenery"))
+                .isEmpty();
+        assertThat(get(owner, VILLAGES + "/me").jsonPath().getList("scenery")).isEmpty();
+
+        var moved = patch(owner, """
+                {"scenery": [{"key": "fence", "placement": {"x": -8.2, "z": 0.6, "yaw": 0.4}}]}
+                """);
+        assertThat(moved.statusCode()).isEqualTo(200);
+        assertScenery(moved, "fence", -8.2, 0.6, 0.4);
+        reloadFromDatabase();
+        assertScenery(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId), "fence", -8.2, 0.6, 0.4);
+
+        patch(owner, """
+                {"scenery": [{"key": "sign", "placement": {"x": 3, "z": -2, "yaw": -1.0}}]}
+                """);
+        patch(owner, """
+                {"scenery": [{"key": "fence", "placement": {"x": 1, "z": 1, "yaw": 0}},
+                             {"key": "fence", "placement": {"x": 5, "z": -5, "yaw": 1.5}}]}
+                """);
+        reloadFromDatabase();
+        var visited = RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId);
+        assertThat(visited.jsonPath().getList("scenery.key")).containsExactly("fence", "sign");
+        assertThat(visited.jsonPath().getDouble("scenery[0].placement.x")).isEqualTo(5.0);
+        assertThat(visited.jsonPath().getDouble("scenery[0].placement.z")).isEqualTo(-5.0);
+        assertThat(visited.jsonPath().getDouble("scenery[0].placement.yaw")).isEqualTo(1.5);
+        assertThat(visited.jsonPath().getDouble("scenery[1].placement.x")).isEqualTo(3.0);
+        assertThat(get(owner, VILLAGES + "/me").jsonPath().getList("scenery.key")).containsExactly("fence", "sign");
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + otherVillageId).jsonPath().getList("scenery"))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("잘못된 열쇠, 마을 밖 자리, 33개의 조각과 함께 보낸 잘못된 편집은 400이고 아무것도 바꾸지 않는다")
+    void rejectsInvalidSceneryWithoutChangingAnything() {
+        UUID owner = member();
+        String villageId = village(owner);
+        UUID friend = member();
+        String foreignLetterId = post(friend, letters(village(member())), letter("유나", comic(friend, "SUCCEEDED"),
+                "dog", 0)).jsonPath().getString("letterId");
+        patch(owner, """
+                {"scenery": [{"key": "fence", "placement": {"x": -8.2, "z": 0.6, "yaw": 0.4}}]}
+                """);
+
+        for (String scenery : new String[] {
+                "[{\"key\": \"Fence\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 0}}]",
+                "[{\"key\": \"fir_1\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 0}}]",
+                "[{\"key\": \"fence\", \"placement\": {\"x\": 36.5, \"z\": 0, \"yaw\": 0}}]",
+                "[{\"key\": \"fence\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 3.2}}]",
+                "[{\"key\": \"fence\"}]",
+                "[null]",
+                sceneryOf("piece-", 33)}) {
+            assertError(patch(owner, "{\"main\": {\"kind\": \"tree\", \"look\": {}, \"yaw\": 0}, \"scenery\": %s}"
+                    .formatted(scenery)), 400, "VALIDATION_ERROR");
+        }
+        assertError(patch(owner, """
+                {"scenery": [{"key": "sign", "placement": {"x": 0, "z": 0, "yaw": 0}}],
+                 "placements": [{"letterId": "%s", "placement": {"x": 0, "z": 0, "yaw": 0}}]}
+                """.formatted(foreignLetterId)), 400, "SANTA_VILLAGE_LETTER_NOT_FOUND");
+        assertError(patch(owner, """
+                {"scenery": [{"key": "sign", "placement": {"x": 0, "z": 0, "yaw": 0}}],
+                 "placements": [{"letterId": "%s", "placement": {"x": 99, "z": 0, "yaw": 0}}]}
+                """.formatted(foreignLetterId)), 400, "VALIDATION_ERROR");
+
+        var unchanged = get(owner, VILLAGES + "/me");
+        assertThat(unchanged.jsonPath().getString("main.kind")).isEqualTo("teddy");
+        assertScenery(unchanged, "fence", -8.2, 0.6, 0.4);
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getList("scenery.key"))
+                .containsExactly("fence");
+    }
+
+    @Test
+    @DisplayName("저장한 조각과 합쳐 서로 다른 조각이 33개가 되면 400이고 함께 보낸 편집도 바꾸지 않는다")
+    void rejectsSceneryBeyondThirtyTwoDistinctPieces() {
+        UUID owner = member();
+        village(owner);
+        assertThat(patch(owner, "{\"scenery\": %s}".formatted(sceneryOf("piece-", 31))).statusCode())
+                .isEqualTo(200);
+        assertThat(patch(owner, "{\"scenery\": %s}".formatted(sceneryOf("piece-", 32))).jsonPath()
+                .getList("scenery")).hasSize(32);
+
+        assertError(patch(owner, """
+                {"main": {"kind": "tree", "look": {}, "yaw": 0},
+                 "scenery": [{"key": "fence", "placement": {"x": 0, "z": 0, "yaw": 0}}]}
+                """), 400, "VALIDATION_ERROR");
+
+        var unchanged = get(owner, VILLAGES + "/me");
+        assertThat(unchanged.jsonPath().getString("main.kind")).isEqualTo("teddy");
+        assertThat(unchanged.jsonPath().getList("scenery.key")).hasSize(32).doesNotContain("fence");
     }
 
     @Test
@@ -515,6 +617,26 @@ class SantaVillageApiIntegrationTest {
 
     private String bearer(UUID actor) {
         return "Bearer " + accessTokens.issue(actor, UUID.randomUUID(), Instant.now()).accessToken();
+    }
+
+    private static String sceneryOf(String keyPrefix, int count) {
+        return IntStream.range(0, count)
+                .mapToObj(index -> "{\"key\": \"%s%d\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 0}}"
+                        .formatted(keyPrefix, index))
+                .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    private static void assertScenery(MockMvcResponse response, String key, double x, double z, double yaw) {
+        assertThat(response.jsonPath().getList("scenery.key")).containsExactly(key);
+        assertThat(response.jsonPath().getDouble("scenery[0].placement.x")).isEqualTo(x);
+        assertThat(response.jsonPath().getDouble("scenery[0].placement.z")).isEqualTo(z);
+        assertThat(response.jsonPath().getDouble("scenery[0].placement.yaw")).isEqualTo(yaw);
+    }
+
+    // 테스트 트랜잭션 하나에서 요청이 이어지므로, 다음 요청이 DB에 저장된 값을 읽게 영속성 컨텍스트를 비운다.
+    private void reloadFromDatabase() {
+        entityManager.flush();
+        entityManager.clear();
     }
 
     private static void assertError(MockMvcResponse response, int status, String code) {

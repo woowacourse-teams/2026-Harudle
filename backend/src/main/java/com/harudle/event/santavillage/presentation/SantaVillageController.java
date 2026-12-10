@@ -82,7 +82,8 @@ class SantaVillageController {
 
     @Operation(
             summary = "내 산타마을 편집",
-            description = "편지가 모이는 곳을 바꾸거나 친구 조각을 옮깁니다. 친구 조각은 지울 수 없습니다."
+            description = "편지가 모이는 곳을 바꾸거나 친구 조각과 처음 조각을 옮깁니다. 친구 조각은 지울 수 없습니다. "
+                    + "처음 조각은 보낸 열쇠의 자리만 덮어쓰고 보내지 않은 열쇠는 그대로 둡니다."
     )
     @ApiErrorResponses({ErrorType.VALIDATION_ERROR, ErrorType.UNAUTHORIZED})
     @PatchMapping("/me")
@@ -93,7 +94,8 @@ class SantaVillageController {
         return villageService.updateMine(
                 authenticatedUserIdResolver.resolve(authentication),
                 request.main(),
-                request.placementsByLetter()
+                request.placementsByLetter(),
+                request.movedScenery()
         );
     }
 
