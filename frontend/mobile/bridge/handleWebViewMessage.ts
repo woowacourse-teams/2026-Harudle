@@ -1,5 +1,6 @@
 import type { WebViewMessageEvent } from 'react-native-webview';
 import { handleImageAction, type ImageActionResult } from './imageActions';
+import { handleShareAction, type ShareResult } from './shareActions';
 import {
   handlePushMessage,
   type PushRegistrationResult,
@@ -27,6 +28,7 @@ export const handleWebViewMessage = async (
   onAppleSignInResult: (result: AppleSignInResult) => void,
   onImageResult: (result: ImageActionResult) => void,
   onPushResult: (result: PushRegistrationResult) => void,
+  onShareResult: (result: ShareResult) => void,
   webOrigin: string,
 ): Promise<void> => {
   let message: unknown;
@@ -63,6 +65,17 @@ export const handleWebViewMessage = async (
       }
       const result = await handleImageAction(message);
       if (result) onImageResult(result);
+      return;
+    }
+    case 'share.open': {
+      try {
+        if (new URL(event.nativeEvent.url).origin !== webOrigin)
+          return;
+      } catch {
+        return;
+      }
+      const result = await handleShareAction(message);
+      if (result) onShareResult(result);
       return;
     }
     case 'auth.apple.signIn': {
