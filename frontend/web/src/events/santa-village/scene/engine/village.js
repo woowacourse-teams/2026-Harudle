@@ -845,8 +845,11 @@ function build(host, events, on, removeListeners) {
     // 처음부터 겹쳐 있던 조각은 멀어지는 쪽으로는 움직일 수 있다.
     const fine = ([nx, nz]) => pieces.every((q) => { if (q === p) return true; const need = body(p) + body(q), dn = Math.hypot(nx - q.x, nz - q.z); return dn >= need || dn >= Math.hypot(p.x - q.x, p.z - q.z); });
     const spot = [clampArea(x, z), clearSpot(p, x, z), clampArea(x, p.z), clampArea(p.x, z)].find((c) => c && fine(c));
-    if (!spot) return;
-    [p.x, p.z] = spot;
+    if (spot) placeAt(p, spot[0], spot[1]);
+  }
+  // 겹침을 따지지 않고 그 자리에 둔다. 서버에 저장된 배치를 되살릴 때 쓴다
+  function placeAt(p, x, z) {
+    p.x = x; p.z = z;
     p.h.group.position.set(p.x, 0.02 + (p.z - H.bounds.z0) * 0.0006, p.z); p.h.x = p.x; p.h.z = p.z;
     syncLight(p);
   }
@@ -1104,7 +1107,8 @@ function build(host, events, on, removeListeners) {
     for (const v of list) {
       const p = pieces.find((q) => q.letter && q.id === v.id);
       if (!p) { const q = addPiece(letterPiece(v)); H.fold(q.h, up, ready ? 0 : 0.3 + Math.random() * 0.5); continue; }
-      if (p.x !== v.placement.x || p.z !== v.placement.z) moveTo(p, v.placement.x, v.placement.z);
+      // 자리를 맞바꾼 배치를 하나씩 되돌리면 아직 비키지 않은 조각과 겹친다. 겹침을 피해 밀어내면 서버에 없던 자리가 남는다
+      if (p.x !== v.placement.x || p.z !== v.placement.z) placeAt(p, v.placement.x, v.placement.z);
       p.h.group.rotation.y = v.placement.yaw; syncLight(p);
     }
     applyMood();
