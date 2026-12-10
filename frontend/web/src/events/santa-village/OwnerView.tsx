@@ -21,7 +21,7 @@ import {
   glassButtonStyle,
   statusStyle,
 } from './ui/dock';
-import { canvasToBlob } from './ui/savePhoto';
+import { canvasToBlob, photoSaveFailure } from './ui/savePhoto';
 import LetterCard from './ui/LetterCard';
 import MailboxDialog from './ui/MailboxDialog';
 import { bigButton, PaperCanvas } from './ui/paper';
@@ -186,11 +186,13 @@ const OwnerView = ({
       cta: COPY.share.story.cta(letterCount),
       letterCount,
     });
-    void canvasToBlob(canvas).then((blob): void =>
-      dispatch({
-        type: 'openShare',
-        shot: { blob, url: URL.createObjectURL(blob) },
-      }),
+    canvasToBlob(canvas).then(
+      (blob): void =>
+        dispatch({
+          type: 'openShare',
+          shot: { blob, url: URL.createObjectURL(blob) },
+        }),
+      (error: unknown): void => say(photoSaveFailure(error)),
     );
   };
 
