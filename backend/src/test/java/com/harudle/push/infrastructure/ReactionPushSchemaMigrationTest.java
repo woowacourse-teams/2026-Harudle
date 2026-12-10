@@ -119,6 +119,80 @@ class ReactionPushSchemaMigrationTest {
                 feed)).isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("V54~V56은 기존 관계와 피드 작업을 보존하며 팔로우 필드 조합과 탈퇴 정리를 적용한다")
+    void upgradesExistingJobsAndEnforcesFollowTargetShape() {
+        flyway("53").clean();
+        flyway("53").migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(POSTGRESQL.getJdbcUrl(),
+                POSTGRESQL.getUsername(), POSTGRESQL.getPassword()));
+        UUID author = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        UUID follower = UUID.randomUUID();
+        UUID diary = UUID.randomUUID();
+        UUID feed = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        UUID registration = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, name) VALUES (?, '작성자'), (?, '수신자'), (?, '팔로워')",
+                author, recipient, follower);
+        jdbc.update("INSERT INTO diaries (id, user_id, diary_date, source_text) VALUES (?, ?, CURRENT_DATE, '일기')",
+                diary, author);
+        jdbc.update("INSERT INTO feeds (id, diary_id, category_id) VALUES (?, ?, "
+                + "(SELECT id FROM categories WHERE name = '일상'))", feed, diary);
+        jdbc.update("INSERT INTO auth_sessions (id, user_id) VALUES (?, ?)", session, recipient);
+        jdbc.update("""
+                INSERT INTO push_registrations (id, user_id, device_id, recipient_value, session_id)
+                VALUES (?, ?, ?, 'FID-1', ?)
+                """, registration, recipient, UUID.randomUUID(), session);
+        jdbc.update("INSERT INTO user_follows (follower_id, following_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+                follower, recipient);
+        UUID existing = legacyJob(jdbc, feed, recipient, registration);
+
+        assertThat(flyway("56").migrate().migrationsExecuted).isEqualTo(3);
+
+        assertThat(jdbc.queryForObject("SELECT event_id FROM user_follows WHERE follower_id = ?", UUID.class, follower))
+                .isNull();
+        assertThat(jdbc.queryForObject("SELECT feed_id FROM notification_outbox WHERE id = ?", UUID.class, existing))
+                .isEqualTo(feed);
+        UUID stillCompatible = legacyJob(jdbc, feed, recipient, registration);
+        assertThat(jdbc.queryForObject("SELECT event_type FROM notification_outbox WHERE id = ?", String.class,
+                stillCompatible)).isEqualTo("FEED_PUBLISHED");
+        assertThat(jdbc.queryForList("""
+                SELECT convalidated FROM pg_constraint
+                WHERE conname IN ('ck_notification_outbox_target', 'fk_notification_outbox_follow_actor')
+                """, Boolean.class)).containsExactly(true, true);
+        assertThat(jdbc.queryForObject("SELECT indisvalid FROM pg_index WHERE indexrelid = "
+                + "'idx_notification_outbox_follow_actor'::regclass", Boolean.class)).isTrue();
+
+        assertThatThrownBy(() -> targetJob(jdbc, "FOLLOW_CREATED", null, null, recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> targetJob(jdbc, "FOLLOW_CREATED", feed, follower, recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> targetJob(jdbc, "FOLLOW_CREATED", null, recipient, recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> targetJob(jdbc, "FOLLOW_CREATED", null, UUID.randomUUID(), recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> targetJob(jdbc, "COMMENT_CREATED", null, null, recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> targetJob(jdbc, "UNKNOWN", feed, null, recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        targetJob(jdbc, "FOLLOW_CREATED", null, follower, recipient, registration);
+        jdbc.update("DELETE FROM users WHERE id = ?", follower);
+
+        assertThat(jdbc.queryForList("SELECT id FROM notification_outbox", UUID.class))
+                .containsExactlyInAnyOrder(existing, stillCompatible);
+    }
+
+    private static void targetJob(JdbcTemplate jdbc, String type, UUID feed, UUID actor, UUID recipient,
+            UUID registration) {
+        jdbc.update("""
+                INSERT INTO notification_outbox
+                    (id, event_id, event_type, feed_id, follow_actor_user_id, recipient_user_id, push_registration_id)
+                VALUES (gen_random_uuid(), gen_random_uuid(), ?, ?, ?, ?, ?)
+                """, type, feed, actor, recipient, registration);
+    }
+
     private static UUID legacyJob(JdbcTemplate jdbc, UUID feed, UUID recipient, UUID registration) {
         UUID id = UUID.randomUUID();
         jdbc.update("""

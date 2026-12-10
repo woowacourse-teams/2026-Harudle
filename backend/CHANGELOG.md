@@ -4,6 +4,20 @@
 버전의 기준은 이 디렉토리의 `build.gradle`에 있는 `version`이며, Git 태그는 `backend-vX.Y.Z` 형식을 사용합니다.
 항목을 작성한 것만으로 배포가 완료된 것은 아닙니다. 배포 완료 여부와 커밋은 GitHub Release의 배포 기록에서 확인합니다.
 
+## 1.2.0
+
+### 주요 기능
+
+- 크리스마스 이벤트 산타마을 API를 추가합니다. 회원이 마을을 만들어 꾸미고, 친구가 네컷만화를 편지로 보내 마을에 조각을 놓으며, 주인은 12월 25일 0시(한국 시간)부터 편지함에서 만화를 봅니다.
+- 산타마을 링크의 공유 미리보기와 마을 사진 올리기를 추가합니다.
+- 새 팔로우가 생기면 상대 회원의 기기에 FCM 푸시를 보냅니다. `HARUDLE_PUSH_FOLLOW_ENABLED` 기본값은 꺼짐이며 `HARUDLE_PUSH_FCM_ENABLED`도 켜야 동작합니다.
+
+### 운영
+
+- 팔로우 푸시 작업을 위한 제약과 인덱스를 추가합니다(V54~V56).
+- 산타마을과 편지를 저장하는 `santa_villages`, `santa_village_letters` 테이블을 추가합니다(V57).
+- 산타마을 개봉과 마감 시각은 `HARUDLE_SANTA_VILLAGE_OPENS_AT`, `HARUDLE_SANTA_VILLAGE_CLOSES_AT`으로 바꿀 수 있습니다.
+
 ## 1.1.0
 
 ### 주요 기능
