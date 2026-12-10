@@ -125,8 +125,15 @@ export const SANTA_VILLAGE_COPY = {
   notice: { close: '닫기' },
   stopped: { heading: '편지를 보내지 못했어요' },
   limit: {
-    heading: '오늘은 네컷만화를 다 만들었어요',
-    description: '내일 다시 써 주세요.',
+    generation: {
+      heading: '오늘은 네컷만화를 다 만들었어요',
+      description: '내일 다시 써 주세요.',
+    },
+    dailyLetter: {
+      heading: '오늘은 이 마을에 편지를 보냈어요',
+      description:
+        '같은 마을에는 하루에 한 통만 보낼 수 있어요. 내일 다시 보내 주세요.',
+    },
     kept: '쓴 글은 내일까지 남겨 둘게요. 편지지를 다시 열면 이어서 쓸 수 있어요.',
   },
   leave: {
@@ -241,6 +248,8 @@ export const SANTA_VILLAGE_COPY = {
       SANTA_VILLAGE_COMIC_ALREADY_SENT:
         '이 네컷만화는 이미 다른 마을에 보냈어요. 새 이야기를 써 주세요.',
       SANTA_VILLAGE_BLOCKED: '지금은 이 마을에 편지를 보낼 수 없어요.',
+      SANTA_VILLAGE_DAILY_LETTER_LIMIT:
+        '같은 마을에는 하루에 한 통만 보낼 수 있어요. 내일 다시 보내 주세요.',
       VALIDATION_ERROR: '보낼 내용을 다시 확인해 주세요.',
     },
   },

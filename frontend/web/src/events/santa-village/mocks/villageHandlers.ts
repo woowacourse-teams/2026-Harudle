@@ -117,6 +117,19 @@ const mergeScenery = (
     .map(([key, placement]): SceneryPlacement => ({ key, placement }));
 };
 
+const seoulDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' });
+
+// 서버처럼 한국 시간 달력 하루로 센다.
+const sentToday = (village: MockVillage): boolean => {
+  const me = getMockCurrentUserProfile().id;
+  const today = seoulDay.format(new Date());
+  return village.letters.some(
+    (letter): boolean =>
+      letter.senderId === me &&
+      seoulDay.format(new Date(letter.createdAt)) === today,
+  );
+};
+
 const readJson = async (request: Request): Promise<unknown> =>
   request.json().catch((): null => null);
 
@@ -294,6 +307,8 @@ export const villageHandlers = [
         return failure(request, 409, SANTA_VILLAGE_ERROR.COMIC_ALREADY_SENT);
       if (Date.now() >= Date.parse(CLOSES_AT))
         return failure(request, 409, SANTA_VILLAGE_ERROR.CLOSED);
+      if (sentToday(village))
+        return failure(request, 409, SANTA_VILLAGE_ERROR.DAILY_LETTER_LIMIT);
       if (village.letters.length >= 300)
         return failure(request, 409, SANTA_VILLAGE_ERROR.FULL);
       const letterId = letterIdOf(1000 + village.letters.length);
@@ -308,6 +323,7 @@ export const villageHandlers = [
         generationId,
         createdAt: new Date().toISOString(),
         seen: false,
+        senderId: getMockCurrentUserProfile().id,
       });
       saveMockVillages();
       if (
@@ -318,6 +334,21 @@ export const villageHandlers = [
         return failure(request, 503, 'SERVICE_UNAVAILABLE');
       }
       return respond(letterId);
+    },
+  ),
+
+  http.get(
+    '/api/v1/santa-villages/:villageId/letter-allowance',
+    async ({ request, params }): Promise<Response> => {
+      await delay(150);
+      const denied = unauthorized(request);
+      if (denied) return denied;
+      if (scenarioIs(request, SANTA_VILLAGE_SCENARIOS.letterAllowanceFailure))
+        return failure(request, 503, 'SERVICE_UNAVAILABLE');
+      const village = findVillage(String(params.villageId));
+      return village
+        ? HttpResponse.json({ canSendToday: !sentToday(village) })
+        : failure(request, 404, SANTA_VILLAGE_ERROR.NOT_FOUND);
     },
   ),
 

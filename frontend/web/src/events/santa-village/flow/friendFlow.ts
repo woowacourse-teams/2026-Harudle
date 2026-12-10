@@ -30,6 +30,16 @@ export type PieceStep =
       readonly placement: Placement;
     };
 
+// generation은 오늘 만들 수 있는 만화를 다 쓴 것이고, dailyLetter는 오늘 이 마을에 이미 편지를 보낸 것이다.
+export type LimitReason = 'generation' | 'dailyLetter';
+
+// 두 이유가 겹치면 이 마을에 보낸 것을 알린다. remaining이 null이면 확인하지 못한 것이라 막지 않는다.
+export const limitOf = (
+  canSend: boolean,
+  remaining: number | null,
+): LimitReason | null =>
+  !canSend ? 'dailyLetter' : remaining === 0 ? 'generation' : null;
+
 export type FriendState =
   | { readonly step: 'browsing' }
   | {
@@ -63,8 +73,12 @@ export type FriendState =
     }
   // 다시 보내도 받아 주지 않는 오류로 편지 쓰기를 끝냈다.
   | { readonly step: 'stopped'; readonly message: string }
-  // 오늘 만들 수 있는 만화를 다 썼다. 쓰던 글이 있으면 내일까지 남긴다.
-  | { readonly step: 'limited'; readonly draft: Draft | null };
+  // 오늘은 더 쓸 수 없다. 쓰던 글이 있으면 내일까지 남긴다.
+  | {
+      readonly step: 'limited';
+      readonly reason: LimitReason;
+      readonly draft: Draft | null;
+    };
 
 export type FriendEvent =
   | { readonly type: 'write'; readonly draft: Draft }
@@ -104,7 +118,11 @@ export type FriendEvent =
       readonly message: string;
       readonly final: boolean;
     }
-  | { readonly type: 'limitReached'; readonly draft: Draft | null }
+  | {
+      readonly type: 'limitReached';
+      readonly reason: LimitReason;
+      readonly draft: Draft | null;
+    }
   | { readonly type: 'askCancel' }
   | { readonly type: 'keepMaking' }
   | { readonly type: 'cancel' }
@@ -258,9 +276,12 @@ export const friendReducer = (
           };
     case 'limitReached':
       if (state.step === 'browsing')
-        return { step: 'limited', draft: event.draft };
-      return state.step === 'making'
-        ? { step: 'limited', draft: state.draft }
+        return { step: 'limited', reason: event.reason, draft: event.draft };
+      if (state.step === 'making')
+        return { step: 'limited', reason: event.reason, draft: state.draft };
+      // 만화는 이미 그렸으므로 글을 남기지 않고 편지 쓰기를 끝낸다.
+      return state.step === 'sending'
+        ? { step: 'limited', reason: event.reason, draft: null }
         : state;
     case 'askCancel':
       return state.step === 'making'

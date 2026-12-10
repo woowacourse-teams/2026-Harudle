@@ -159,6 +159,11 @@ export interface VillagePatch {
   readonly scenery?: readonly SceneryPlacement[];
 }
 
+// 하루 한 통 제한만 따진다. 마감이나 300통 상한은 보내기에서 거절한다.
+export interface LetterAllowance {
+  readonly canSendToday: boolean;
+}
+
 // 앱이 사진첩에 저장할 수 있게 올린 마을 사진이다. 주소는 expiresAt까지만 열린다.
 export interface UploadedPhoto {
   readonly imageUrl: string;
@@ -175,6 +180,7 @@ export const SANTA_VILLAGE_ERROR = {
   FULL: 'SANTA_VILLAGE_FULL',
   COMIC_ALREADY_SENT: 'SANTA_VILLAGE_COMIC_ALREADY_SENT',
   BLOCKED: 'SANTA_VILLAGE_BLOCKED',
+  DAILY_LETTER_LIMIT: 'SANTA_VILLAGE_DAILY_LETTER_LIMIT',
   PHOTO_INVALID: 'SANTA_VILLAGE_PHOTO_INVALID',
   PHOTO_UNAVAILABLE: 'SANTA_VILLAGE_PHOTO_UNAVAILABLE',
 } as const;
@@ -298,6 +304,9 @@ export const isSendLetterResponse = (
   value: unknown,
 ): value is SendLetterResponse =>
   isRecord(value) && isLetterId(value.letterId) && isVillagePiece(value.piece);
+
+export const isLetterAllowance = (value: unknown): value is LetterAllowance =>
+  isRecord(value) && typeof value.canSendToday === 'boolean';
 
 export const isUploadedPhoto = (value: unknown): value is UploadedPhoto =>
   isRecord(value) &&

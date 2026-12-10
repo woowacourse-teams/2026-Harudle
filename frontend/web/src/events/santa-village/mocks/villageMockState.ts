@@ -43,6 +43,8 @@ export interface MockLetter {
   readonly generationId: string;
   readonly createdAt: string;
   seen: boolean;
+  // 목 회원이 보낸 편지에만 있다. 하루 한 통을 셀 때 쓴다.
+  readonly senderId?: string;
 }
 
 export interface MockVillage {
@@ -136,7 +138,8 @@ const isMockLetter = (value: unknown): value is MockLetter =>
   typeof value.placement.yaw === 'number' &&
   typeof value.generationId === 'string' &&
   typeof value.createdAt === 'string' &&
-  typeof value.seen === 'boolean';
+  typeof value.seen === 'boolean' &&
+  (value.senderId === undefined || typeof value.senderId === 'string');
 
 const isMockVillage = (value: unknown): value is MockVillage =>
   isRecord(value) &&

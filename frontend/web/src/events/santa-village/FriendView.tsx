@@ -5,6 +5,8 @@ import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
 import { useLoginStart } from './auth/useLoginStart';
 import type { LetterId, Village } from './api/types';
 import {
+  canSendToday,
+  isDailyLetterLimit,
   isFinalSendError,
   remainingToday,
   sendLetter,
@@ -15,6 +17,7 @@ import { SANTA_VILLAGE_COPY } from './copy';
 import {
   friendReducer,
   INITIAL_FRIEND_STATE,
+  limitOf,
   type Draft,
 } from './flow/friendFlow';
 import {
@@ -112,26 +115,29 @@ const FriendView = ({
     return (): void => clearTimeout(timer);
   }, [closesAt, closed]);
 
-  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 오늘 횟수를 다 썼으면 글을 내일까지 남긴다.
-  // 그 밖의 글은 편지지를 열 때 다시 채운다.
+  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 오늘 이 마을에 이미 보냈거나 오늘 횟수를 다 썼으면
+  // 글을 내일까지 남긴다. 그 밖의 글은 편지지를 열 때 다시 채운다.
   useEffect((): (() => void) | undefined => {
     if (memberId === null) return undefined;
     const kept = readDraft(village.villageId, memberId);
     if (!kept?.afterLogin) return undefined;
     let active = true;
-    void remainingToday().then((left): void => {
-      if (!active) return;
-      if (left === 0) {
-        dispatch({ type: 'limitReached', draft: kept.draft });
-        return;
-      }
-      dispatch({
-        type: 'resume',
-        draft: kept.draft,
-        idempotencyKey: crypto.randomUUID(),
-        at: Date.now(),
-      });
-    });
+    void Promise.all([canSendToday(village.villageId), remainingToday()]).then(
+      ([canSend, left]): void => {
+        if (!active) return;
+        const reason = limitOf(canSend, left);
+        if (reason) {
+          dispatch({ type: 'limitReached', reason, draft: kept.draft });
+          return;
+        }
+        dispatch({
+          type: 'resume',
+          draft: kept.draft,
+          idempotencyKey: crypto.randomUUID(),
+          at: Date.now(),
+        });
+      },
+    );
     return (): void => {
       active = false;
     };
@@ -151,7 +157,24 @@ const FriendView = ({
     };
   }, [usageStep, memberId]);
 
-  const limitedDraft = state.step === 'limited' ? state.draft : null;
+  // 만화를 그리면 오늘 횟수가 빠지므로, 로그인했으면 편지지를 열기 전에 오늘 이 마을에 보낼 수 있는지 묻는다.
+  const startWriting = async (): Promise<void> => {
+    setLetterId(null);
+    const canSend =
+      memberId === null || (await canSendToday(village.villageId));
+    const kept = readDraft(village.villageId, memberId)?.draft ?? null;
+    const reason = limitOf(canSend, remaining);
+    dispatch(
+      reason
+        ? { type: 'limitReached', reason, draft: kept }
+        : { type: 'write', draft: kept ?? EMPTY_DRAFT },
+    );
+  };
+
+  const limited = state.step === 'limited' ? state : null;
+  const limitedDraft = limited?.draft ?? null;
+  // 창이 닫혀 있으면 문구를 그리지 않으므로 어느 이유의 문구든 상관없다.
+  const limitCopy = COPY.limit[limited?.reason ?? 'generation'];
   useEffect((): void => {
     if (limitedDraft && memberId !== null)
       keepDraftUntilTomorrow(village.villageId, memberId, limitedDraft);
@@ -246,6 +269,14 @@ const FriendView = ({
       .catch((error: unknown): void => {
         if (!active) return;
         world.clearHere();
+        if (isDailyLetterLimit(error)) {
+          dispatch({
+            type: 'limitReached',
+            reason: 'dailyLetter',
+            draft: null,
+          });
+          return;
+        }
         dispatch({
           type: 'sendFailed',
           message: villageErrorMessage(error, COPY.error.send),
@@ -349,16 +380,7 @@ const FriendView = ({
                 <button
                   type="button"
                   css={bigButton}
-                  onClick={(): void => {
-                    setLetterId(null);
-                    const kept =
-                      readDraft(village.villageId, memberId)?.draft ?? null;
-                    dispatch(
-                      remaining === 0
-                        ? { type: 'limitReached', draft: kept }
-                        : { type: 'write', draft: kept ?? EMPTY_DRAFT },
-                    );
-                  }}
+                  onClick={(): void => void startWriting()}
                 >
                   <PaperCanvas draw={drawLetter} />
                   {COPY.friend.write}
@@ -486,16 +508,16 @@ const FriendView = ({
         {state.step === 'stopped' && <p>{state.message}</p>}
       </NoticeDialog>
       <NoticeDialog
-        open={state.step === 'limited'}
+        open={limited !== null}
         id="santa-limited"
-        heading={COPY.limit.heading}
+        heading={limitCopy.heading}
         primary={{
           label: COPY.notice.close,
           onClick: (): void => dispatch({ type: 'closeNotice' }),
         }}
         onClose={(): void => dispatch({ type: 'closeNotice' })}
       >
-        <p>{COPY.limit.description}</p>
+        <p>{limitCopy.description}</p>
         {limitedDraft && <p>{COPY.limit.kept}</p>}
       </NoticeDialog>
       <NoticeDialog
