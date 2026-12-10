@@ -309,8 +309,13 @@ const FriendView = ({
     ? COPY.santa.steps.length
     : Math.min(
         COPY.santa.steps.length - 1,
-        Math.floor(
-          (now - (state.step === 'making' ? state.startedAt : now)) / STAGE_MS,
+        // now는 1초마다 바뀌어 막 시작한 시각보다 앞설 수 있다.
+        Math.max(
+          0,
+          Math.floor(
+            (now - (state.step === 'making' ? state.startedAt : now)) /
+              STAGE_MS,
+          ),
         ),
       );
   const piece = village.pieces.find((item) => item.letterId === letterId);
