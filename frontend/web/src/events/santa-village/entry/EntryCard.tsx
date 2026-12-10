@@ -9,9 +9,9 @@ import { MAILBOX_OPENS_AT, type CardText, type EntryTarget } from './entry';
 import EntryPress from './EntryPress';
 import foldIcon from './fold.svg';
 import letterIcon from './letter.svg';
-import mailboxImage from './mailbox.webp';
 import snowImage from './snow.svg';
 import starsImage from './stars.svg';
+import treeImage from './tree.webp';
 import villageImage from './village.webp';
 
 const COPY = SANTA_VILLAGE_COPY.entry;
@@ -37,7 +37,7 @@ const EntryCard = ({
     <section css={cardStyle} aria-label={COPY.title}>
       <header css={headerStyle}>
         <span css={avatarStyle}>
-          <img src={mailboxImage} alt="" />
+          <img src={treeImage} alt="" />
         </span>
         <span css={authorStyle}>{COPY.author}</span>
         <img src={chevronIcon} alt="" />
@@ -108,7 +108,9 @@ const avatarStyle = css`
   overflow: hidden;
 
   & img {
-    height: 28px;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 `;
 

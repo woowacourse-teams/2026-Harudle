@@ -27,6 +27,7 @@ jest.mock('./fold.svg', () => 'fold.svg');
 jest.mock('./letter.svg', () => 'letter.svg');
 jest.mock('./snow.svg', () => 'snow.svg');
 jest.mock('./stars.svg', () => 'stars.svg');
+jest.mock('./tree.webp', () => 'tree.webp');
 jest.mock('../../../assets/icons/arrow-right.svg', () => 'arrow.svg');
 jest.mock('../../../assets/icons/bottom-sheet-close.svg', () => 'close.svg');
 jest.mock('../../../assets/icons/feed-category-chevron.svg', () => 'c.svg');
