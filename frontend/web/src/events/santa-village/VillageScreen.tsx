@@ -24,6 +24,7 @@ import { dropDraft, hasLoginHistory, readDraft } from './session';
 import { useVillageSound } from './sound/useVillageSound';
 import AppOnlyNotice from './ui/AppOnlyNotice';
 import Fab from './ui/Fab';
+import GuideSheet, { GUIDE_BUTTON_WIDTH } from './ui/GuideSheet';
 import JoinDialog from './ui/JoinDialog';
 import NoticeDialog from './ui/NoticeDialog';
 import { STILL_LANDSCAPE, STILL_PORTRAIT } from './ui/loadingStill';
@@ -192,6 +193,9 @@ const VillageScreen = () => {
           carolOn={sound.carolOn}
           onToggleCarol={sound.toggleCarol}
         />
+      )}
+      {village && (
+        <GuideSheet village={village} owner={visit.status === 'owner'} />
       )}
       {visit.status === 'appOnly' && <AppOnlyNotice />}
       <JoinDialog
@@ -413,7 +417,7 @@ const topStyle = css`
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - 32px - ${GUIDE_BUTTON_WIDTH + 8}px);
 `;
 
 const homeStyle = css`
