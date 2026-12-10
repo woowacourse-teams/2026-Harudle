@@ -37,7 +37,7 @@ const guideSections = (
   const send: GuideSection = {
     heading: COPY.send.heading,
     thumb: 'mailbox',
-    items: COPY.send.items(STORY_MIN, STORY_MAX),
+    items: COPY.send.items,
   };
   const receive: GuideSection = {
     heading: COPY.receive.heading,
@@ -46,6 +46,11 @@ const guideSections = (
   };
   return [
     { heading: COPY.about.heading, thumb: 'santa', items: COPY.about.items },
+    {
+      heading: COPY.draw.heading,
+      thumb: 'workshop',
+      items: COPY.draw.items(STORY_MIN, STORY_MAX),
+    },
     {
       heading: COPY.period.heading,
       thumb: 'gifts',

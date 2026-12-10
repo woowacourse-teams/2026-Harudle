@@ -66,7 +66,9 @@ export const SANTA_VILLAGE_COPY = {
     hint: '편지를 쓰면 친구의 마을을 꾸며 줄 수 있어요',
     choose: '놓을 조각을 골라 주세요.',
     chooseWhileDrawing: '그리는 동안 조각을 골라 주세요.',
+    chooseWhileSlow: '만화가 늦어지고 있어요. 조각을 고르며 기다려 주세요.',
     finishing: '산타가 만화를 마무리하고 있어요.',
+    finishingSlow: '만화가 늦어지고 있어요. 다 그리면 바로 보낼게요.',
     place: '여기에 놓기',
     cancel: '취소',
     here: '↑ 여기에 놓였어요',
@@ -151,6 +153,8 @@ export const SANTA_VILLAGE_COPY = {
     drawing: '산타가 네컷만화를 그리고 있어요',
     done: '네컷만화를 다 그렸어요!',
     doneStep: '조각을 놓으면 편지와 함께 보내요',
+    // 말풍선이 좁아 늘 두 줄이 되므로 문장 사이에서 줄을 바꾼다.
+    slow: '평소보다 오래 걸리고 있어요.\n조금만 기다려 주세요',
     steps: [
       '이야기를 읽고 있어요',
       '네 장면을 고르고 있어요',
@@ -242,15 +246,17 @@ export const SANTA_VILLAGE_COPY = {
         '기간이 끝나면 새 편지를 쓸 수 없어요.',
       ],
     },
-    send: {
-      heading: '편지 보내기',
+    draw: {
+      heading: '네컷만화 그리기',
       items: (storyMin: number, storyMax: number) => [
         {
           text: '이야기를 쓰면 산타가 네컷만화로 그려 줘요.',
           more: [`이야기는 ${storyMin}자 이상 ${storyMax}자까지 쓸 수 있어요.`],
         },
-        '그리는 동안 조각을 골라 색, 크기, 방향을 정해 놓아요.',
-        '처음 보낼 때 로그인해요. 쓴 글은 그대로 남아 있어요.',
+        {
+          text: '사람이 몰리면 몇 분 걸릴 수 있어요.',
+          more: ['그리는 동안 조각을 고르며 기다려 주세요.'],
+        },
         {
           text: '만화 한 편마다 하루들의 오늘 생성 횟수가 한 번 줄어요.',
           more: [
@@ -258,6 +264,13 @@ export const SANTA_VILLAGE_COPY = {
             '횟수를 다 쓰면 쓴 글을 내일까지 남겨 둬요.',
           ],
         },
+      ],
+    },
+    send: {
+      heading: '편지 보내기',
+      items: [
+        '그리는 동안 조각을 골라 색, 크기, 방향을 정해 놓아요.',
+        '처음 보낼 때 로그인해요. 쓴 글은 그대로 남아 있어요.',
         {
           text: '같은 마을에는 하루에 한 통만 보낼 수 있어요.',
           more: ['한국 시간 자정이 지나면 다시 보낼 수 있어요.'],

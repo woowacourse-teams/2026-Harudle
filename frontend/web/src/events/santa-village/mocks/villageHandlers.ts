@@ -391,7 +391,8 @@ export const villageHandlers = [
         .map((letter, index) => ({
           letterId: letter.letterId,
           senderName: letter.senderName,
-          title: letter.title,
+          // 서버처럼 12월 25일 전에는 제목을 보내지 않는다.
+          title: opened ? letter.title : null,
           kind: letter.kind,
           look: letter.look,
           isNew: !letter.seen,

@@ -66,6 +66,8 @@ import { toSceneLetters, type VillageWorldHandle } from './useVillageWorld';
 
 const COPY = SANTA_VILLAGE_COPY;
 const STAGE_MS = 6000;
+// 사람이 몰리면 몇 분이 걸린다. 마지막 단계에 멈춰 있으면 늦는지 모르므로 이만큼 지나면 알린다.
+const SLOW_MS = 40_000;
 // setTimeout이 받는 가장 긴 대기 시간이다.
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const EMPTY_DRAFT: Draft = { senderName: '', story: '', idempotencyKey: null };
@@ -305,19 +307,15 @@ const FriendView = ({
   }, [setHandlers, say]);
 
   const comicReady = state.step === 'making' && state.comic.status === 'ready';
+  const elapsed = now - (state.step === 'making' ? state.startedAt : now);
   const stage = comicReady
     ? COPY.santa.steps.length
     : Math.min(
         COPY.santa.steps.length - 1,
         // now는 1초마다 바뀌어 막 시작한 시각보다 앞설 수 있다.
-        Math.max(
-          0,
-          Math.floor(
-            (now - (state.step === 'making' ? state.startedAt : now)) /
-              STAGE_MS,
-          ),
-        ),
+        Math.max(0, Math.floor(elapsed / STAGE_MS)),
       );
+  const slow = state.step === 'making' && !comicReady && elapsed >= SLOW_MS;
   const piece = village.pieces.find((item) => item.letterId === letterId);
   const placeable =
     state.step === 'making' &&
@@ -327,10 +325,14 @@ const FriendView = ({
   const barText =
     state.step === 'making'
       ? state.piece.status === 'placed'
-        ? COPY.friend.finishing
+        ? slow
+          ? COPY.friend.finishingSlow
+          : COPY.friend.finishing
         : comicReady
           ? COPY.friend.choose
-          : COPY.friend.chooseWhileDrawing
+          : slow
+            ? COPY.friend.chooseWhileSlow
+            : COPY.friend.chooseWhileDrawing
       : state.step === 'sending'
         ? COPY.friend.finishing
         : '';
@@ -349,6 +351,7 @@ const FriendView = ({
       {(making || state.step === 'sending') && (
         <SantaCorner
           stage={state.step === 'sending' ? COPY.santa.steps.length : stage}
+          slow={slow}
         />
       )}
       <div css={dockStyle}>
@@ -421,6 +424,7 @@ const FriendView = ({
                   css={[
                     barTextStyle,
                     state.step === 'making' && !comicReady && drawingStyle,
+                    slow && slowBarStyle,
                   ]}
                 >
                   {barText}
@@ -617,4 +621,12 @@ const drawingStyle = css`
       animation: none;
     }
   }
+`;
+
+// 늦음 문구는 길어서 그대로 두면 다음 줄로 내려가고 취소 단추가 위로 밀린다. 취소 옆에서 두 줄로 접는다.
+const slowBarStyle = css`
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.3;
+  word-break: keep-all;
 `;
