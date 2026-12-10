@@ -4,6 +4,18 @@
 버전의 기준은 이 디렉토리의 `build.gradle`에 있는 `version`이며, Git 태그는 `backend-vX.Y.Z` 형식을 사용합니다.
 항목을 작성한 것만으로 배포가 완료된 것은 아닙니다. 배포 완료 여부와 커밋은 GitHub Release의 배포 기록에서 확인합니다.
 
+## 1.2.1
+
+### 주요 기능
+
+- 산타마을 주인이 옮긴 처음 조각(집, 가로등, 울타리 등)의 자리를 마을마다 저장합니다. 마을 응답에 `scenery`를 추가하고, `PATCH /api/v1/santa-villages/me`가 `scenery`를 받습니다.
+- 산타마을에서 한 사람이 같은 마을에 보내는 편지를 한국 시간 하루에 한 통으로 제한합니다. 두 번째 편지는 409 `SANTA_VILLAGE_DAILY_LETTER_LIMIT`로 거절하고, 만화를 그리기 전에 확인할 수 있게 `GET /api/v1/santa-villages/{villageId}/letter-allowance`를 추가합니다.
+- 산타마을 편지함이 열리기 전(12월 25일 0시 전)에는 편지의 만화 제목을 응답에 넣지 않습니다. `title` 키는 그대로 두고 `null`을 보냅니다.
+
+### 운영
+
+- `santa_villages`에 옮긴 처음 조각의 자리를 담는 `scenery` 열을 추가합니다(V58~V59).
+
 ## 1.2.0
 
 ### 주요 기능

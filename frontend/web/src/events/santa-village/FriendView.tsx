@@ -1,10 +1,12 @@
-import { css } from '@emotion/react';
+import { css, keyframes } from '@emotion/react';
 import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { rememberLoginReturnPath } from '../../pages/login/loginHistory';
 import { useLoginStart } from './auth/useLoginStart';
 import type { LetterId, Village } from './api/types';
 import {
+  canSendToday,
+  isDailyLetterLimit,
   isFinalSendError,
   remainingToday,
   sendLetter,
@@ -15,6 +17,7 @@ import { SANTA_VILLAGE_COPY } from './copy';
 import {
   friendReducer,
   INITIAL_FRIEND_STATE,
+  limitOf,
   type Draft,
 } from './flow/friendFlow';
 import {
@@ -48,6 +51,7 @@ import NoticeDialog from './ui/NoticeDialog';
 import Palette from './ui/Palette';
 import {
   bigButton,
+  PAPER,
   PaperCanvas,
   PaperDialog,
   plainButton,
@@ -62,6 +66,8 @@ import { toSceneLetters, type VillageWorldHandle } from './useVillageWorld';
 
 const COPY = SANTA_VILLAGE_COPY;
 const STAGE_MS = 6000;
+// 사람이 몰리면 몇 분이 걸린다. 마지막 단계에 멈춰 있으면 늦는지 모르므로 이만큼 지나면 알린다.
+const SLOW_MS = 40_000;
 // setTimeout이 받는 가장 긴 대기 시간이다.
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const EMPTY_DRAFT: Draft = { senderName: '', story: '', idempotencyKey: null };
@@ -77,6 +83,8 @@ interface FriendViewProps {
   readonly say: (text: string) => void;
   readonly playSound: (effect: SoundEffect) => void;
   readonly onVillage: (village: Village) => void;
+  // 만화를 그리거나 편지를 보내는 중인지 알린다. 그동안 마을을 나가려 하면 화면이 한 번 묻는다.
+  readonly onBusy: (busy: boolean) => void;
 }
 
 const FriendView = ({
@@ -88,6 +96,7 @@ const FriendView = ({
   say,
   playSound,
   onVillage,
+  onBusy,
 }: FriendViewProps) => {
   const navigate = useNavigate();
   const startLogin = useLoginStart();
@@ -108,26 +117,29 @@ const FriendView = ({
     return (): void => clearTimeout(timer);
   }, [closesAt, closed]);
 
-  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 오늘 횟수를 다 썼으면 글을 내일까지 남긴다.
-  // 그 밖의 글은 편지지를 열 때 다시 채운다.
+  // 로그인하고 돌아왔으면 남겨 둔 글로 바로 만화를 그린다. 오늘 이 마을에 이미 보냈거나 오늘 횟수를 다 썼으면
+  // 글을 내일까지 남긴다. 그 밖의 글은 편지지를 열 때 다시 채운다.
   useEffect((): (() => void) | undefined => {
     if (memberId === null) return undefined;
     const kept = readDraft(village.villageId, memberId);
     if (!kept?.afterLogin) return undefined;
     let active = true;
-    void remainingToday().then((left): void => {
-      if (!active) return;
-      if (left === 0) {
-        dispatch({ type: 'limitReached', draft: kept.draft });
-        return;
-      }
-      dispatch({
-        type: 'resume',
-        draft: kept.draft,
-        idempotencyKey: crypto.randomUUID(),
-        at: Date.now(),
-      });
-    });
+    void Promise.all([canSendToday(village.villageId), remainingToday()]).then(
+      ([canSend, left]): void => {
+        if (!active) return;
+        const reason = limitOf(canSend, left);
+        if (reason) {
+          dispatch({ type: 'limitReached', reason, draft: kept.draft });
+          return;
+        }
+        dispatch({
+          type: 'resume',
+          draft: kept.draft,
+          idempotencyKey: crypto.randomUUID(),
+          at: Date.now(),
+        });
+      },
+    );
     return (): void => {
       active = false;
     };
@@ -147,7 +159,24 @@ const FriendView = ({
     };
   }, [usageStep, memberId]);
 
-  const limitedDraft = state.step === 'limited' ? state.draft : null;
+  // 만화를 그리면 오늘 횟수가 빠지므로, 로그인했으면 편지지를 열기 전에 오늘 이 마을에 보낼 수 있는지 묻는다.
+  const startWriting = async (): Promise<void> => {
+    setLetterId(null);
+    const canSend =
+      memberId === null || (await canSendToday(village.villageId));
+    const kept = readDraft(village.villageId, memberId)?.draft ?? null;
+    const reason = limitOf(canSend, remaining);
+    dispatch(
+      reason
+        ? { type: 'limitReached', reason, draft: kept }
+        : { type: 'write', draft: kept ?? EMPTY_DRAFT },
+    );
+  };
+
+  const limited = state.step === 'limited' ? state : null;
+  const limitedDraft = limited?.draft ?? null;
+  // 창이 닫혀 있으면 문구를 그리지 않으므로 어느 이유의 문구든 상관없다.
+  const limitCopy = COPY.limit[limited?.reason ?? 'generation'];
   useEffect((): void => {
     if (limitedDraft && memberId !== null)
       keepDraftUntilTomorrow(village.villageId, memberId, limitedDraft);
@@ -171,6 +200,11 @@ const FriendView = ({
   useComicJob(state, dispatch);
 
   const making = state.step === 'making';
+  const busy = making || state.step === 'sending';
+  useEffect((): (() => void) => {
+    onBusy(busy);
+    return (): void => onBusy(false);
+  }, [busy, onBusy]);
   const choice =
     state.step === 'making' && state.piece.status === 'choosing'
       ? state.piece.choice
@@ -179,6 +213,7 @@ const FriendView = ({
   useEffect((): void => {
     world.setMain(village.main);
     world.setLetters(toSceneLetters(village));
+    world.setScenery(village.scenery);
     world.setHereLabel(COPY.friend.here);
     world.setMainBadge(null);
   }, [world, village]);
@@ -236,6 +271,14 @@ const FriendView = ({
       .catch((error: unknown): void => {
         if (!active) return;
         world.clearHere();
+        if (isDailyLetterLimit(error)) {
+          dispatch({
+            type: 'limitReached',
+            reason: 'dailyLetter',
+            draft: null,
+          });
+          return;
+        }
         dispatch({
           type: 'sendFailed',
           message: villageErrorMessage(error, COPY.error.send),
@@ -256,6 +299,7 @@ const FriendView = ({
   useEffect((): void => {
     setHandlers({
       onMainTap: (): void => say(COPY.friend.mailboxOwnerOnly),
+      onMainMove: (): void => {},
       onPieceTap: setLetterId,
       onSelect: setSelection,
       onChange: (): void => {},
@@ -263,14 +307,15 @@ const FriendView = ({
   }, [setHandlers, say]);
 
   const comicReady = state.step === 'making' && state.comic.status === 'ready';
+  const elapsed = now - (state.step === 'making' ? state.startedAt : now);
   const stage = comicReady
     ? COPY.santa.steps.length
     : Math.min(
         COPY.santa.steps.length - 1,
-        Math.floor(
-          (now - (state.step === 'making' ? state.startedAt : now)) / STAGE_MS,
-        ),
+        // now는 1초마다 바뀌어 막 시작한 시각보다 앞설 수 있다.
+        Math.max(0, Math.floor(elapsed / STAGE_MS)),
       );
+  const slow = state.step === 'making' && !comicReady && elapsed >= SLOW_MS;
   const piece = village.pieces.find((item) => item.letterId === letterId);
   const placeable =
     state.step === 'making' &&
@@ -280,8 +325,14 @@ const FriendView = ({
   const barText =
     state.step === 'making'
       ? state.piece.status === 'placed'
-        ? COPY.friend.finishing
-        : COPY.friend.choose
+        ? slow
+          ? COPY.friend.finishingSlow
+          : COPY.friend.finishing
+        : comicReady
+          ? COPY.friend.choose
+          : slow
+            ? COPY.friend.chooseWhileSlow
+            : COPY.friend.chooseWhileDrawing
       : state.step === 'sending'
         ? COPY.friend.finishing
         : '';
@@ -300,6 +351,7 @@ const FriendView = ({
       {(making || state.step === 'sending') && (
         <SantaCorner
           stage={state.step === 'sending' ? COPY.santa.steps.length : stage}
+          slow={slow}
         />
       )}
       <div css={dockStyle}>
@@ -336,16 +388,7 @@ const FriendView = ({
                 <button
                   type="button"
                   css={bigButton}
-                  onClick={(): void => {
-                    setLetterId(null);
-                    const kept =
-                      readDraft(village.villageId, memberId)?.draft ?? null;
-                    dispatch(
-                      remaining === 0
-                        ? { type: 'limitReached', draft: kept }
-                        : { type: 'write', draft: kept ?? EMPTY_DRAFT },
-                    );
-                  }}
+                  onClick={(): void => void startWriting()}
                 >
                   <PaperCanvas draw={drawLetter} />
                   {COPY.friend.write}
@@ -377,7 +420,15 @@ const FriendView = ({
                   {COPY.friend.place}
                 </button>
               ) : (
-                <span css={barTextStyle}>{barText}</span>
+                <span
+                  css={[
+                    barTextStyle,
+                    state.step === 'making' && !comicReady && drawingStyle,
+                    slow && slowBarStyle,
+                  ]}
+                >
+                  {barText}
+                </span>
               )}
             </>
           )}
@@ -466,16 +517,16 @@ const FriendView = ({
         {state.step === 'stopped' && <p>{state.message}</p>}
       </NoticeDialog>
       <NoticeDialog
-        open={state.step === 'limited'}
+        open={limited !== null}
         id="santa-limited"
-        heading={COPY.limit.heading}
+        heading={limitCopy.heading}
         primary={{
           label: COPY.notice.close,
           onClick: (): void => dispatch({ type: 'closeNotice' }),
         }}
         onClose={(): void => dispatch({ type: 'closeNotice' })}
       >
-        <p>{COPY.limit.description}</p>
+        <p>{limitCopy.description}</p>
         {limitedDraft && <p>{COPY.limit.kept}</p>}
       </NoticeDialog>
       <NoticeDialog
@@ -545,4 +596,37 @@ const centerStyle = css`
 
 const sentComicStyle = css`
   margin-bottom: 12px;
+`;
+
+const spin = keyframes`
+  to { transform: rotate(360deg); }
+`;
+
+// 만화를 그리는 동안 조각을 고른다는 것을 글 앞의 작은 고리로 알린다.
+const drawingStyle = css`
+  gap: 8px;
+  &::before {
+    content: '';
+    flex: none;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgb(58 36 24 / 22%);
+    border-top-color: ${PAPER.red};
+    border-radius: 50%;
+    animation: ${spin} 0.8s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      animation: none;
+    }
+  }
+`;
+
+// 늦음 문구는 길어서 그대로 두면 다음 줄로 내려가고 취소 단추가 위로 밀린다. 취소 옆에서 두 줄로 접는다.
+const slowBarStyle = css`
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.3;
+  word-break: keep-all;
 `;

@@ -5,10 +5,13 @@ import {
   isLook,
   isMainKind,
   isPieceKind,
+  isSceneryKey,
   PIECE_SIZES,
   SANTA_VILLAGE_ERROR,
   type MainPiece,
   type Placement,
+  type SceneryKey,
+  type SceneryPlacement,
 } from '../api/types';
 import { MOCK_SCENARIO_HEADER } from '../../../mocks/mockScenarios';
 import {
@@ -88,6 +91,44 @@ const scenarioIs = (request: Request, scenario: string): boolean =>
   request.headers.get(MOCK_SCENARIO_HEADER) === scenario;
 
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const MAX_SCENERY = 32;
+
+// 보낸 key만 덮어쓴 목록을 key 순서로 돌려준다. 형식이 틀리거나 합친 key가 32개를 넘으면 null이다.
+const mergeScenery = (
+  saved: readonly SceneryPlacement[],
+  sent: unknown,
+): SceneryPlacement[] | null => {
+  if (!Array.isArray(sent) || sent.length > MAX_SCENERY) return null;
+  const merged = new Map(
+    saved.map((item): [SceneryKey, Placement] => [item.key, item.placement]),
+  );
+  for (const item of sent) {
+    if (
+      !isRecord(item) ||
+      !isSceneryKey(item.key) ||
+      !isPlacement(item.placement)
+    )
+      return null;
+    merged.set(item.key, item.placement);
+  }
+  if (merged.size > MAX_SCENERY) return null;
+  return [...merged.entries()]
+    .sort(([a], [b]): number => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, placement]): SceneryPlacement => ({ key, placement }));
+};
+
+const seoulDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' });
+
+// 서버처럼 한국 시간 달력 하루로 센다.
+const sentToday = (village: MockVillage): boolean => {
+  const me = getMockCurrentUserProfile().id;
+  const today = seoulDay.format(new Date());
+  return village.letters.some(
+    (letter): boolean =>
+      letter.senderId === me &&
+      seoulDay.format(new Date(letter.createdAt)) === today,
+  );
+};
 
 const readJson = async (request: Request): Promise<unknown> =>
   request.json().catch((): null => null);
@@ -185,6 +226,11 @@ export const villageHandlers = [
         )
           return failure(request, 400, SANTA_VILLAGE_ERROR.LETTER_NOT_FOUND);
       }
+      const scenery =
+        body.scenery === undefined
+          ? undefined
+          : mergeScenery(village.scenery ?? [], body.scenery);
+      if (scenery === null) return failure(request, 400, 'VALIDATION_ERROR');
       if (body.main !== undefined) {
         if (!isMainPiece(body.main))
           return failure(request, 400, 'VALIDATION_ERROR');
@@ -198,6 +244,7 @@ export const villageHandlers = [
         );
         if (letter) letter.placement = placement;
       }
+      if (scenery) village.scenery = scenery;
       saveMockVillages();
       return HttpResponse.json(toVillage(village));
     },
@@ -260,6 +307,8 @@ export const villageHandlers = [
         return failure(request, 409, SANTA_VILLAGE_ERROR.COMIC_ALREADY_SENT);
       if (Date.now() >= Date.parse(CLOSES_AT))
         return failure(request, 409, SANTA_VILLAGE_ERROR.CLOSED);
+      if (sentToday(village))
+        return failure(request, 409, SANTA_VILLAGE_ERROR.DAILY_LETTER_LIMIT);
       if (village.letters.length >= 300)
         return failure(request, 409, SANTA_VILLAGE_ERROR.FULL);
       const letterId = letterIdOf(1000 + village.letters.length);
@@ -274,6 +323,7 @@ export const villageHandlers = [
         generationId,
         createdAt: new Date().toISOString(),
         seen: false,
+        senderId: getMockCurrentUserProfile().id,
       });
       saveMockVillages();
       if (
@@ -284,6 +334,21 @@ export const villageHandlers = [
         return failure(request, 503, 'SERVICE_UNAVAILABLE');
       }
       return respond(letterId);
+    },
+  ),
+
+  http.get(
+    '/api/v1/santa-villages/:villageId/letter-allowance',
+    async ({ request, params }): Promise<Response> => {
+      await delay(150);
+      const denied = unauthorized(request);
+      if (denied) return denied;
+      if (scenarioIs(request, SANTA_VILLAGE_SCENARIOS.letterAllowanceFailure))
+        return failure(request, 503, 'SERVICE_UNAVAILABLE');
+      const village = findVillage(String(params.villageId));
+      return village
+        ? HttpResponse.json({ canSendToday: !sentToday(village) })
+        : failure(request, 404, SANTA_VILLAGE_ERROR.NOT_FOUND);
     },
   ),
 
@@ -326,7 +391,8 @@ export const villageHandlers = [
         .map((letter, index) => ({
           letterId: letter.letterId,
           senderName: letter.senderName,
-          title: letter.title,
+          // 서버처럼 12월 25일 전에는 제목을 보내지 않는다.
+          title: opened ? letter.title : null,
           kind: letter.kind,
           look: letter.look,
           isNew: !letter.seen,

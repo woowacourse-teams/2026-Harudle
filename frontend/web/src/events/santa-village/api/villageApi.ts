@@ -7,10 +7,12 @@ import { getGenerationUsage } from '../../../domain/generationUsage';
 import { authFetch } from '../../../shared/auth';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import {
+  fromVillageResponse,
+  isLetterAllowance,
   isMailbox,
   isSendLetterResponse,
   isUploadedPhoto,
-  isVillage,
+  isVillageResponse,
   SANTA_VILLAGE_ERROR,
   type Mailbox,
   type MainPiece,
@@ -41,6 +43,9 @@ const parse = async <T>(
   return body;
 };
 
+const parseVillage = async (response: Response): Promise<Village> =>
+  fromVillageResponse(await parse(response, isVillageResponse));
+
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'Content-Type': 'application/json' },
@@ -56,16 +61,15 @@ export const getVillage = async (
   villageId: VillageId,
   signal?: AbortSignal,
 ): Promise<Village> =>
-  parse(
+  parseVillage(
     await fetch(`${API_BASE_URL}/public/santa-villages/${villageId}`, {
       signal,
     }),
-    isVillage,
   );
 
 export const getMyVillage = async (): Promise<Village | null> => {
   try {
-    return await parse(await authFetch(`${BASE}/me`), isVillage);
+    return await parseVillage(await authFetch(`${BASE}/me`));
   } catch (error: unknown) {
     if (isVillageNotFound(error)) return null;
     throw error;
@@ -73,10 +77,10 @@ export const getMyVillage = async (): Promise<Village | null> => {
 };
 
 export const createVillage = async (main: MainPiece): Promise<Village> =>
-  parse(await authFetch(BASE, json('POST', { main })), isVillage);
+  parseVillage(await authFetch(BASE, json('POST', { main })));
 
 export const updateMyVillage = async (patch: VillagePatch): Promise<Village> =>
-  parse(await authFetch(`${BASE}/me`, json('PATCH', patch)), isVillage);
+  parseVillage(await authFetch(`${BASE}/me`, json('PATCH', patch)));
 
 export const sendLetter = async (
   villageId: VillageId,
@@ -103,6 +107,19 @@ const FINAL_SEND_ERRORS: ReadonlySet<string> = new Set([
 
 export const isFinalSendError = (error: unknown): boolean =>
   error instanceof RequestError && FINAL_SEND_ERRORS.has(error.problem.code);
+
+export const isDailyLetterLimit = (error: unknown): boolean =>
+  error instanceof RequestError &&
+  error.problem.code === SANTA_VILLAGE_ERROR.DAILY_LETTER_LIMIT;
+
+// 오늘 이 마을에 편지를 더 보낼 수 있는지다. 확인하지 못하면 막지 않고, 서버가 보내기에서 막는다.
+export const canSendToday = async (villageId: VillageId): Promise<boolean> =>
+  authFetch(`${BASE}/${villageId}/letter-allowance`)
+    .then((response) => parse(response, isLetterAllowance))
+    .then(
+      (allowance): boolean => allowance.canSendToday,
+      (): boolean => true,
+    );
 
 export const getMailbox = async (): Promise<Mailbox> =>
   parse(await authFetch(`${BASE}/me/letters`), isMailbox);

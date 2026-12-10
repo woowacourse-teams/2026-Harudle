@@ -56,7 +56,7 @@ export const useComicJob = (
           error.problem.code ===
             DIARY_GENERATION_ERROR_CODE.DAILY_LIMIT_EXCEEDED
         )
-          dispatch({ type: 'limitReached', draft: null });
+          dispatch({ type: 'limitReached', reason: 'generation', draft: null });
         else dispatch({ type: 'generationFailed', message: messageOf(error) });
       });
     return (): void => {

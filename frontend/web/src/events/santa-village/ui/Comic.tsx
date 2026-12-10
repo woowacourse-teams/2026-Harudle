@@ -1,33 +1,52 @@
 import { css } from '@emotion/react';
+import type { MainKind, PieceKind } from '../api/types';
 import { SANTA_VILLAGE_COPY } from '../copy';
-import { mosaicUrl } from '../scene/engine/village';
-import { PAPER } from './paper';
+import { pieceThumb } from '../scene/engine/village';
+import { PAPER, PaperCanvas } from './paper';
 
 type ComicProps =
-  | { readonly open: false; readonly seed: number }
+  | { readonly open: false }
   | {
       readonly open: true;
       readonly imageUrl: string | null;
       readonly title: string;
     };
 
-// 12월 25일 전에는 서버가 그림을 보내지 않으므로 뜻 없는 색 조각 네 칸을 보여 준다.
+// 종이 조각 인쇄는 카드를 열 때 멈칫할 만큼 오래 걸린다. 네 조각은 늘 같으므로 처음 한 번만 찍고 그 뒤로는 복사한다.
+const sealedPiece = (kind: PieceKind | MainKind) => {
+  let printed: HTMLCanvasElement | null = null;
+  return (): HTMLCanvasElement => {
+    printed ??= pieceThumb(kind, null, 140);
+    const copy = document.createElement('canvas');
+    copy.width = printed.width;
+    copy.height = printed.height;
+    copy.getContext('2d')?.drawImage(printed, 0, 0);
+    return copy;
+  };
+};
+
+const SEALED_CELLS = [
+  { kind: 'santa', paper: '#fbf3e2', draw: sealedPiece('santa') },
+  { kind: 'tree', paper: '#f7e1dc', draw: sealedPiece('tree') },
+  { kind: 'reindeer', paper: '#e2eedf', draw: sealedPiece('reindeer') },
+  { kind: 'snowman', paper: '#e1e6f2', draw: sealedPiece('snowman') },
+] as const;
+
+// 12월 25일 전에는 서버가 그림을 보내지 않으므로 마을 조각 네 개를 봉인한 네컷으로 보여 준다.
 const Comic = (props: ComicProps) => {
   if (!props.open)
     return (
       <div
         role="img"
         aria-label={SANTA_VILLAGE_COPY.mailbox.sealedComic}
-        css={mosaicStyle}
+        css={sealedStyle}
       >
-        {[0, 1, 2, 3].map((cell) => (
-          <div
-            key={cell}
-            style={{
-              background: `url(${mosaicUrl(props.seed + cell * 13)}) center / cover`,
-            }}
-          />
+        {SEALED_CELLS.map(({ kind, paper, draw }) => (
+          <div key={kind} style={{ background: paper }}>
+            <PaperCanvas draw={draw} />
+          </div>
         ))}
+        <i>{SANTA_VILLAGE_COPY.mailbox.seal}</i>
       </div>
     );
   if (props.imageUrl === null)
@@ -42,12 +61,6 @@ const Comic = (props: ComicProps) => {
 };
 
 export default Comic;
-
-export const comicSeed = (letterId: string): number =>
-  [...letterId].reduce(
-    (sum, char): number => (sum * 31 + char.charCodeAt(0)) % 100_000,
-    7,
-  );
 
 const imageStyle = css`
   display: block;
@@ -67,7 +80,8 @@ const missingStyle = css`
   text-align: center;
 `;
 
-const mosaicStyle = css`
+const sealedStyle = css`
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
@@ -75,9 +89,40 @@ const mosaicStyle = css`
   padding: 4px;
   border-radius: 10px;
   background: ${PAPER.ink};
-  & div {
+  & > div {
+    position: relative;
     aspect-ratio: 1;
     border-radius: 6px;
-    image-rendering: pixelated;
+  }
+  /* 칸 크기를 그림이 아니라 칸 폭으로 정하려고 그림 자리를 칸에 겹쳐 둔다. */
+  & > div > span {
+    position: absolute;
+    inset: 0;
+  }
+  & canvas {
+    width: auto;
+    height: auto;
+    max-width: 64%;
+    max-height: 64%;
+    filter: drop-shadow(0 1px 1px rgb(58 36 24 / 25%));
+  }
+  & i {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    border-radius: 50%;
+    color: #fbe9d8;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 800;
+    background: radial-gradient(circle at 35% 30%, #d9534a, #a82a24);
+    box-shadow:
+      0 2px 4px rgb(58 20 16 / 40%),
+      inset 0 0 0 2.5px rgb(143 42 38 / 55%);
   }
 `;

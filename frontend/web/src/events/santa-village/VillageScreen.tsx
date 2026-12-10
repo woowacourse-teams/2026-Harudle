@@ -1,6 +1,6 @@
 import { css, keyframes } from '@emotion/react';
-import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { isNativeApp } from '../../shared/bridge';
 import { isMswEnabled } from '../../shared/environment';
 import { getProfileViewer } from '../../domain/user/profile';
@@ -24,10 +24,13 @@ import { dropDraft, hasLoginHistory, readDraft } from './session';
 import { useVillageSound } from './sound/useVillageSound';
 import AppOnlyNotice from './ui/AppOnlyNotice';
 import Fab from './ui/Fab';
+import GuideSheet, { GUIDE_BUTTON_WIDTH } from './ui/GuideSheet';
 import JoinDialog from './ui/JoinDialog';
+import NoticeDialog from './ui/NoticeDialog';
 import { STILL_LANDSCAPE, STILL_PORTRAIT } from './ui/loadingStill';
 import { card, glass, PAPER, paperButton } from './ui/paper';
 import { useStatus } from './useStatus';
+import { useViewportCover } from './useViewportCover';
 import { useVillageWorld } from './useVillageWorld';
 
 type Visit =
@@ -66,6 +69,17 @@ const VillageScreen = () => {
   const [attempt, setAttempt] = useState(0);
   const [status, say] = useStatus();
   const sound = useVillageSound();
+  const screenRef = useRef<HTMLDivElement>(null);
+  useViewportCover(screenRef);
+  // 친구가 만화를 그리는 중이면 나가기 전에 한 번 묻는다. 나가면 그 편지는 이어서 보낼 수 없다.
+  const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  useEffect((): (() => void) | undefined => {
+    if (!busy) return undefined;
+    const ask = (event: BeforeUnloadEvent): void => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return (): void => window.removeEventListener('beforeunload', ask);
+  }, [busy]);
 
   useEffect((): (() => void) => {
     const controller = new AbortController();
@@ -144,18 +158,34 @@ const VillageScreen = () => {
   const loading = visit.status === 'loading' || !ready;
 
   return (
-    <div css={screenStyle}>
+    <div ref={screenRef} css={screenStyle}>
       <div ref={hostRef} css={[hostStyle, loading && blurredStyle]} />
       <div
         role="status"
         aria-label={SANTA_VILLAGE_COPY.loading}
         css={[loaderStyle, !loading && loaderDoneStyle]}
       />
-      {title && (
-        <div css={titleStyle}>
-          <h1>{title}</h1>
-        </div>
-      )}
+      <div css={topStyle}>
+        <Link
+          to="/"
+          css={homeStyle}
+          aria-label={SANTA_VILLAGE_COPY.home}
+          onClick={(event): void => {
+            if (!busy) return;
+            event.preventDefault();
+            setLeaving(true);
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </Link>
+        {title && (
+          <div css={titleStyle}>
+            <h1>{title}</h1>
+          </div>
+        )}
+      </div>
       {world && village && (
         <Fab
           world={world}
@@ -163,6 +193,9 @@ const VillageScreen = () => {
           carolOn={sound.carolOn}
           onToggleCarol={sound.toggleCarol}
         />
+      )}
+      {village && (
+        <GuideSheet village={village} owner={visit.status === 'owner'} />
       )}
       {visit.status === 'appOnly' && <AppOnlyNotice />}
       <JoinDialog
@@ -221,8 +254,26 @@ const VillageScreen = () => {
           say={say}
           playSound={sound.play}
           onVillage={(next): void => setVisit({ ...visit, village: next })}
+          onBusy={setBusy}
         />
       )}
+      <NoticeDialog
+        open={leaving && busy}
+        id="santa-leave"
+        heading={SANTA_VILLAGE_COPY.leave.heading}
+        primary={{
+          label: SANTA_VILLAGE_COPY.cancel.keep,
+          onClick: (): void => setLeaving(false),
+        }}
+        secondary={{
+          label: SANTA_VILLAGE_COPY.leave.confirm,
+          onClick: (): void => void navigate('/'),
+        }}
+        onClose={(): void => setLeaving(false)}
+      >
+        <p>{SANTA_VILLAGE_COPY.leave.description}</p>
+        <p>{SANTA_VILLAGE_COPY.cancel.description}</p>
+      </NoticeDialog>
     </div>
   );
 };
@@ -245,6 +296,10 @@ const screenStyle = css`
   }
   & > div:first-of-type > canvas {
     cursor: grab;
+  }
+  /* 밤에는 장면이 어두워 반투명 바탕 위의 글이 묻힌다. 바탕을 진하게 해 읽히게 한다. */
+  &:has(> [data-light='night']) {
+    --village-glass: rgb(255 252 246 / 74%);
   }
 `;
 
@@ -276,6 +331,18 @@ const hostStyle = css`
     color: ${PAPER.ink};
     outline: 2px solid ${PAPER.red};
     animation: ${bob} 0.9s ease-in-out infinite;
+  }
+  /* 글 없이 조각만 가리킬 때는 알약 대신 위를 향한 화살표를 띄운다. */
+  & .village-badges div.here:empty {
+    width: 28px;
+    height: 34px;
+    padding: 0;
+    border-radius: 0;
+    outline: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 34'%3E%3Cpath d='M14 2.5 25.5 16H19v15.5H9V16H2.5z' fill='%23c0392f' stroke='%23fffaf0' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    box-shadow: none;
+    filter: drop-shadow(0 2px 3px rgb(30 40 80 / 35%));
   }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -342,16 +409,51 @@ const loaderDoneStyle = css`
   }
 `;
 
-const titleStyle = css`
-  ${glass};
+const topStyle = css`
   position: fixed;
   top: calc(16px + env(safe-area-inset-top));
   left: 16px;
   z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px - ${GUIDE_BUTTON_WIDTH + 8}px);
+`;
+
+const homeStyle = css`
+  ${glass};
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: ${PAPER.ink};
+  transition: transform 0.12s;
+  &:active {
+    transform: scale(0.92);
+  }
+  &:focus-visible {
+    outline: 3px solid #3d5fc4;
+    outline-offset: 2px;
+  }
+  & svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+`;
+
+const titleStyle = css`
+  ${glass};
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  max-width: calc(100vw - 116px);
+  min-width: 0;
   height: 42px;
   padding: 0 16px;
   border-radius: 21px;

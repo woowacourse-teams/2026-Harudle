@@ -68,7 +68,7 @@ const panelStyle = css`
   ${card};
   position: fixed;
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--village-cover, 0px));
   left: 16px;
   z-index: 6;
   display: flex;

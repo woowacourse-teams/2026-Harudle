@@ -9,6 +9,7 @@ import {
   isLook,
   isMainKind,
   isPieceKind,
+  isSceneryPlacement,
   isVillageId,
   PIECE_SIZES,
   type LetterId,
@@ -17,6 +18,7 @@ import {
   type PieceKind,
   type PieceSize,
   type Placement,
+  type SceneryPlacement,
   type Village,
   type VillageId,
 } from '../api/types';
@@ -41,6 +43,8 @@ export interface MockLetter {
   readonly generationId: string;
   readonly createdAt: string;
   seen: boolean;
+  // 목 회원이 보낸 편지에만 있다. 하루 한 통을 셀 때 쓴다.
+  readonly senderId?: string;
 }
 
 export interface MockVillage {
@@ -48,6 +52,8 @@ export interface MockVillage {
   readonly ownerNickname: string | null;
   main: MainPiece;
   readonly letters: MockLetter[];
+  // 이 필드가 생기기 전에 탭에 저장한 마을에는 없다.
+  scenery?: SceneryPlacement[];
 }
 
 const mockUuid = (n: number): string =>
@@ -75,10 +81,10 @@ const SAMPLE_LETTERS: readonly (readonly [
   number,
   number,
 ])[] = [
-  ['도윤', '같이 트리 보러 가자', 'tree', -6.97, -9],
-  ['서아', '첫눈 오던 날', 'snowman', -6.92, -1.5],
-  ['지우', '바쁜 한 해 고생했어', 'reindeer', 11.42, -2.5],
-  ['하준', '생일 선물 고마웠어', 'gifts', -4.77, -7],
+  ['도윤', '같이 트리 보러 가자', 'tree', -9.2, -11.5],
+  ['서아', '첫눈 오던 날', 'snowman', -9.5, -3.5],
+  ['지우', '바쁜 한 해 고생했어', 'reindeer', 12.2, -4.2],
+  ['하준', '생일 선물 고마웠어', 'gifts', -7.2, -9.8],
 ];
 
 const sampleLetters = (offset: number): MockLetter[] =>
@@ -132,7 +138,8 @@ const isMockLetter = (value: unknown): value is MockLetter =>
   typeof value.placement.yaw === 'number' &&
   typeof value.generationId === 'string' &&
   typeof value.createdAt === 'string' &&
-  typeof value.seen === 'boolean';
+  typeof value.seen === 'boolean' &&
+  (value.senderId === undefined || typeof value.senderId === 'string');
 
 const isMockVillage = (value: unknown): value is MockVillage =>
   isRecord(value) &&
@@ -143,7 +150,9 @@ const isMockVillage = (value: unknown): value is MockVillage =>
   isLook(value.main.look) &&
   typeof value.main.yaw === 'number' &&
   Array.isArray(value.letters) &&
-  value.letters.every(isMockLetter);
+  value.letters.every(isMockLetter) &&
+  (value.scenery === undefined ||
+    (Array.isArray(value.scenery) && value.scenery.every(isSceneryPlacement)));
 
 const isMockState = (value: unknown): value is MockState =>
   isRecord(value) &&
@@ -188,6 +197,7 @@ export const toVillage = (village: MockVillage): Village => ({
       placement,
     }),
   ),
+  scenery: village.scenery ?? [],
   letterCount: village.letters.length,
   opensAt: OPENS_AT,
   closesAt: CLOSES_AT,

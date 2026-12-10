@@ -99,9 +99,20 @@ export default JoinDialog;
 const centerStyle = css`
   text-align: center;
   word-break: keep-all;
+  & h2 {
+    margin-bottom: 8px;
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
   & p {
-    margin: 0 0 12px;
+    /* 좌우 여백은 건드리지 않아야 폭을 좁힌 약관 안내가 가운데에 온다. */
+    margin-block: 0 12px;
     line-height: 1.5;
+    /* 문장마다 줄을 나누고, 한 줄에 한두 낱말만 남지 않게 줄 길이를 맞춘다. */
+    white-space: pre-line;
+    text-wrap: balance;
   }
 `;
 
@@ -123,6 +134,8 @@ const providersStyle = css`
 `;
 
 const consentStyle = css`
+  max-width: 250px;
+  margin-inline: auto;
   font-size: 12.5px;
   color: ${PAPER.muted};
   & a {

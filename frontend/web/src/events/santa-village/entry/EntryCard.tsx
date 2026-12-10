@@ -53,25 +53,27 @@ const EntryCard = ({
         </button>
       </header>
       <EntryPress target={target} onInstall={onInstall} css={pressStyle}>
-        <img src={villageImage} alt="" css={sceneStyle} />
-        <img src={snowImage} alt="" css={snowStyle} />
-        <img src={starsImage} alt="" css={starsStyle} />
-        <span css={[bodyStyle, !text && pendingStyle]}>
-          {!opened && (
-            <span css={dateStyle}>
-              {COPY.chip}
-              {dDay > 0 && <span css={countStyle}>{COPY.dDay(dDay)}</span>}
+        <span css={frameStyle}>
+          <img src={villageImage} alt="" css={sceneStyle} />
+          <img src={snowImage} alt="" css={snowStyle} />
+          <img src={starsImage} alt="" css={starsStyle} />
+          <span css={[bodyStyle, !text && pendingStyle]}>
+            {!opened && (
+              <span css={dateStyle}>
+                {COPY.chip}
+                {dDay > 0 && <span css={countStyle}>{COPY.dDay(dDay)}</span>}
+              </span>
+            )}
+            <strong css={titleStyle}>{text?.title ?? COPY.title}</strong>
+            <span css={lineStyle}>
+              <img src={letterIcon} alt="" width={17} height={17} />
+              {text?.line ?? COPY.invite}
             </span>
-          )}
-          <strong css={titleStyle}>{text?.title ?? COPY.title}</strong>
-          <span css={lineStyle}>
-            <img src={letterIcon} alt="" width={17} height={17} />
-            {text?.line ?? COPY.invite}
           </span>
-        </span>
-        <span css={[ctaStyle, !text && pendingStyle]}>
-          {text?.cta ?? COPY.view}
-          <img src={arrowIcon} alt="" width={17} height={17} />
+          <span css={[ctaStyle, !text && pendingStyle]}>
+            {text?.cta ?? COPY.view}
+            <img src={arrowIcon} alt="" width={17} height={17} />
+          </span>
         </span>
       </EntryPress>
     </section>
@@ -81,6 +83,7 @@ const EntryCard = ({
 export default EntryCard;
 
 const cardStyle = css`
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 12px 0;
@@ -133,7 +136,10 @@ const metaStyle = css`
   line-height: 18px;
 `;
 
+// 카드 전체를 덮는 누름 영역 위로 올려 접기 단추만 접히게 한다.
 const foldStyle = css`
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 44px;
@@ -146,22 +152,43 @@ const foldStyle = css`
 `;
 
 const pressStyle = css`
-  position: relative;
-  isolation: isolate;
   display: block;
   width: 100%;
-  aspect-ratio: 5 / 6;
   padding: 0;
   border: 0;
   border-radius: 18px;
-  overflow: hidden;
-  background: ${ENTRY_COLORS.night};
+  background: none;
   color: ${theme.colors.foreground.onBrand};
   font: inherit;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+
+  /* 머리 줄을 눌러도 같은 곳으로 가도록 누름 영역을 카드 전체로 펼친다. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:not(:disabled):active > span > :last-child {
+    transform: translateY(1px) scale(0.99);
+  }
+`;
+
+const frameStyle = css`
+  position: relative;
+  isolation: isolate;
+  display: block;
+  aspect-ratio: 5 / 6;
+  border-radius: 18px;
+  overflow: hidden;
+  background: ${ENTRY_COLORS.night};
 
   /* 사진 위의 글이 읽히도록 위와 아래를 어둡게 덮는다. */
   &::after {
@@ -178,14 +205,6 @@ const pressStyle = css`
       #172728ad 100%
     );
     pointer-events: none;
-  }
-
-  &:disabled {
-    cursor: default;
-  }
-
-  &:not(:disabled):active > :last-child {
-    transform: translateY(1px) scale(0.99);
   }
 `;
 

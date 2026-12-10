@@ -116,6 +116,8 @@ export default PieceTools;
 const toolsStyle = css`
   display: flex;
   flex-wrap: wrap;
+  min-height: 0;
+  overflow-y: auto;
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
