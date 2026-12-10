@@ -64,21 +64,21 @@ export const keepDraftForLogin = (
     expiresAt: now + LOGIN_WAIT_MS,
   });
 
-// 오늘 만들 수 있는 만화를 다 썼으면 다음 날이 될 때까지 글을 남겨 둔다.
+// 오늘 만들 수 있는 만화를 다 썼으면 내일 하루 동안 이어 쓰도록 내일이 끝날 때까지 글을 남겨 둔다.
 export const keepDraftUntilTomorrow = (
   villageId: VillageId,
   memberId: string,
   draft: Draft,
   now: number = Date.now(),
 ): void => {
-  const midnight = new Date(now);
-  midnight.setHours(24, 0, 0, 0);
+  const endOfTomorrow = new Date(now);
+  endOfTomorrow.setHours(48, 0, 0, 0);
   store({
     villageId,
     memberId,
     draft,
     afterLogin: false,
-    expiresAt: midnight.getTime(),
+    expiresAt: endOfTomorrow.getTime(),
   });
 };
 

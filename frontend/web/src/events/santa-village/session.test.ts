@@ -46,14 +46,16 @@ describe('산타마을 편지 글 보관', () => {
     expect(stored()).toBeNull();
   });
 
-  it('오늘 횟수를 다 쓴 글은 자정 전까지 남고 자정이 지나면 버린다', () => {
+  it('오늘 횟수를 다 쓴 글은 내일 다시 와도 이어 쓰고 내일이 지나면 버린다', () => {
     const evening = new Date(2026, 11, 9, 23, 50).getTime();
     keepDraftUntilTomorrow(VILLAGE, ME, draft, evening);
-    expect(readDraft(VILLAGE, ME, evening + 9 * MINUTE)).toEqual({
+    const tomorrowMorning = new Date(2026, 11, 10, 9, 0).getTime();
+    expect(readDraft(VILLAGE, ME, tomorrowMorning)).toEqual({
       draft,
       afterLogin: false,
     });
-    expect(readDraft(VILLAGE, ME, evening + 10 * MINUTE)).toBeNull();
+    const dayAfter = new Date(2026, 11, 11, 0, 0).getTime();
+    expect(readDraft(VILLAGE, ME, dayAfter)).toBeNull();
   });
 
   it('다른 마을의 글은 꺼내지 않고 그 마을을 위해 남겨 둔다', () => {
