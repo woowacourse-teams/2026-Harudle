@@ -11,6 +11,16 @@ export interface PatchNote {
 // 사용자에게 알릴 변경만 적는다. 릴리스의 전체 변경은 CHANGELOG.md에 남긴다.
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: '2.13.0',
+    items: [
+      {
+        title: '산타마을',
+        description:
+          '내 마을을 만들어 공유하고, 친구가 보낸 네컷만화 편지를 12월 25일에 열어 볼 수 있어요.',
+      },
+    ],
+  },
+  {
     version: '2.12.0',
     items: [
       {
