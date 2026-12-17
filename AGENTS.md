@@ -228,6 +228,9 @@ flowchart LR
 Compose 파일은 `deploy/`에 있고 서버에는 `/opt/harudle/`에 설치된다.
 환경은 Spring 프로필만으로 판단하지 않고 `DEPLOY_ENV`와 배포 그룹으로 구분한다.
 배포 훅은 서버 `.env`와 Compose가 해석한 최종 이미지 설정을 검사한다.
+위 표의 S3 버킷은 기존 계정 기준이다. 새 앱 서버는 `/etc/harudle/expected-bucket`에
+환경별 버킷 이름을 한 줄로 저장한다. 파일이 없을 때만 기존 버킷을 허용한다.
+자세한 설정은 [배포 안내](deploy/README.md#s3-버킷-검사)를 따른다.
 DB 연결 대상은 `DEPLOY_ENV`와 별도로 각 서버 `.env`의 `DB_HOST`, `DB_PORT`,
 `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`로 설정한다. DB 마이그레이션·데이터 작업·
 부하 시험·모니터링에서는 해당 환경의 실제 DB를 대상으로 한다.

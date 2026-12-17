@@ -50,6 +50,9 @@ require_no_automatic_jvm_options() {
 configure_compose() {
   local app_dir="$1"
   local env_file="${app_dir}/.env"
+  local bucket_file="${2:-/etc/harudle/expected-bucket}"
+  local expected_bucket=techcourse-project-2026
+  local -a bucket_lines=()
   local deploy_env compose_config release_mode new_writes_enabled
 
   case "${DEPLOYMENT_GROUP_NAME:-}" in
@@ -68,8 +71,20 @@ configure_compose() {
     return 1
   fi
 
+  # Keep the server's expected bucket independent of the release and .env.
+  if [[ -e "${bucket_file}" || -L "${bucket_file}" ]]; then
+    if [[ ! -f "${bucket_file}" || -L "${bucket_file}" ]] ||
+      ! mapfile -t bucket_lines < "${bucket_file}" ||
+      (( ${#bucket_lines[@]} != 1 )) ||
+      [[ ! "${bucket_lines[0]}" =~ ^harudle-${deploy_env}-[0-9]{12}-seoul$ ]]; then
+      echo "Invalid S3_BUCKET in ${bucket_file}." >&2
+      return 1
+    fi
+    expected_bucket="${bucket_lines[0]}"
+  fi
+
   require_image_setting "${env_file}" DEPLOY_ENV "${deploy_env}" || return 1
-  require_image_setting "${env_file}" S3_BUCKET techcourse-project-2026 || return 1
+  require_image_setting "${env_file}" S3_BUCKET "${expected_bucket}" || return 1
   require_image_setting "${env_file}" S3_GENERATED_PREFIX "harudle/generated/diary-images/${deploy_env}" || return 1
   require_image_setting "${env_file}" S3_REFERENCE_PREFIX "harudle/references/generation/${deploy_env}" || return 1
 
@@ -109,7 +124,7 @@ configure_compose() {
   fi
 
   require_resolved_image_setting "${compose_config}" DEPLOY_ENV "${deploy_env}" || return 1
-  require_resolved_image_setting "${compose_config}" S3_BUCKET techcourse-project-2026 || return 1
+  require_resolved_image_setting "${compose_config}" S3_BUCKET "${expected_bucket}" || return 1
   require_resolved_image_setting "${compose_config}" S3_GENERATED_PREFIX "harudle/generated/diary-images/${deploy_env}" || return 1
   require_resolved_image_setting "${compose_config}" S3_REFERENCE_PREFIX "harudle/references/generation/${deploy_env}" || return 1
 
