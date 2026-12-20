@@ -75,7 +75,8 @@ FEED_PUBLIC_BASE_URL=https://www.harudle.com/feeds
 | --- | --- | --- |
 | CodeDeploy 배포 그룹 | `harudle-dev` | `harudle-prod` |
 | `DEPLOY_ENV` | `dev` | `prod` |
-| `S3_BUCKET` | `techcourse-project-2026` | `techcourse-project-2026` |
+| `S3_BUCKET` (기존 계정) | `techcourse-project-2026` | `techcourse-project-2026` |
+| `S3_BUCKET` (새 계정) | `harudle-dev-<계정번호>-seoul` | `harudle-prod-<계정번호>-seoul` |
 | `S3_GENERATED_PREFIX` | `harudle/generated/diary-images/dev` | `harudle/generated/diary-images/prod` |
 | `S3_REFERENCE_PREFIX` | `harudle/references/generation/dev` | `harudle/references/generation/prod` |
 
@@ -86,6 +87,14 @@ FEED_PUBLIC_BASE_URL=https://www.harudle.com/feeds
 `DEPLOYMENT_GROUP_NAME`은 CodeDeploy가 제공합니다. `.env`에 넣지 않습니다. 배포 대상과 `.env`의 네 값이 다르거나 값이 빠지면 컨테이너 실행 전에 중단합니다.
 
 이미지 설정은 서버 `.env`에서 관리합니다. 검사는 `.env` 선언과 Docker Compose가 해석한 최종 `backend.environment`의 네 값을 모두 배포 대상과 비교하므로, Compose의 `environment`나 추가 `env_file`이 값을 바꾸어도 컨테이너 실행 전에 중단합니다. Compose JSON과 파싱 오류 원문은 출력하지 않습니다. 별도 Spring·Java 옵션으로 덮어쓴 값은 추적하지 않으므로 다른 위치에 이미지 설정을 중복해서 넣지 않습니다.
+
+#### S3 버킷 검사
+
+1. 새 앱 서버에서는 배포 파일과 별도로 `/etc/harudle/expected-bucket`을 준비합니다. 표의 `<계정번호>`를 앞자리 0을 포함한 AWS 계정 번호 12자리로 바꿉니다. 버킷 이름만 한 줄로 저장합니다. 파일은 root가 소유하고 권한은 `600`으로 설정합니다.
+2. `/opt/harudle/.env`의 `S3_BUCKET`에 같은 이름을 한 번만 지정합니다. 이미지 경로는 기존과 같습니다.
+3. 배포 검사에서는 CodeDeploy 그룹에 맞는 이름인지 확인합니다. 서버 파일, `.env`, Compose가 해석한 버킷이 모두 같아야 통과합니다. 서버 파일이 비어 있거나 여러 줄이거나 심볼릭 링크이면 배포가 중단됩니다.
+
+이 파일이 없는 기존 서버는 `techcourse-project-2026`만 허용합니다. 검사 코드를 바꿔도 이미지나 DB 기록은 그대로 유지됩니다.
 
 Docker bridge 네트워크 안의 백엔드가 EC2 Instance Metadata Service(IMDSv2)에서 IAM Role 자격 증명을 받을 수 있도록, EC2 인스턴스의 `Metadata response hop limit`을 `2`로 설정해야 합니다. AWS 콘솔에서 인스턴스를 선택하고 `Actions > Instance settings > Modify instance metadata options`에서 변경합니다. `Http tokens`는 `required`로 유지합니다.
 
