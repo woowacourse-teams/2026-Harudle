@@ -1,0 +1,295 @@
+{
+  "src/domain/category/categoryList.ts": {
+    "harudle/no-raw-fetch": {
+      "count": 1
+    }
+  },
+  "src/domain/push/NativePushRegistration.tsx": {
+    "func-style": {
+      "count": 1
+    }
+  },
+  "src/pages/account/AccountPage.tsx": {
+    "harudle/import-boundaries": {
+      "count": 4
+    }
+  },
+  "src/pages/album/AlbumPage/AlbumPage.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/album/AlbumPage/useGenrationUsage.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    },
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/album/AlbumPage/useSelectedYearMonth.ts": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/pages/album/DiaryItemList.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "src/pages/album/useMonthlyDiaries.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    },
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/blocked-users/useBlockedUsers.ts": {
+    "harudle/api-request-state": {
+      "count": 1
+    },
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/campus-connect/CampusConnectPage.tsx": {
+    "harudle/api-request-state": {
+      "count": 1
+    }
+  },
+  "src/pages/campus-connect/campusLinkApi.ts": {
+    "@typescript-eslint/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "src/pages/character-edit/CharacterForm.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/consent/ConsentPage.tsx": {
+    "harudle/import-boundaries": {
+      "count": 1
+    }
+  },
+  "src/pages/diary-detail/DiaryImageCopyButton.tsx": {
+    "harudle/no-raw-fetch": {
+      "count": 1
+    }
+  },
+  "src/pages/diary-detail/DiaryImageDownloadButton.tsx": {
+    "harudle/no-raw-fetch": {
+      "count": 1
+    }
+  },
+  "src/pages/diary-detail/useDiaryDelete.ts": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/diary-detail/useDiaryDetail.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    },
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/diary-write/DiaryInputField.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/pages/diary-write/DiaryWritePage.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "src/pages/feed-detail/useFeedComments.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/feed-detail/useFeedDetail.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/feed-post/FeedPostCategorySelect.tsx": {
+    "harudle/import-boundaries": {
+      "count": 1
+    }
+  },
+  "src/pages/feed/FeedCategoryScrollList.tsx": {
+    "harudle/no-unreviewed-observer": {
+      "count": 1
+    }
+  },
+  "src/pages/feed/FeedItem.tsx": {
+    "harudle/export-default-identifier": {
+      "count": 1
+    },
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/pages/feed/FeedItemList.tsx": {
+    "harudle/import-boundaries": {
+      "count": 1
+    }
+  },
+  "src/pages/feed/useCategoryList.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/feed/useFeedList.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/feed/useFeedScrollRestore.ts": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/feed/useNotifications.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/login/AuthCallbackPage.tsx": {
+    "harudle/no-raw-fetch": {
+      "count": 1
+    }
+  },
+  "src/pages/login/LoginPage.tsx": {
+    "harudle/no-raw-fetch": {
+      "count": 2
+    }
+  },
+  "src/pages/profile/ProfileCharacters.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/pages/profile/ProfilePage.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/profile/useUserFeeds.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/profile/useUserRelationships.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/search/SearchPage.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/pages/search/useFeedSearch.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/pages/search/useSearchInput.ts": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/setting/WithdrawalModal.tsx": {
+    "harudle/api-request-state": {
+      "count": 1
+    }
+  },
+  "src/pages/setting/useLogout.ts": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/pages/setting/useNicknameUpdate.ts": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/pages/setting/useProfile.ts": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/posthog/posthog.ts": {
+    "harudle/no-raw-fetch": {
+      "count": 1
+    }
+  },
+  "src/posthog/useAnalytics.ts": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/shared/ActionButton.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/shared/BottomNavigationItem.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/shared/BottomSheet.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/shared/DiaryGenerationNotice.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "src/shared/FloatingActionButton.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/shared/PullToRefresh.tsx": {
+    "harudle/named-function-return-type": {
+      "count": 3
+    }
+  },
+  "src/shared/auth.ts": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/shared/character/useCharacterBook.ts": {
+    "harudle/eslint-disable-reason": {
+      "count": 1
+    }
+  },
+  "src/shared/usePullToRefresh.ts": {
+    "harudle/named-function-return-type": {
+      "count": 1
+    }
+  },
+  "src/shared/utils.ts": {
+    "harudle/named-function-return-type": {
+      "count": 2
+    }
+  },
+  "src/styles/theme.ts": {
+    "harudle/theme-palette-reference": {
+      "count": 7
+    }
+  }
+}
