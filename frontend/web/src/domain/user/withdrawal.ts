@@ -1,5 +1,6 @@
 import { API_BASE_URL, isProblemDetails, RequestError } from '../../shared/api';
 import { authFetch, setAccessToken } from '../../shared/auth';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 interface WithdrawalCompleted {
   readonly status: 'COMPLETED';
@@ -19,7 +20,7 @@ export type WithdrawalResponse =
 export const clearWithdrawalSession = (): void => {
   setAccessToken(null);
   try {
-    localStorage.removeItem('harudle.has-completed-oauth');
+    localStorage.removeItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY);
   } catch {
     // 저장소를 사용할 수 없어도 탈퇴 완료 처리는 계속한다.
   }

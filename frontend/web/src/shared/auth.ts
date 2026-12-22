@@ -1,5 +1,6 @@
 import { ERROR_MESSAGES } from './errorMessage';
 import { API_BASE_URL, isProblemDetails, RequestError } from './api';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from './constants';
 
 let accessToken: string | null = null;
 let refreshRequest: Promise<void> | null = null; // Single-Flight 패턴
@@ -66,7 +67,7 @@ export const authFetch = async (
   init?: AuthFetchRequestInit,
 ) => {
   try {
-    if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+    if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null) {
       window.location.replace('/');
       throw new AuthenticationRequiredError();
     }
@@ -202,7 +203,7 @@ const requestNewAccessToken = async (): Promise<void> => {
     if (isProblemDetails(errorData)) {
       if (errorData.code === 'INVALID_REFRESH_TOKEN') {
         try {
-          localStorage.removeItem('harudle.has-completed-oauth');
+          localStorage.removeItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY);
         } catch {
           // 저장소 삭제 실패가 원래 인증 오류를 덮어쓰지 않게 한다.
         }
@@ -219,8 +220,8 @@ const requestNewAccessToken = async (): Promise<void> => {
   }
 
   // 서버가 세션을 확인한 뒤 누락된 인증 완료 표시를 복구한다.
-  if (localStorage.getItem('harudle.has-completed-oauth') === null) {
-    localStorage.setItem('harudle.has-completed-oauth', 'true');
+  if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null) {
+    localStorage.setItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY, 'true');
   }
   setAccessToken(data.accessToken);
 };

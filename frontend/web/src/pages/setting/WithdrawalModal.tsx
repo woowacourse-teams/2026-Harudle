@@ -156,7 +156,7 @@ const secondaryStyle = css`
 const primaryStyle = css`
   ${buttonStyle};
   background: ${theme.colors.foreground.critical};
-  color: white;
+  color: ${theme.colors.foreground.onBrand};
 `;
 const errorStyle = css`
   color: ${theme.colors.foreground.critical};

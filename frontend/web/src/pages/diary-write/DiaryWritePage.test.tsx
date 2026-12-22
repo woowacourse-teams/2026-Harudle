@@ -14,8 +14,8 @@ import type {
   DiaryGenerateResponse,
 } from '../../domain/diary/diaryGenerate';
 import {
-  DIARY_CONTENT_SESSION_KEY,
-  DIARY_GENERATION_ID_KEY,
+  DIARY_CONTENT_SESSION_STORAGE_KEY,
+  DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
 } from '../../shared/constants';
 import DiaryWritePage from './DiaryWritePage';
 import { DIARY_WRITE_COPY } from './copy';
@@ -116,11 +116,11 @@ describe('일기 생성 접수 후 성공·실패 처리', (): void => {
     await renderAndSubmitDiary();
 
     await waitFor((): void => {
-      expect(localStorage.getItem(DIARY_GENERATION_ID_KEY)).toBe(
+      expect(localStorage.getItem(DIARY_GENERATION_ID_LOCAL_STORAGE_KEY)).toBe(
         acceptedResponse.generation.id,
       );
     });
-    expect(sessionStorage.getItem(DIARY_CONTENT_SESSION_KEY)).toBe(
+    expect(sessionStorage.getItem(DIARY_CONTENT_SESSION_STORAGE_KEY)).toBe(
       acceptedResponse.sourceText,
     );
     expect(mockNavigate).toHaveBeenCalledWith(-1);
@@ -143,8 +143,10 @@ describe('일기 생성 접수 후 성공·실패 처리', (): void => {
         operation: 'create',
       });
     });
-    expect(localStorage.getItem(DIARY_GENERATION_ID_KEY)).toBeNull();
-    expect(sessionStorage.getItem(DIARY_CONTENT_SESSION_KEY)).toBe(
+    expect(
+      localStorage.getItem(DIARY_GENERATION_ID_LOCAL_STORAGE_KEY),
+    ).toBeNull();
+    expect(sessionStorage.getItem(DIARY_CONTENT_SESSION_STORAGE_KEY)).toBe(
       acceptedResponse.sourceText,
     );
     expect(mockAddToast).toHaveBeenCalledWith(

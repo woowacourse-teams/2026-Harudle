@@ -15,6 +15,7 @@ import ReportDialog from '../../shared/report/ReportDialog';
 import { REPORT_COPY, REPORT_TITLES } from '../../shared/report/copy';
 import { BLOCK_COPY, getBlockDescription } from '../../shared/block/copy';
 import useBlockUser from '../../shared/block/useBlockUser';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 interface OtherFeedCommentOptionsButtonProps {
   readonly commentId: FeedComment['id'];
@@ -49,7 +50,7 @@ const OtherFeedCommentOptionsButton = ({
 
   const canAct = (description: string): boolean => {
     menuRef.current?.close();
-    if (localStorage.getItem('harudle.has-completed-oauth') !== null)
+    if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) !== null)
       return true;
     setLoginDescription(description);
     loginRef.current?.open();

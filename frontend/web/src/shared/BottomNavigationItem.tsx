@@ -6,6 +6,7 @@ import type { BottomSheetHandle } from './BottomSheet';
 import NeedLoginBottomSheet from './NeedLoginBottomSheet';
 import { NEED_LOGIN_COPY } from './needLoginCopy';
 import type { NavigationItem } from './BottomNavigation';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from './constants';
 
 interface BottomNavigationItemProps extends NavigationItem {
   readonly onActiveTabReselect?: () => void;
@@ -33,7 +34,7 @@ const BottomNavigationItem = ({
 
     if (
       (path === '/album' || path === '/mypage') &&
-      localStorage.getItem('harudle.has-completed-oauth') === null
+      localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null
     ) {
       loginSheetRef.current?.open();
       return;
@@ -74,7 +75,7 @@ const buttonStyle = css`
   cursor: pointer;
 
   &:active {
-    background-color: #f5f3fa;
+    background-color: ${theme.colors.background.navigationPressed};
   }
 `;
 

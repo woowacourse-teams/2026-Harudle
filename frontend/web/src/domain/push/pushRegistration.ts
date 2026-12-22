@@ -3,8 +3,8 @@ import { authFetch } from '../../shared/auth';
 import { isRecord, isNonNegativeInteger } from '../../shared/utils';
 import { PUSH_COPY } from './copy';
 
-const PREFERENCE_KEY = 'harudle.push.preference';
-const DEVICE_KEY = 'harudle.push.deviceId';
+const PUSH_PREFERENCE_LOCAL_STORAGE_KEY = 'harudle.push.preference';
+const PUSH_DEVICE_LOCAL_STORAGE_KEY = 'harudle.push.deviceId';
 
 export interface PushState {
   readonly registration: {
@@ -17,7 +17,7 @@ export interface PushState {
 export const getPushPreference = (userId: string): boolean | null => {
   try {
     const value: unknown = JSON.parse(
-      localStorage.getItem(PREFERENCE_KEY) ?? 'null',
+      localStorage.getItem(PUSH_PREFERENCE_LOCAL_STORAGE_KEY) ?? 'null',
     );
     return isRecord(value) &&
       value.userId === userId &&
@@ -30,13 +30,16 @@ export const getPushPreference = (userId: string): boolean | null => {
 };
 
 export const setPushPreference = (userId: string, enabled: boolean): void => {
-  localStorage.setItem(PREFERENCE_KEY, JSON.stringify({ userId, enabled }));
+  localStorage.setItem(
+    PUSH_PREFERENCE_LOCAL_STORAGE_KEY,
+    JSON.stringify({ userId, enabled }),
+  );
 };
 
 export const clearNativePushRegistration = (): void => {
   // 서버 로그아웃이 끝난 뒤의 기기 정리 실패로 로그아웃을 실패로 바꾸지 않는다.
   try {
-    localStorage.removeItem(PREFERENCE_KEY);
+    localStorage.removeItem(PUSH_PREFERENCE_LOCAL_STORAGE_KEY);
   } catch {
     /* 서버는 이미 해당 세션의 푸시 등록을 해제했다. */
   }
@@ -50,7 +53,7 @@ export const clearNativePushRegistration = (): void => {
 };
 
 export const getPushDeviceId = (): string => {
-  const saved = localStorage.getItem(DEVICE_KEY);
+  const saved = localStorage.getItem(PUSH_DEVICE_LOCAL_STORAGE_KEY);
   if (
     saved &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -59,7 +62,7 @@ export const getPushDeviceId = (): string => {
   )
     return saved;
   const id = crypto.randomUUID();
-  localStorage.setItem(DEVICE_KEY, id);
+  localStorage.setItem(PUSH_DEVICE_LOCAL_STORAGE_KEY, id);
   return id;
 };
 

@@ -86,7 +86,9 @@ const panelStyle = css`
 `;
 
 const appIconStyle = css`
-  filter: drop-shadow(0 2px 6px rgb(115 85 218 / 16%));
+  filter: drop-shadow(
+    0 2px 6px color-mix(in srgb, ${theme.colors.shadow.brand} 16%, transparent)
+  );
 `;
 
 const titleStyle = css`
@@ -124,7 +126,8 @@ const qrCodeCardStyle = css`
   border: 1px solid ${theme.colors.stroke.brandWeak};
   border-radius: 16px;
   background: ${theme.colors.background.surface};
-  box-shadow: 0 4px 16px rgb(26 20 41 / 6%);
+  box-shadow: 0 4px 16px
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 6%, transparent);
 
   img {
     display: block;

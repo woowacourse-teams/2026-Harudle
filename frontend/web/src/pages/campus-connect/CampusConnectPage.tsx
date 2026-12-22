@@ -11,13 +11,13 @@ import {
   openInNewTab,
 } from './campusLinkApi';
 import { CAMPUS_CONNECT_COPY } from './copy';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 const STATE_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
-const LOGIN_HISTORY_KEY = 'harudle.has-completed-oauth';
 
 const hasLoginHistory = (): boolean => {
   try {
-    return localStorage.getItem(LOGIN_HISTORY_KEY) !== null;
+    return localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) !== null;
   } catch {
     return false;
   }

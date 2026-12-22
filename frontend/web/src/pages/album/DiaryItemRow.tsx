@@ -1,4 +1,3 @@
-import { diaryTimelineColors } from './diaryTimelineColors';
 import { css } from '@emotion/react';
 import { theme } from '../../styles/theme';
 import DiaryImage from '../../shared/DiaryImage';
@@ -61,7 +60,7 @@ const diaryItemRowStyle = css`
     bottom: 0;
     left: 25px;
     width: 2px;
-    background: ${diaryTimelineColors.connector};
+    background: ${theme.colors.stroke.timeline};
   }
 
   &:not(:first-of-type)::before {
@@ -76,14 +75,14 @@ const diaryItemRowStyle = css`
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: ${diaryTimelineColors.marker};
+    background: ${theme.colors.background.timelineMarker};
     transform: translate(-50%, -50%);
     z-index: 1;
     pointer-events: none;
   }
 
   &:active {
-    background-color: #fafafb;
+    background-color: ${theme.colors.background.listItemPressed};
   }
 `;
 
