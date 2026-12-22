@@ -14,7 +14,10 @@ import {
 } from '../../domain/legal/legalDocuments';
 import { logout } from '../../domain/user/logout';
 import { removeGenerationId } from '../../domain/diary/diaryGenerationStore';
-import { DIARY_GENERATION_TOAST_ID_KEY } from '../../shared/constants';
+import {
+  DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+  HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY,
+} from '../../shared/constants';
 import { useAnalytics } from '../../posthog/useAnalytics';
 import { RequestError, type ApiRequest } from '../../shared/api';
 import {
@@ -183,8 +186,8 @@ const ConsentPage = () => {
       // 서버 로그아웃이 끝났다면 화면을 벗어났어도 회원 상태를 정리한다.
       setAccessToken(null);
       try {
-        localStorage.removeItem('harudle.has-completed-oauth');
-        localStorage.removeItem(DIARY_GENERATION_TOAST_ID_KEY);
+        localStorage.removeItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY);
+        localStorage.removeItem(DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY);
         removeGenerationId();
       } catch {
         /* 쿠키의 로그아웃 결과를 우선한다. */

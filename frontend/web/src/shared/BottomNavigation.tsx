@@ -84,7 +84,8 @@ const bottomNavigationStyle = css`
   width: 100%;
   height: 64px;
   background-color: ${theme.colors.background.surface};
-  box-shadow: 0 -1px 2px rgba(17, 17, 24, 0.04);
+  box-shadow: 0 -1px 2px
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 4%, transparent);
 `;
 
 const skeletonNavigationStyle = css`

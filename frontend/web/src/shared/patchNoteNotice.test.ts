@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { PatchNote } from '../domain/patch-notes/patchNotes';
-import { PATCH_NOTE_SEEN_VERSION_KEY } from './constants';
+import { PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY } from './constants';
 import { findUnseenPatchNote, markPatchNoteSeen } from './patchNoteNotice';
 
 const NOTES: readonly PatchNote[] = [
@@ -19,7 +19,7 @@ describe('findUnseenPatchNote 테스트', () => {
   });
 
   it('저장된 값이 버전 형식이 아니면 본 기록이 없는 것으로 본다', () => {
-    localStorage.setItem(PATCH_NOTE_SEEN_VERSION_KEY, 'broken');
+    localStorage.setItem(PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY, 'broken');
     expect(findUnseenPatchNote('2.11.0', NOTES)?.version).toBe('2.11.0');
   });
 
@@ -58,7 +58,9 @@ describe('findUnseenPatchNote 테스트', () => {
 describe('markPatchNoteSeen 테스트', () => {
   it('현재 앱 버전을 본 기록으로 남긴다', () => {
     expect(markPatchNoteSeen('2.11.0')).toBe(true);
-    expect(localStorage.getItem(PATCH_NOTE_SEEN_VERSION_KEY)).toBe('2.11.0');
+    expect(
+      localStorage.getItem(PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY),
+    ).toBe('2.11.0');
   });
 
   it('저장소에 쓸 수 없으면 false를 반환한다', () => {

@@ -25,6 +25,7 @@ import {
   toRenderedSearchEntry,
   useSearchEntryAssignment,
 } from '../../posthog/searchEntryExperiment';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 const FEED_QUERY_KEYS = {
   CATEGORY_ID: 'categoryId',
@@ -37,7 +38,7 @@ const FeedPage = () => {
   const pullToRefreshRef = useRef<PullToRefreshHandle>(null);
   const generationId = useDiaryGenerationId();
   const hasCompletedOAuth =
-    localStorage.getItem('harudle.has-completed-oauth') !== null;
+    localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) !== null;
   const { track } = useAnalytics();
   const searchEntry = toRenderedSearchEntry(useSearchEntryAssignment());
   const [searchParams, setSearchParams] = useSearchParams();

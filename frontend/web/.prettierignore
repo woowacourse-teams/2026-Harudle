@@ -3,3 +3,5 @@ dist/
 test-results/
 playwright-report/
 src/events/santa-village/scene/engine/
+# ESLint가 직접 쓰고 고치는 파일이다.
+eslint-suppressions.json

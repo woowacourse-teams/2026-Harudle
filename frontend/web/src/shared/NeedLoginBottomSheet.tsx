@@ -81,7 +81,8 @@ const loginButtonStyle = css`
   font-size: 17px;
   font-weight: 700;
   line-height: 24px;
-  box-shadow: 0 4px 16px rgb(26 20 41 / 6%);
+  box-shadow: 0 4px 16px
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 6%, transparent);
   cursor: pointer;
 `;
 

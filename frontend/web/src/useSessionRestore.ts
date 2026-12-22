@@ -3,6 +3,10 @@ import { RequestError } from './shared/api';
 import { restoreAccessToken } from './shared/auth';
 import { useErrorTracking } from './posthog/useErrorTracking';
 import { useAnalytics } from './posthog/useAnalytics';
+import {
+  HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY,
+  HAS_EVER_LOGGED_IN_LOCAL_STORAGE_KEY,
+} from './shared/constants';
 
 interface SessionRestoreState {
   readonly isRestoring: boolean;
@@ -15,8 +19,8 @@ const useSessionRestore = (): SessionRestoreState => {
 
   try {
     hasLoginHistory =
-      localStorage.getItem('harudle.has-ever-logged-in') !== null ||
-      localStorage.getItem('harudle.has-completed-oauth') !== null;
+      localStorage.getItem(HAS_EVER_LOGGED_IN_LOCAL_STORAGE_KEY) !== null ||
+      localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) !== null;
   } catch {
     // 로그인 이력을 확인할 수 없으면 공개 조회를 허용한다.
   }
@@ -28,8 +32,8 @@ const useSessionRestore = (): SessionRestoreState => {
 
     try {
       // 기존 사용자의 이력을 옮겨 로그아웃 후에도 로그인 경험을 유지한다.
-      if (localStorage.getItem('harudle.has-ever-logged-in') === null) {
-        localStorage.setItem('harudle.has-ever-logged-in', 'true');
+      if (localStorage.getItem(HAS_EVER_LOGGED_IN_LOCAL_STORAGE_KEY) === null) {
+        localStorage.setItem(HAS_EVER_LOGGED_IN_LOCAL_STORAGE_KEY, 'true');
       }
     } catch {
       // 이력 저장 실패가 세션 복원을 막지 않게 한다.

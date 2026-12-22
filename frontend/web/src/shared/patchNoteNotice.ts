@@ -5,7 +5,7 @@ import {
   isAppVersion,
   type PatchNote,
 } from '../domain/patch-notes/patchNotes';
-import { PATCH_NOTE_SEEN_VERSION_KEY } from './constants';
+import { PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY } from './constants';
 
 // 저장소를 읽을 수 없는 환경에서는 매번 뜨지 않도록 보여주지 않는다.
 export const findUnseenPatchNote = (
@@ -17,7 +17,9 @@ export const findUnseenPatchNote = (
 
   let seenVersion: string | null;
   try {
-    seenVersion = localStorage.getItem(PATCH_NOTE_SEEN_VERSION_KEY);
+    seenVersion = localStorage.getItem(
+      PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY,
+    );
   } catch {
     return null;
   }
@@ -31,7 +33,7 @@ export const markPatchNoteSeen = (
   appVersion: string = __APP_VERSION__,
 ): boolean => {
   try {
-    localStorage.setItem(PATCH_NOTE_SEEN_VERSION_KEY, appVersion);
+    localStorage.setItem(PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY, appVersion);
     return true;
   } catch {
     return false;

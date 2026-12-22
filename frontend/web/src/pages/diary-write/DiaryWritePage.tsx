@@ -9,7 +9,7 @@ import { css } from '@emotion/react';
 import { theme } from '../../styles/theme';
 import useDiaryGenerate from './useDiaryGenerate';
 import { getToday } from '../../shared/utils';
-import { DIARY_CONTENT_SESSION_KEY } from '../../shared/constants';
+import { DIARY_CONTENT_SESSION_STORAGE_KEY } from '../../shared/constants';
 import {
   getGenerationId,
   setGenerationId,
@@ -20,7 +20,7 @@ const DiaryWritePage = () => {
   const navigate = useNavigate();
   const { addToast } = useToastContext();
   const [diaryContent, setDiaryContent] = useState(
-    sessionStorage.getItem(DIARY_CONTENT_SESSION_KEY) ?? '',
+    sessionStorage.getItem(DIARY_CONTENT_SESSION_STORAGE_KEY) ?? '',
   );
   const [diaryContentError, setDiaryContentError] = useState<string | null>(
     null,
@@ -51,7 +51,7 @@ const DiaryWritePage = () => {
       return;
     }
 
-    sessionStorage.setItem(DIARY_CONTENT_SESSION_KEY, diaryContent);
+    sessionStorage.setItem(DIARY_CONTENT_SESSION_STORAGE_KEY, diaryContent);
 
     const { year, month, day } = getToday();
     await execute({

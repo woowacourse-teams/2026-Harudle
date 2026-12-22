@@ -10,6 +10,7 @@ import NeedLoginBottomSheet from '../../shared/NeedLoginBottomSheet';
 import { FEED_ACTION_COPY } from './copy';
 import { theme } from '../../styles/theme';
 import useFeedLike from './useFeedLike';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../constants';
 
 interface FeedLikeButtonProps extends Pick<Feed, 'likeCount' | 'likedByMe'> {
   readonly feedId: Feed['id'];
@@ -35,7 +36,7 @@ const FeedLikeButton = ({
   const handleLike = (): void => {
     if (request.status === 'loading') return;
 
-    if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+    if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null) {
       loginSheetRef.current?.open();
       return;
     }

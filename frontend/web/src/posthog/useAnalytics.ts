@@ -6,12 +6,13 @@ import type { FeedSort } from '../domain/feeds/feedList';
 import type { AppStorePlatform } from '../shared/appStore';
 import { readGuestTrialDiaryId } from '../pages/feed/guest-trial/guestTrialStorage';
 import type { SearchEntryEventProperties } from './searchEntryExperiment';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../shared/constants';
 
 let hasConfirmedSession = false;
 
 const getAuthenticationStatus = (): 'logged_in' | 'guest' | 'unknown' => {
   try {
-    if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+    if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null) {
       hasConfirmedSession = false;
       return 'guest';
     }
