@@ -1,4 +1,3 @@
-import { diaryTimelineColors } from './diaryTimelineColors';
 import { css, keyframes } from '@emotion/react';
 import { theme } from '../../styles/theme';
 import { formatDiaryDate, getToday } from '../../shared/utils';
@@ -30,7 +29,12 @@ const shimmer = keyframes`
 `;
 
 const skeletonStyle = css`
-  background: linear-gradient(90deg, #f3effa 25%, #e7e0f3 50%, #f3effa 75%);
+  background: linear-gradient(
+    90deg,
+    ${theme.colors.background.neutralSubtle} 25%,
+    ${theme.colors.background.neutralWeak} 50%,
+    ${theme.colors.background.neutralSubtle} 75%
+  );
   background-size: 200% 100%;
   animation: ${shimmer} 1.5s linear infinite;
 `;
@@ -52,7 +56,7 @@ const skeletonRowStyle = css`
     bottom: -12px;
     left: 25px;
     width: 2px;
-    background: ${diaryTimelineColors.connector};
+    background: ${theme.colors.stroke.timeline};
   }
 
   &::after {
@@ -63,7 +67,7 @@ const skeletonRowStyle = css`
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: ${diaryTimelineColors.marker};
+    background: ${theme.colors.background.timelineMarker};
     transform: translate(-50%, -50%);
   }
 `;

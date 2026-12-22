@@ -15,6 +15,7 @@ import chevronIcon from '../../assets/icons/settings-chevron.svg';
 import externalIcon from '../../assets/icons/settings-external.svg';
 import NotificationToggle from './NotificationToggle';
 import type { NativePushControls } from '../../domain/push/NativePushRegistration';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 interface Props {
   readonly push?: NativePushControls | null;
@@ -23,7 +24,7 @@ interface Props {
 const GOOGLE_FROM_URL = 'https://forms.gle/8DMM4L835Esxk7BE6';
 
 const SettingPage = ({ push }: Props) => {
-  if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+  if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null) {
     return <Navigate to="/" replace />;
   }
 

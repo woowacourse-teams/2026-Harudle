@@ -5,7 +5,10 @@ import { logout } from '../../domain/user/logout';
 import { useAnalytics } from '../../posthog/useAnalytics';
 import { clearNativePushRegistration } from '../../domain/push/pushRegistration';
 import { removeGenerationId } from '../../domain/diary/diaryGenerationStore';
-import { DIARY_GENERATION_TOAST_ID_KEY } from '../../shared/constants';
+import {
+  DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+  HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY,
+} from '../../shared/constants';
 import { setViewerCache } from '../../domain/user/viewerCache';
 
 const useLogout = () => {
@@ -33,9 +36,9 @@ const useLogout = () => {
       });
 
       setAccessToken(null);
-      localStorage.removeItem('harudle.has-completed-oauth');
+      localStorage.removeItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY);
       // 다음 로그인 회원이 이전 회원의 생성 작업을 조회하지 않게 한다.
-      localStorage.removeItem(DIARY_GENERATION_TOAST_ID_KEY);
+      localStorage.removeItem(DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY);
       removeGenerationId();
       window.location.replace('/');
     } catch (error: unknown) {

@@ -3,9 +3,9 @@ import { ALBUM_COPY } from '../src/pages/album/copy';
 import { FEED_COPY } from '../src/pages/feed/copy';
 import { DIARY_GENERATION_FAILURE_MESSAGES } from '../src/shared/errorMessage';
 import {
-  DIARY_CONTENT_SESSION_KEY,
-  DIARY_GENERATION_ID_KEY,
-  DIARY_GENERATION_TOAST_ID_KEY,
+  DIARY_CONTENT_SESSION_STORAGE_KEY,
+  DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
+  DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
 } from '../src/shared/constants';
 import {
   expect,
@@ -53,9 +53,9 @@ const readGenerationState = (page: Page): Promise<SavedGenerationState> => {
       draft: sessionStorage.getItem(contentKey),
     }),
     [
-      DIARY_GENERATION_ID_KEY,
-      DIARY_GENERATION_TOAST_ID_KEY,
-      DIARY_CONTENT_SESSION_KEY,
+      DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
+      DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+      DIARY_CONTENT_SESSION_STORAGE_KEY,
     ],
   );
 };
@@ -112,7 +112,7 @@ const startGeneration = async (
   await expect(page).toHaveURL(options.previousUrl ?? '/album');
   const generationId = await page.evaluate(
     (key): string | null => localStorage.getItem(key),
-    DIARY_GENERATION_ID_KEY,
+    DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
   );
   if (!generationId) throw new Error('생성 작업 ID가 저장되지 않았습니다.');
   const toast = getToasts(page);
@@ -181,7 +181,10 @@ const expectGenerationCleared = async (page: Page): Promise<void> => {
         localStorage.getItem(toastKey),
       ];
     },
-    [DIARY_GENERATION_ID_KEY, DIARY_GENERATION_TOAST_ID_KEY],
+    [
+      DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
+      DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+    ],
   );
   expect(ids).toEqual([null, null]);
 };
@@ -302,7 +305,7 @@ test.describe('일기 생성', (): void => {
     await expect(page.getByText(VALID_DIARY_CONTENT)).toBeVisible();
     const draft = await page.evaluate(
       (key): string | null => sessionStorage.getItem(key),
-      DIARY_CONTENT_SESSION_KEY,
+      DIARY_CONTENT_SESSION_STORAGE_KEY,
     );
     expect(draft).toBeNull();
   });
@@ -315,7 +318,7 @@ test.describe('일기 생성', (): void => {
       const toast = await startGeneration(page);
       const generationId = await page.evaluate(
         (key): string | null => localStorage.getItem(key),
-        DIARY_GENERATION_ID_KEY,
+        DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
       );
 
       await toast.getByRole('button', { name: '×', exact: true }).click();
@@ -325,7 +328,10 @@ test.describe('일기 생성', (): void => {
           localStorage.getItem(generationKey),
           localStorage.getItem(toastKey),
         ],
-        [DIARY_GENERATION_ID_KEY, DIARY_GENERATION_TOAST_ID_KEY],
+        [
+          DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
+          DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+        ],
       );
       expect(savedIds).toEqual([generationId, null]);
       await expect(page.getByTestId('diary-generation-skeleton')).toBeVisible();
@@ -386,7 +392,7 @@ test.describe('일기 생성', (): void => {
         await expectPollingStopped(page, requests);
         const draft = await page.evaluate(
           (key): string | null => sessionStorage.getItem(key),
-          DIARY_CONTENT_SESSION_KEY,
+          DIARY_CONTENT_SESSION_STORAGE_KEY,
         );
         expect(draft).toBe(VALID_DIARY_CONTENT);
 
@@ -589,14 +595,14 @@ test.describe('일기 생성', (): void => {
     });
     const id = await page.evaluate(
       (key): string | null => localStorage.getItem(key),
-      DIARY_GENERATION_ID_KEY,
+      DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
     );
     await page.reload();
     await expect(toast).toContainText(LOADING_MESSAGE);
     await expect(getToasts(page)).toHaveCount(1);
     const restoredId = await page.evaluate(
       (key): string | null => localStorage.getItem(key),
-      DIARY_GENERATION_ID_KEY,
+      DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
     );
     expect(restoredId).toBe(id);
     await advanceToPoll(page, 10_000);
@@ -680,7 +686,7 @@ test.describe('일기 생성', (): void => {
     await expect(getToasts(page)).toHaveCount(1);
     const generationId = await page.evaluate(
       (key): string | null => localStorage.getItem(key),
-      DIARY_GENERATION_ID_KEY,
+      DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
     );
     expect(generationId).not.toBeNull();
     await advanceToPoll(page, 5_000);
