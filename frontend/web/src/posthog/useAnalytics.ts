@@ -5,7 +5,6 @@ import { identifyCurrentUserForPostHog, isPostHogEnabled } from './posthog';
 import type { FeedSort } from '../domain/feeds/feedList';
 import type { AppStorePlatform } from '../shared/appStore';
 import { readGuestTrialDiaryId } from '../pages/feed/guest-trial/guestTrialStorage';
-import type { SearchEntryEventProperties } from './searchEntryExperiment';
 
 let hasConfirmedSession = false;
 
@@ -23,17 +22,17 @@ const getAuthenticationStatus = (): 'logged_in' | 'guest' | 'unknown' => {
   }
 };
 
-interface SearchScreenEnteredProperties extends SearchEntryEventProperties {
-  /** header_icon은 피드 헤더 아이콘, tab은 하단 검색 탭, other는 주소 직접 입력·새로고침 등이다. */
-  readonly entry: 'header_icon' | 'tab' | 'other';
+interface SearchScreenEnteredProperties {
+  /** tab은 하단 검색 탭, other는 주소 직접 입력, 새로고침 등이다. */
+  readonly entry: 'tab' | 'other';
 }
 
-interface SearchQuerySubmittedProperties extends SearchEntryEventProperties {
+interface SearchQuerySubmittedProperties {
   readonly method: 'enter' | 'chip';
   readonly query_length: number;
 }
 
-interface SearchResultClickedProperties extends SearchEntryEventProperties {
+interface SearchResultClickedProperties {
   readonly feed_id: string;
   /** 결과 목록에서 1부터 센 위치다. */
   readonly position: number;
