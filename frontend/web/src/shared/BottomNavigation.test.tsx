@@ -8,7 +8,6 @@ import {
 } from '@jest/globals';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { SearchEntryAssignment } from '../posthog/searchEntryExperiment';
 import BottomNavigation from './BottomNavigation';
 
 const mockNavigate = jest.fn();
@@ -16,14 +15,6 @@ let mockPathname = '/';
 jest.mock('react-router', () => ({
   useNavigate: () => mockNavigate,
   useLocation: () => ({ pathname: mockPathname }),
-}));
-let mockSearchEntry: SearchEntryAssignment = {
-  status: 'assigned',
-  group: 'header',
-};
-jest.mock('../posthog/searchEntryExperiment', () => ({
-  useSearchEntryAssignment: (): SearchEntryAssignment => mockSearchEntry,
-  useSearchEntryExposure: (): void => {},
 }));
 jest.mock('../assets/icons/home.svg', () => 'home.svg');
 jest.mock('../assets/icons/search.svg', () => 'search.svg');
@@ -39,7 +30,6 @@ beforeEach(() => {
   localStorage.removeItem('harudle.has-completed-oauth');
   mockNavigate.mockClear();
   mockPathname = '/';
-  mockSearchEntry = { status: 'assigned', group: 'header' };
 });
 afterEach(() => {
   localStorage.removeItem('harudle.has-completed-oauth');
@@ -103,27 +93,19 @@ describe('하단 메뉴의 로그인 안내', () => {
   });
 });
 
-describe('검색 진입점 실험의 하단 탭', () => {
+describe('하단 탭의 검색 탭', () => {
   const getTabLabels = (): string[] =>
     screen
       .getAllByRole('button')
       .map((button): string => button.textContent ?? '');
 
-  it('A안은 홈, 네컷 모아보기, 프로필 3개 탭만 보여준다', () => {
-    render(<BottomNavigation />);
-
-    expect(getTabLabels()).toEqual(['홈', '네컷 모아보기', '프로필']);
-  });
-
-  it('B안은 홈, 네컷 모아보기, 검색, 프로필 순서로 4개 탭을 보여준다', () => {
-    mockSearchEntry = { status: 'assigned', group: 'tab' };
+  it('홈, 네컷 모아보기, 검색, 프로필 순서로 4개 탭을 보여준다', () => {
     render(<BottomNavigation />);
 
     expect(getTabLabels()).toEqual(['홈', '네컷 모아보기', '검색', '프로필']);
   });
 
-  it('B안의 검색 탭은 로그인 없이 검색 화면으로 가고 탭 진입을 알린다', async () => {
-    mockSearchEntry = { status: 'assigned', group: 'tab' };
+  it('검색 탭은 로그인 없이 검색 화면으로 가고 탭 진입을 알린다', async () => {
     const user = userEvent.setup();
     render(<BottomNavigation />);
 
@@ -134,8 +116,7 @@ describe('검색 진입점 실험의 하단 탭', () => {
     });
   });
 
-  it('검색 화면에서는 B안의 검색 탭을 현재 화면으로 표시한다', () => {
-    mockSearchEntry = { status: 'assigned', group: 'tab' };
+  it('검색 화면에서는 검색 탭을 현재 화면으로 표시한다', () => {
     mockPathname = '/search';
     render(<BottomNavigation />);
 
@@ -146,14 +127,6 @@ describe('검색 진입점 실험의 하단 탭', () => {
     expect(screen.getByRole('button', { name: '홈' })).not.toHaveAttribute(
       'aria-current',
     );
-  });
-
-  it('그룹을 받기 전에는 탭 개수가 드러나지 않게 탭 없이 그린다', () => {
-    mockSearchEntry = { status: 'pending' };
-    render(<BottomNavigation />);
-
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });
 

@@ -3,7 +3,6 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, type MouseEvent, type ReactNode } from 'react';
 import type { Feed } from '../../domain/feeds/feedList';
-import type { SearchEntryAssignment } from '../../posthog/searchEntryExperiment';
 import type { FeedSearchState } from './useFeedSearch';
 import SearchPage from './SearchPage';
 
@@ -44,16 +43,6 @@ jest.mock('react-router', () => ({
 const mockTrack = jest.fn();
 jest.mock('../../posthog/useAnalytics', () => ({
   useAnalytics: () => ({ track: mockTrack }),
-}));
-
-let mockSearchEntry: SearchEntryAssignment = {
-  status: 'assigned',
-  group: 'header',
-};
-jest.mock('../../posthog/searchEntryExperiment', () => ({
-  ...jest.requireActual<object>('../../posthog/searchEntryExperiment'),
-  useSearchEntryAssignment: (): SearchEntryAssignment => mockSearchEntry,
-  useSearchEntryExposure: (): void => {},
 }));
 
 let mockFeedSearch: FeedSearchState;
@@ -124,38 +113,14 @@ const trackedEvents = (name: string): unknown[][] =>
 beforeEach((): void => {
   mockTrack.mockReset();
   mockNavigate.mockReset();
-  mockSearchEntry = { status: 'assigned', group: 'header' };
   mockFeedSearch = {
     request: { status: 'idle' },
     retry: async (): Promise<void> => {},
   };
 });
 
-describe('그룹별 검색 화면의 틀', (): void => {
-  it('A안은 뒤로 가기가 있고 하단 탭이 없다', (): void => {
-    renderSearchPage();
-
-    expect(
-      screen.getByRole('button', { name: '뒤로가기 아이콘' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-  });
-
-  it('피드에서 들어와 검색을 쌓았으면 뒤로 가기 버튼이 그만큼 한 번에 피드로 돌아간다', async (): Promise<void> => {
-    renderSearchPage({
-      search: '?q=바다',
-      state: { fromFeed: true, searchDepth: 2 },
-    });
-
-    await userEvent.click(
-      screen.getByRole('button', { name: '뒤로가기 아이콘' }),
-    );
-
-    expect(mockNavigate).toHaveBeenCalledWith(-3);
-  });
-
-  it('B안은 뒤로 가기가 없고 하단 탭에서 검색이 선택된다', (): void => {
-    mockSearchEntry = { status: 'assigned', group: 'tab' };
+describe('검색 화면의 틀', (): void => {
+  it('뒤로 가기 없이 하단 탭에서 검색을 선택된 탭으로 보여준다', (): void => {
     renderSearchPage();
 
     expect(
@@ -167,57 +132,26 @@ describe('그룹별 검색 화면의 틀', (): void => {
       }),
     ).toHaveAttribute('aria-current', 'page');
   });
-
-  it('제한 시간이 지나 A안으로 정해지면 A안의 틀로 그린다', (): void => {
-    mockSearchEntry = { status: 'excluded', group: 'header' };
-    renderSearchPage();
-
-    expect(
-      screen.getByRole('button', { name: '뒤로가기 아이콘' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-  });
-
-  it('그룹을 받기 전에는 검색 본문만 그리고 뒤로 가기와 하단 탭은 자리만 둔다', (): void => {
-    mockSearchEntry = { status: 'pending' };
-    renderSearchPage();
-
-    expect(getSearchInput()).toBeInTheDocument();
-    expect(screen.getByText('이런 말로 찾아보세요')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: '뒤로가기 아이콘' }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-  });
 });
 
 describe('검색 화면 진입 이벤트', (): void => {
   it.each<[string, { search?: string; state?: unknown }, string]>([
-    ['피드 헤더 아이콘', { state: { fromFeed: true } }, 'header_icon'],
     ['하단 검색 탭', { state: { searchEntry: 'tab' } }, 'tab'],
     ['주소 직접 입력', { search: '?q=고양이' }, 'other'],
   ])(
-    '%s로 들어오면 진입 경로와 그룹을 한 번 기록한다',
+    '%s로 들어오면 진입 경로를 한 번 기록한다',
     (_case, entry, expected): void => {
-      mockSearchEntry = { status: 'assigned', group: 'tab' };
       renderSearchPage(entry);
 
       expect(trackedEvents('search_screen_entered')).toEqual([
-        [
-          'search_screen_entered',
-          {
-            entry: expected,
-            search_entry_group: 'tab',
-            search_entry_status: 'assigned',
-          },
-        ],
+        ['search_screen_entered', { entry: expected }],
       ]);
     },
   );
 });
 
 describe('검색어 제출 이벤트', (): void => {
-  it('Enter로 제출하면 제출 방법과 그룹을 한 번 기록한다', async (): Promise<void> => {
+  it('Enter로 제출하면 제출 방법을 한 번 기록한다', async (): Promise<void> => {
     const user = userEvent.setup();
     renderSearchPage();
 
@@ -229,8 +163,6 @@ describe('검색어 제출 이벤트', (): void => {
         {
           method: 'enter',
           query_length: 3,
-          search_entry_group: 'header',
-          search_entry_status: 'assigned',
         },
       ],
     ]);
@@ -307,8 +239,6 @@ describe('검색 결과 클릭 이벤트', (): void => {
           feed_id: 'b',
           position: 2,
           result_count: 3,
-          search_entry_group: 'header',
-          search_entry_status: 'assigned',
         },
       ],
     ]);
@@ -317,7 +247,7 @@ describe('검색 결과 클릭 이벤트', (): void => {
 
 describe('같은 기록으로 다시 열린 검색 화면', (): void => {
   it('피드 상세에서 돌아와 같은 기록으로 열리면 진입을 다시 기록하지 않는다', (): void => {
-    const { unmount } = renderSearchPage({ state: { fromFeed: true } });
+    const { unmount } = renderSearchPage({ state: { searchEntry: 'tab' } });
     unmount();
 
     render(<SearchPage />);
@@ -327,7 +257,7 @@ describe('같은 기록으로 다시 열린 검색 화면', (): void => {
 
   it('검색어를 제출한 뒤 상세에 갔다가 돌아와도 진입을 다시 기록하지 않는다', (): void => {
     const { rerender, unmount } = renderSearchPage({
-      state: { fromFeed: true },
+      state: { searchEntry: 'tab' },
     });
     mockLocation = { search: '?q=고양이', state: null, key: 'after-submit' };
     rerender(
