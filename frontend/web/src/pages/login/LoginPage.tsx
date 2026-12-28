@@ -403,11 +403,11 @@ const loginButtonStyle = (
   padding: 0 48px;
   overflow: hidden;
   border: 1px solid
-    ${isRecentLogin ? theme.colors.stroke.brandStrong : provider === 'google' ? '#747775' : 'transparent'};
+    ${isRecentLogin ? theme.colors.stroke.brandStrong : provider === 'google' ? theme.colors.stroke.googleLogin : 'transparent'};
   border-radius: 12px;
   box-shadow: ${isRecentLogin ? `0 0 0 1px ${theme.colors.stroke.brandStrong}` : 'none'};
-  background-color: ${provider === 'kakao' ? '#FEE500' : provider === 'apple' ? '#000000' : '#FFFFFF'};
-  color: ${provider === 'apple' ? '#FFFFFF' : provider === 'google' ? '#1F1F1F' : 'rgb(0 0 0 / 85%)'};
+  background-color: ${theme.colors.background[`${provider}Login`]};
+  color: ${theme.colors.foreground[`${provider}Login`]};
   font-family:
     ${provider === 'google' ? "'Google Sans', " : ''}-apple-system,
     BlinkMacSystemFont, system-ui, sans-serif;
@@ -442,7 +442,9 @@ const recentLoginStyle = css`
   padding: 4px 10px;
   border-radius: 8px;
   background-color: ${theme.colors.background.brandStrong};
-  filter: drop-shadow(0 2px 4px rgb(57 33 106 / 14%));
+  filter: drop-shadow(
+    0 2px 4px color-mix(in srgb, ${theme.colors.shadow.brand} 14%, transparent)
+  );
   color: ${theme.colors.foreground.onBrand};
   font-size: 12px;
   font-weight: 600;

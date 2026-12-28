@@ -116,8 +116,9 @@ const thumbnailStyle = css`
   border-radius: 14px;
   background-color: ${theme.colors.background.surface};
   box-shadow:
-    0 1px 2px rgb(17 17 24 / 6%),
-    0 6px 16px rgb(17 17 24 / 8%);
+    0 1px 2px color-mix(in srgb, ${theme.colors.shadow.neutral} 6%, transparent),
+    0 6px 16px
+      color-mix(in srgb, ${theme.colors.shadow.neutral} 8%, transparent);
 
   &:focus-visible {
     outline: 2px solid ${theme.colors.stroke.focusRing};
@@ -139,12 +140,19 @@ const likeStyle = css`
   align-items: center;
   gap: 4px;
   padding: 20px 8px 6px;
-  background: linear-gradient(transparent, rgb(17 17 24 / 28%));
+  /* color-mix를 모르는 브라우저(iOS Safari 16.2 미만)용 대체 값. 없으면 흰 글자가 밝은 썸네일에 묻힌다. */
+  background: linear-gradient(transparent, ${theme.colors.background.backdrop});
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 28%, transparent)
+  );
   color: ${theme.colors.foreground.onBrand};
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
-  text-shadow: 0 0 4px rgb(17 17 24 / 55%);
+  text-shadow: 0 0 4px ${theme.colors.shadow.neutral};
+  text-shadow: 0 0 4px
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 55%, transparent);
 `;
 
 const heartStyle = css`

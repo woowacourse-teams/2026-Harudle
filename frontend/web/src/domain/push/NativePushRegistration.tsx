@@ -10,6 +10,7 @@ import {
   updatePushRegistration,
   type PushState,
 } from './pushRegistration';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 export interface NativePushControls {
   readonly enabled: boolean;
@@ -26,7 +27,7 @@ const NativePushRegistration = ({ onChange }: Props) => {
     if (
       !isNativeApp() ||
       !window.ReactNativeWebView ||
-      localStorage.getItem('harudle.has-completed-oauth') === null
+      localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null
     )
       return;
     const controller = new AbortController();

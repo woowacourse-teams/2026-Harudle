@@ -60,7 +60,8 @@ const toastStyle = css`
   border-radius: 16px;
   background-color: ${theme.colors.background.surface};
   color: ${theme.colors.foreground.neutral};
-  box-shadow: 0 6px 20px rgba(26, 20, 41, 0.1);
+  box-shadow: 0 6px 20px
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 10%, transparent);
 `;
 
 const spin = keyframes`

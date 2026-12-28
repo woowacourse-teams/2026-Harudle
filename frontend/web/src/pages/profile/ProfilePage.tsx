@@ -44,6 +44,7 @@ import { ProfileUnavailableError } from './profileApi';
 import useMemberProfile from './useMemberProfile';
 import { PROFILE_PAGE_COPY } from './copy';
 import type { ProfileTabHandle } from './profileTabHandle';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 type Tab = 'feeds' | 'characters';
 
@@ -71,7 +72,7 @@ const ProfilePage = ({ own = false }: ProfilePageProps) => {
   const location = useLocation();
   const state: unknown = location.state;
   const hasLoginHistory =
-    localStorage.getItem('harudle.has-completed-oauth') !== null;
+    localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) !== null;
   const navigate = useNavigate();
   const goBack = (): void => {
     if (isFromApp(state)) void navigate(-1);

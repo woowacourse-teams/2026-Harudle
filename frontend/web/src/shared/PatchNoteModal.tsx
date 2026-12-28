@@ -95,7 +95,8 @@ const dialogStyle = css`
   background: ${theme.colors.background.surface};
   color: ${theme.colors.foreground.neutral};
   letter-spacing: -0.35px;
-  box-shadow: 0 24px 60px rgb(26 20 41 / 18%);
+  box-shadow: 0 24px 60px
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 18%, transparent);
   transform: translateY(12px) scale(0.97);
   opacity: 0;
   transition:
@@ -185,7 +186,8 @@ const appIconStyle = css`
   width: 60px;
   height: 60px;
   border-radius: 16px;
-  box-shadow: 0 4px 12px rgb(115 85 218 / 14%);
+  box-shadow: 0 4px 12px
+    color-mix(in srgb, ${theme.colors.shadow.brand} 14%, transparent);
 `;
 
 const bodyStyle = css`

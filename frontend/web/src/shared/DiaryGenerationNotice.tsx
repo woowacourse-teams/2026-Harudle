@@ -4,8 +4,8 @@ import { getDiaryGenerationStatus } from '../domain/diary/diaryGenerate';
 import useDiaryGenerationId from './useDiaryGenerationId';
 import { useToastContext } from './ToastContext';
 import {
-  DIARY_CONTENT_SESSION_KEY,
-  DIARY_GENERATION_TOAST_ID_KEY,
+  DIARY_CONTENT_SESSION_STORAGE_KEY,
+  DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
 } from './constants';
 import {
   getGenerationId,
@@ -30,8 +30,14 @@ const DiaryGenerationNotice = () => {
         message: '네컷만화를 만들고 있어요',
         description: '완성되면 알려드릴게요.',
         onClose: () => {
-          if (localStorage.getItem(DIARY_GENERATION_TOAST_ID_KEY) === toastId) {
-            localStorage.removeItem(DIARY_GENERATION_TOAST_ID_KEY);
+          if (
+            localStorage.getItem(
+              DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+            ) === toastId
+          ) {
+            localStorage.removeItem(
+              DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+            );
           }
           deleteToast(toastId);
         },
@@ -39,7 +45,7 @@ const DiaryGenerationNotice = () => {
       'infinite',
       generationId,
     );
-    localStorage.setItem(DIARY_GENERATION_TOAST_ID_KEY, toastId);
+    localStorage.setItem(DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY, toastId);
 
     const execute = async (): Promise<void> => {
       const generationStatus = await getDiaryGenerationStatus({ generationId });
@@ -48,7 +54,7 @@ const DiaryGenerationNotice = () => {
       switch (generationStatus.status) {
         case 'SUCCEEDED': {
           const savedToastId = localStorage.getItem(
-            DIARY_GENERATION_TOAST_ID_KEY,
+            DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
           );
           if (savedToastId) {
             updateToast(savedToastId, {
@@ -92,13 +98,13 @@ const DiaryGenerationNotice = () => {
           }
 
           removeGenerationId();
-          localStorage.removeItem(DIARY_GENERATION_TOAST_ID_KEY);
-          sessionStorage.removeItem(DIARY_CONTENT_SESSION_KEY); // 생성 성공시에만 작성된 내용을 지운다.
+          localStorage.removeItem(DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY);
+          sessionStorage.removeItem(DIARY_CONTENT_SESSION_STORAGE_KEY); // 생성 성공시에만 작성된 내용을 지운다.
           return;
         }
         case 'FAILED': {
           const savedToastId = localStorage.getItem(
-            DIARY_GENERATION_TOAST_ID_KEY,
+            DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
           );
           const [message, description] =
             typeof generationStatus.action === 'string' &&
@@ -141,7 +147,7 @@ const DiaryGenerationNotice = () => {
           }
 
           removeGenerationId();
-          localStorage.removeItem(DIARY_GENERATION_TOAST_ID_KEY);
+          localStorage.removeItem(DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY);
           return;
         }
         case 'PROCESSING': {
@@ -174,7 +180,7 @@ const DiaryGenerationNotice = () => {
               ? ''
               : '다시 시도해주세요';
           const savedToastId = localStorage.getItem(
-            DIARY_GENERATION_TOAST_ID_KEY,
+            DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
           );
           if (savedToastId) {
             updateToast(savedToastId, {
@@ -212,7 +218,7 @@ const DiaryGenerationNotice = () => {
           }
           clearInterval(intervalId);
           removeGenerationId();
-          localStorage.removeItem(DIARY_GENERATION_TOAST_ID_KEY);
+          localStorage.removeItem(DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY);
         }
       });
     }, 5000);

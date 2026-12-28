@@ -102,7 +102,10 @@ const appIconStyle = css`
     display: block;
     width: 100%;
     height: 100%;
-    filter: drop-shadow(0 2px 5px rgb(115 85 218 / 13%));
+    filter: drop-shadow(
+      0 2px 5px
+        color-mix(in srgb, ${theme.colors.shadow.brand} 13%, transparent)
+    );
   }
 `;
 
@@ -140,7 +143,8 @@ const downloadButtonStyle = css`
   font-weight: 700;
   line-height: 24px;
   text-decoration: none;
-  box-shadow: 0 4px 16px rgb(26 20 41 / 6%);
+  box-shadow: 0 4px 16px
+    color-mix(in srgb, ${theme.colors.shadow.neutral} 6%, transparent);
 `;
 
 const continueButtonStyle = css`

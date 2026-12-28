@@ -8,7 +8,7 @@ import {
 } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { PATCH_NOTES } from '../domain/patch-notes/patchNotes';
-import { PATCH_NOTE_SEEN_VERSION_KEY } from './constants';
+import { PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY } from './constants';
 import PatchNoteModal from './PatchNoteModal';
 
 jest.mock('../assets/images/favicon.png', () => 'favicon.png');
@@ -58,9 +58,9 @@ describe('업데이트 소식 모달', () => {
     expect(screen.getByRole('dialog', { hidden: true })).not.toHaveAttribute(
       'open',
     );
-    expect(localStorage.getItem(PATCH_NOTE_SEEN_VERSION_KEY)).toBe(
-      latest.version,
-    );
+    expect(
+      localStorage.getItem(PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY),
+    ).toBe(latest.version);
   });
 
   it('배경을 눌러 닫아도 본 것으로 기록한다', () => {
@@ -68,13 +68,16 @@ describe('업데이트 소식 모달', () => {
 
     fireEvent.click(screen.getByRole('dialog'));
 
-    expect(localStorage.getItem(PATCH_NOTE_SEEN_VERSION_KEY)).toBe(
-      latest.version,
-    );
+    expect(
+      localStorage.getItem(PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY),
+    ).toBe(latest.version);
   });
 
   it('이미 본 버전이면 열지 않는다', () => {
-    localStorage.setItem(PATCH_NOTE_SEEN_VERSION_KEY, latest.version);
+    localStorage.setItem(
+      PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY,
+      latest.version,
+    );
 
     render(<PatchNoteModal />);
 
@@ -91,6 +94,8 @@ describe('업데이트 소식 모달', () => {
     expect(
       document.querySelector('[aria-labelledby="patch-note-title"]'),
     ).not.toHaveAttribute('open');
-    expect(localStorage.getItem(PATCH_NOTE_SEEN_VERSION_KEY)).toBeNull();
+    expect(
+      localStorage.getItem(PATCH_NOTE_SEEN_VERSION_LOCAL_STORAGE_KEY),
+    ).toBeNull();
   });
 });

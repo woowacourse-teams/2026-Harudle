@@ -9,6 +9,7 @@ import type { BottomSheetHandle } from '../../shared/BottomSheet';
 import useFeedCommentCreate from './useFeedCommentCreate';
 import { isValidCommentContent } from '../../domain/feeds/feedCommentCreate';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 interface FeedCommentInputProps {
   readonly feedId: string;
@@ -29,7 +30,7 @@ const FeedCommentInput = ({
     event.preventDefault();
     if (!isValidContent || request.status === 'loading') return;
 
-    if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+    if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null) {
       loginSheetRef.current?.open();
       return;
     }

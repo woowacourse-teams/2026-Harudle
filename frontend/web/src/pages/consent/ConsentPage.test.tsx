@@ -23,8 +23,8 @@ import ConsentPage from './ConsentPage';
 import terms from '../../mocks/legal/terms-2026-10-22.json';
 import privacy from '../../mocks/legal/privacy-2026-08-24.json';
 import {
-  DIARY_GENERATION_ID_KEY,
-  DIARY_GENERATION_TOAST_ID_KEY,
+  DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
+  DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
 } from '../../shared/constants';
 
 const mockGetStatus = jest.fn<typeof getAgreementStatus>();
@@ -382,8 +382,14 @@ describe('명시적 이용약관 동의', (): void => {
         }),
     );
     localStorage.setItem('harudle.has-completed-oauth', 'true');
-    localStorage.setItem(DIARY_GENERATION_ID_KEY, 'previous-generation');
-    localStorage.setItem(DIARY_GENERATION_TOAST_ID_KEY, 'previous-toast');
+    localStorage.setItem(
+      DIARY_GENERATION_ID_LOCAL_STORAGE_KEY,
+      'previous-generation',
+    );
+    localStorage.setItem(
+      DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY,
+      'previous-toast',
+    );
     const { unmount } = render(<ConsentPage />);
     const user = userEvent.setup();
     await user.click(
@@ -396,8 +402,12 @@ describe('명시적 이용약관 동의', (): void => {
     });
     expect(mockSetToken).toHaveBeenCalledWith(null);
     expect(localStorage.getItem('harudle.has-completed-oauth')).toBeNull();
-    expect(localStorage.getItem(DIARY_GENERATION_ID_KEY)).toBeNull();
-    expect(localStorage.getItem(DIARY_GENERATION_TOAST_ID_KEY)).toBeNull();
+    expect(
+      localStorage.getItem(DIARY_GENERATION_ID_LOCAL_STORAGE_KEY),
+    ).toBeNull();
+    expect(
+      localStorage.getItem(DIARY_GENERATION_TOAST_ID_LOCAL_STORAGE_KEY),
+    ).toBeNull();
     expect(mockResetUser).toHaveBeenCalledTimes(1);
     expect(mockNavigate).not.toHaveBeenCalled();
   });
