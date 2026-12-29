@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import okhttp3.Call;
@@ -40,6 +41,7 @@ public final class OpenAiDiaryImageGenerator implements DiaryImageGenerator {
     private static final int MAX_BYTES = 20 * 1024 * 1024;
     private static final int MAX_RESPONSE_BYTES = 28 * 1024 * 1024;
     private static final int MAX_ERROR_BYTES = 64 * 1024;
+    private static final long ERROR_BODY_TIMEOUT_SECONDS = 1;
     private static final String PROVIDER = "openai";
     private static final String OPERATION = "image_generation";
     private static final String ENDPOINT = "https://api.openai.com/v1/images/edits";
@@ -242,6 +244,8 @@ public final class OpenAiDiaryImageGenerator implements DiaryImageGenerator {
             return null;
         }
         try {
+            // 이미 확인된 실패의 반환이 진단용 본문 때문에 늦어지지 않도록 읽는 시간을 따로 제한한다.
+            response.body().source().timeout().deadline(ERROR_BODY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             byte[] json = response.body().byteStream().readNBytes(MAX_ERROR_BYTES + 1);
             if (json.length == 0 || json.length > MAX_ERROR_BYTES) {
                 return null;
