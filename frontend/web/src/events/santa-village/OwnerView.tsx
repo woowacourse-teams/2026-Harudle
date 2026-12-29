@@ -12,7 +12,7 @@ import { creatingState, ownerReducer } from './flow/ownerFlow';
 import { PIECE_CATALOG, type VillageWorld } from './scene/engine/village';
 import { daysUntil } from './session';
 import type { SoundEffect } from './sound/villageSound';
-import Comic, { comicSeed } from './ui/Comic';
+import Comic from './ui/Comic';
 import CreatePanel from './ui/CreatePanel';
 import {
   barStyle,
@@ -21,7 +21,7 @@ import {
   glassButtonStyle,
   statusStyle,
 } from './ui/dock';
-import { canvasToBlob, photoSaveFailure } from './ui/savePhoto';
+import { canvasToBlob } from './ui/savePhoto';
 import LetterCard from './ui/LetterCard';
 import MailboxDialog from './ui/MailboxDialog';
 import { bigButton, PaperCanvas } from './ui/paper';
@@ -89,6 +89,7 @@ const OwnerView = ({
     if (!village) return;
     world.setMain(village.main);
     world.setLetters(toSceneLetters(village));
+    world.setScenery(village.scenery);
   }, [world, village]);
 
   const sceneMode =
@@ -127,11 +128,12 @@ const OwnerView = ({
         loadMailbox();
         dispatch({ type: 'openMailbox' });
       },
+      onMainMove: (): void => say(COPY.owner.mainFixed),
       onPieceTap: setLetterId,
       onSelect: (selection): void => dispatch({ type: 'select', selection }),
       onChange: (): void => dispatch({ type: 'changed' }),
     });
-  }, [setHandlers, loadMailbox, unsealable, playSound]);
+  }, [setHandlers, loadMailbox, unsealable, playSound, say]);
 
   const create = (): void => {
     if (state.step !== 'creating') return;
@@ -162,6 +164,7 @@ const OwnerView = ({
         letterId: id,
         placement,
       })),
+      ...(edits.scenery.length > 0 && { scenery: edits.scenery }),
     })
       .then((next): void => {
         dispatch({ type: 'saved' });
@@ -173,30 +176,48 @@ const OwnerView = ({
         // 저장하지 못한 자리는 서버의 마을로 되돌린다.
         world.setMain(village.main);
         world.setLetters(toSceneLetters(village));
+        world.setScenery(village.scenery);
         say(villageErrorMessage(error, COPY.error.save));
       });
   };
 
-  const share = (): void => {
-    if (!village) return;
-    const canvas = world.shootStory({
-      kicker: COPY.share.story.kicker,
-      title: COPY.title(owner),
-      headline: COPY.share.story.headline(letterCount),
-      cta: COPY.share.story.cta(letterCount),
-      letterCount,
+  const makingPhoto =
+    state.step === 'sharing' && state.photo.status === 'making';
+  useEffect((): (() => void) | undefined => {
+    if (!makingPhoto) return undefined;
+    let active = true;
+    // 찍기는 메인 스레드를 막는다. 창이 열린 프레임이 그려진 다음 프레임에 찍어야 누르자마자 창이 보인다.
+    let frame = requestAnimationFrame((): void => {
+      frame = requestAnimationFrame((): void => {
+        const canvas = world.shootStory({
+          kicker: COPY.share.story.kicker,
+          title: COPY.title(owner),
+          headline: COPY.share.story.headline(letterCount),
+          cta: COPY.share.story.cta(letterCount),
+          letterCount,
+        });
+        canvasToBlob(canvas).then(
+          (blob): void => {
+            if (!active) return;
+            dispatch({
+              type: 'sharePhotoReady',
+              shot: { blob, url: URL.createObjectURL(blob) },
+            });
+          },
+          (): void => {
+            if (active) dispatch({ type: 'sharePhotoFailed' });
+          },
+        );
+      });
     });
-    canvasToBlob(canvas).then(
-      (blob): void =>
-        dispatch({
-          type: 'openShare',
-          shot: { blob, url: URL.createObjectURL(blob) },
-        }),
-      (error: unknown): void => say(photoSaveFailure(error)),
-    );
-  };
+    return (): void => {
+      active = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [makingPhoto, world, owner, letterCount]);
 
-  const shot = state.step === 'sharing' ? state.shot : null;
+  const sharePhoto = state.step === 'sharing' ? state.photo : null;
+  const shot = sharePhoto?.status === 'ready' ? sharePhoto.shot : null;
   useEffect(
     (): (() => void) => (): void => {
       if (shot) URL.revokeObjectURL(shot.url);
@@ -245,7 +266,7 @@ const OwnerView = ({
           body={
             mailbox?.opened
               ? COPY.letter.title(letter.title)
-              : COPY.letter.locked(COPY.letter.title(letter.title), dDay)
+              : COPY.mailbox.lock(dDay)
           }
         >
           {mailbox?.opened ? (
@@ -255,7 +276,7 @@ const OwnerView = ({
               title={COPY.letter.title(letter.title)}
             />
           ) : (
-            <Comic open={false} seed={comicSeed(letter.letterId)} />
+            <Comic open={false} />
           )}
         </LetterCard>
       )}
@@ -303,7 +324,13 @@ const OwnerView = ({
                 : COPY.owner.edit}
           </button>
           {state.step !== 'editing' && (
-            <button type="button" css={bigButton} onClick={share}>
+            <button
+              type="button"
+              css={bigButton}
+              onClick={(): void => {
+                if (village) dispatch({ type: 'openShare' });
+              }}
+            >
               <PaperCanvas draw={drawPlane} />
               {COPY.owner.share}
             </button>
@@ -322,9 +349,8 @@ const OwnerView = ({
         }}
       />
       <ShareSheet
-        shot={shot}
+        photo={sharePhoto}
         link={{
-          title: COPY.title(owner),
           text: COPY.share.lines,
           url: `${window.location.origin}/village/${village?.villageId ?? ''}`,
         }}

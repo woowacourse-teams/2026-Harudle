@@ -8,11 +8,13 @@ import type {
   PieceKind,
   PieceSize,
   Placement,
+  SceneryKey,
+  SceneryPlacement,
 } from '../../api/types';
 
 export type SceneMode = 'view' | 'edit' | 'create' | 'place';
 
-export type SelectTarget = 'main' | 'pending' | LetterId;
+export type SelectTarget = 'main' | 'pending' | LetterId | SceneryKey;
 
 export interface SceneSelection {
   readonly target: SelectTarget;
@@ -23,6 +25,8 @@ export interface SceneSelection {
 export interface SceneEvents {
   readonly onReady: () => void;
   readonly onMainTap: () => void;
+  /** 편집 중에 자리가 고정된 편지가 모이는 곳을 끌어 옮기려 했다. 누를 때마다 한 번만 부른다. */
+  readonly onMainMove: () => void;
   readonly onPieceTap: (letterId: LetterId | null) => void;
   readonly onSelect: (selection: SceneSelection | null) => void;
   readonly onChange: () => void;
@@ -50,6 +54,8 @@ export interface SceneEdits {
     readonly id: LetterId;
     readonly placement: Placement;
   }[];
+  /** 서버에서 받은 자리(없으면 기본 자리)와 달라진 처음 조각만 담는다. */
+  readonly scenery: readonly SceneryPlacement[];
 }
 
 export type ViewIndex = 0 | 1 | 2;
@@ -57,6 +63,8 @@ export type ViewIndex = 0 | 1 | 2;
 export interface VillageWorld {
   setMain(main: MainPiece): void;
   setLetters(letters: readonly SceneLetter[]): void;
+  /** 목록의 key는 그 자리에, 목록에 없는 처음 조각은 기본 자리에 둔다. 모르는 key는 무시한다. */
+  setScenery(scenery: readonly SceneryPlacement[]): void;
   setMode(mode: SceneMode): void;
   setMainBadge(label: string | null): void;
   setHereLabel(label: string): void;
@@ -109,4 +117,3 @@ export function pieceThumb(
 ): HTMLCanvasElement;
 export function iconCanvas(name: 'letter' | 'plane', px: number): HTMLCanvasElement;
 export function paperRedUrl(): string;
-export function mosaicUrl(seed: number): string;

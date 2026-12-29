@@ -12,6 +12,7 @@ import com.harudle.support.MockMvcIntegrationTest;
 import io.restassured.http.ContentType;
 import io.restassured.module.mockmvc.RestAssuredMockMvc;
 import io.restassured.module.mockmvc.response.MockMvcResponse;
+import jakarta.persistence.EntityManager;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -20,9 +21,11 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +52,8 @@ class SantaVillageApiIntegrationTest {
     private static final Instant BEFORE_OPENING = Instant.parse("2026-12-24T14:59:59Z");
     private static final Instant AFTER_OPENING = Instant.parse("2026-12-24T15:00:00Z");
     private static final Instant AFTER_CLOSING = Instant.parse("2026-12-25T15:00:00Z");
+    private static final Instant DAY_BEFORE = BEFORE_OPENING.minus(1, ChronoUnit.DAYS);
+    private static final Instant TWO_DAYS_BEFORE = BEFORE_OPENING.minus(2, ChronoUnit.DAYS);
     private static final MutableClock CLOCK = new MutableClock();
     private static final String TEDDY = """
             {"main": {"kind": "teddy", "look": {"main": "#a8703f"}, "yaw": 0.22}}
@@ -57,6 +62,7 @@ class SantaVillageApiIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AccessTokenService accessTokens;
+    @Autowired private EntityManager entityManager;
     @MockitoBean private ImageUrlProvider images;
     @TestBean(name = "serviceClock") private Clock serviceClock;
 
@@ -253,7 +259,105 @@ class SantaVillageApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("편지함은 개봉 전에 이미지 주소를 만들지 않고, 개봉 뒤에 만화를 연다")
+    @DisplayName("주인이 옮긴 처음 조각만 열쇠 순서로 저장되고, 다른 열쇠를 옮겨도 앞의 자리가 남고 같은 열쇠는 덮어쓴다")
+    void ownerMovesStarterPiecesAndFriendsSeeThem() {
+        UUID owner = member();
+        var created = post(owner, VILLAGES, TEDDY);
+        String villageId = created.jsonPath().getString("villageId");
+        String otherVillageId = village(member());
+        assertThat(created.jsonPath().getList("scenery")).isEmpty();
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getList("scenery"))
+                .isEmpty();
+        assertThat(get(owner, VILLAGES + "/me").jsonPath().getList("scenery")).isEmpty();
+
+        var moved = patch(owner, """
+                {"scenery": [{"key": "fence", "placement": {"x": -8.2, "z": 0.6, "yaw": 0.4}}]}
+                """);
+        assertThat(moved.statusCode()).isEqualTo(200);
+        assertScenery(moved, "fence", -8.2, 0.6, 0.4);
+        reloadFromDatabase();
+        assertScenery(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId), "fence", -8.2, 0.6, 0.4);
+
+        patch(owner, """
+                {"scenery": [{"key": "sign", "placement": {"x": 3, "z": -2, "yaw": -1.0}}]}
+                """);
+        patch(owner, """
+                {"scenery": [{"key": "fence", "placement": {"x": 1, "z": 1, "yaw": 0}},
+                             {"key": "fence", "placement": {"x": 5, "z": -5, "yaw": 1.5}}]}
+                """);
+        reloadFromDatabase();
+        var visited = RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId);
+        assertThat(visited.jsonPath().getList("scenery.key")).containsExactly("fence", "sign");
+        assertThat(visited.jsonPath().getDouble("scenery[0].placement.x")).isEqualTo(5.0);
+        assertThat(visited.jsonPath().getDouble("scenery[0].placement.z")).isEqualTo(-5.0);
+        assertThat(visited.jsonPath().getDouble("scenery[0].placement.yaw")).isEqualTo(1.5);
+        assertThat(visited.jsonPath().getDouble("scenery[1].placement.x")).isEqualTo(3.0);
+        assertThat(get(owner, VILLAGES + "/me").jsonPath().getList("scenery.key")).containsExactly("fence", "sign");
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + otherVillageId).jsonPath().getList("scenery"))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("잘못된 열쇠, 마을 밖 자리, 33개의 조각과 함께 보낸 잘못된 편집은 400이고 아무것도 바꾸지 않는다")
+    void rejectsInvalidSceneryWithoutChangingAnything() {
+        UUID owner = member();
+        String villageId = village(owner);
+        UUID friend = member();
+        String foreignLetterId = post(friend, letters(village(member())), letter("유나", comic(friend, "SUCCEEDED"),
+                "dog", 0)).jsonPath().getString("letterId");
+        patch(owner, """
+                {"scenery": [{"key": "fence", "placement": {"x": -8.2, "z": 0.6, "yaw": 0.4}}]}
+                """);
+
+        for (String scenery : new String[] {
+                "[{\"key\": \"Fence\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 0}}]",
+                "[{\"key\": \"fir_1\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 0}}]",
+                "[{\"key\": \"fence\", \"placement\": {\"x\": 36.5, \"z\": 0, \"yaw\": 0}}]",
+                "[{\"key\": \"fence\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 3.2}}]",
+                "[{\"key\": \"fence\"}]",
+                "[null]",
+                sceneryOf("piece-", 33)}) {
+            assertError(patch(owner, "{\"main\": {\"kind\": \"tree\", \"look\": {}, \"yaw\": 0}, \"scenery\": %s}"
+                    .formatted(scenery)), 400, "VALIDATION_ERROR");
+        }
+        assertError(patch(owner, """
+                {"scenery": [{"key": "sign", "placement": {"x": 0, "z": 0, "yaw": 0}}],
+                 "placements": [{"letterId": "%s", "placement": {"x": 0, "z": 0, "yaw": 0}}]}
+                """.formatted(foreignLetterId)), 400, "SANTA_VILLAGE_LETTER_NOT_FOUND");
+        assertError(patch(owner, """
+                {"scenery": [{"key": "sign", "placement": {"x": 0, "z": 0, "yaw": 0}}],
+                 "placements": [{"letterId": "%s", "placement": {"x": 99, "z": 0, "yaw": 0}}]}
+                """.formatted(foreignLetterId)), 400, "VALIDATION_ERROR");
+
+        var unchanged = get(owner, VILLAGES + "/me");
+        assertThat(unchanged.jsonPath().getString("main.kind")).isEqualTo("teddy");
+        assertScenery(unchanged, "fence", -8.2, 0.6, 0.4);
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getList("scenery.key"))
+                .containsExactly("fence");
+    }
+
+    @Test
+    @DisplayName("저장한 조각과 합쳐 서로 다른 조각이 33개가 되면 400이고 함께 보낸 편집도 바꾸지 않는다")
+    void rejectsSceneryBeyondThirtyTwoDistinctPieces() {
+        UUID owner = member();
+        village(owner);
+        assertThat(patch(owner, "{\"scenery\": %s}".formatted(sceneryOf("piece-", 31))).statusCode())
+                .isEqualTo(200);
+        assertThat(patch(owner, "{\"scenery\": %s}".formatted(sceneryOf("piece-", 32))).jsonPath()
+                .getList("scenery")).hasSize(32);
+
+        assertError(patch(owner, """
+                {"main": {"kind": "tree", "look": {}, "yaw": 0},
+                 "scenery": [{"key": "fence", "placement": {"x": 0, "z": 0, "yaw": 0}}]}
+                """), 400, "VALIDATION_ERROR");
+
+        var unchanged = get(owner, VILLAGES + "/me");
+        assertThat(unchanged.jsonPath().getString("main.kind")).isEqualTo("teddy");
+        assertThat(unchanged.jsonPath().getList("scenery.key")).hasSize(32).doesNotContain("fence");
+    }
+
+    @Test
+    @DisplayName("편지함은 개봉 전에 만화 제목과 이미지 주소를 보내지 않고, 개봉 뒤에 만화를 연다")
     void mailboxOpensComicsOnlyAfterOpening() {
         UUID owner = member();
         String villageId = village(owner);
@@ -268,7 +372,7 @@ class SantaVillageApiIntegrationTest {
         assertThat(sealed.jsonPath().getString("opensAt")).isEqualTo("2026-12-25T00:00:00+09:00");
         assertThat(sealed.jsonPath().getList("letters.letterId")).containsExactly(letterId);
         assertThat(sealed.jsonPath().getString("letters[0].senderName")).isEqualTo("유나");
-        assertThat(sealed.jsonPath().getString("letters[0].title")).isEqualTo("첫눈 오던 날");
+        assertThat(sealed.jsonPath().getMap("letters[0]")).containsEntry("title", null);
         assertThat(sealed.jsonPath().getString("letters[0].kind")).isEqualTo("snowman");
         assertThat(sealed.jsonPath().getBoolean("letters[0].isNew")).isTrue();
         assertThat(sealed.jsonPath().getString("letters[0].comic")).isNull();
@@ -295,8 +399,10 @@ class SantaVillageApiIntegrationTest {
         UUID yuna = member();
         UUID broken = comic(yuna, "SUCCEEDED");
         UUID kept = comic(yuna, "SUCCEEDED");
+        CLOCK.set(DAY_BEFORE);
         String brokenLetter = post(yuna, letters(villageId), letter("유나", broken, "snowman", 0))
                 .jsonPath().getString("letterId");
+        CLOCK.set(BEFORE_OPENING);
         String keptLetter = post(yuna, letters(villageId), letter("유나", kept, "cat", 0))
                 .jsonPath().getString("letterId");
         CLOCK.set(AFTER_OPENING);
@@ -321,11 +427,14 @@ class SantaVillageApiIntegrationTest {
         String villageId = village(owner);
         UUID yuna = member();
         UUID minho = member();
+        CLOCK.set(TWO_DAYS_BEFORE);
         String first = post(yuna, letters(villageId), letter("유나", comic(yuna, "SUCCEEDED"), "snowman", 0))
                 .jsonPath().getString("letterId");
         UUID deleted = comic(minho, "SUCCEEDED");
+        CLOCK.set(DAY_BEFORE);
         String deletedLetter = post(minho, letters(villageId), letter("민호", deleted, "cat", 0))
                 .jsonPath().getString("letterId");
+        CLOCK.set(BEFORE_OPENING);
         String last = post(yuna, letters(villageId), letter("유나", comic(yuna, "SUCCEEDED"), "dog", 0))
                 .jsonPath().getString("letterId");
         deleteDiaryOf(deleted);
@@ -351,7 +460,7 @@ class SantaVillageApiIntegrationTest {
         UUID owner = member();
         String villageId = village(owner);
         UUID friend = member();
-        seedLetters(villageId, friend, 300);
+        seedLetters(villageId, member(), 300);
 
         assertError(post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0)), 409,
                 "SANTA_VILLAGE_FULL");
@@ -388,6 +497,56 @@ class SantaVillageApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("같은 마을에 오늘 두 번째 편지는 409이고 편지 수가 늘지 않으며, 같은 생성 재전송과 다른 마을 편지는 받는다")
+    void rejectsSecondLetterToTheSameVillageOnTheSameDay() {
+        UUID owner = member();
+        String villageId = village(owner);
+        String otherVillageId = village(member());
+        UUID friend = member();
+        UUID first = comic(friend, "SUCCEEDED");
+        assertThat(post(friend, letters(villageId), letter("유나", first, "cat", 0)).statusCode()).isEqualTo(201);
+
+        var second = post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "dog", 0));
+        assertError(second, 409, "SANTA_VILLAGE_DAILY_LETTER_LIMIT");
+        assertThat(second.jsonPath().getString("detail"))
+                .isEqualTo("같은 마을에는 하루에 한 통만 보낼 수 있어요. 내일 다시 보내 주세요.");
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getInt("letterCount"))
+                .isEqualTo(1);
+
+        assertThat(post(friend, letters(villageId), letter("유나", first, "cat", 0)).statusCode()).isEqualTo(200);
+        assertThat(post(friend, letters(otherVillageId), letter("유나", comic(friend, "SUCCEEDED"), "dog", 0))
+                .statusCode()).isEqualTo(201);
+        assertThat(RestAssuredMockMvc.given().get(PUBLIC_VILLAGES + villageId).jsonPath().getInt("letterCount"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("오늘 보낼 수 있는지는 보내기 전 true, 보낸 뒤 false이고 한국 시간 자정이 지나거나 일기를 지우면 다시 true다")
+    void tellsWhetherTheMemberCanSendToday() {
+        UUID owner = member();
+        String villageId = village(owner);
+        String otherVillageId = village(member());
+        UUID friend = member();
+
+        assertThat(canSendToday(friend, villageId)).isTrue();
+        post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0));
+        assertThat(canSendToday(friend, villageId)).isFalse();
+        assertThat(canSendToday(friend, otherVillageId)).isTrue();
+        assertThat(canSendToday(member(), villageId)).isTrue();
+
+        CLOCK.set(AFTER_OPENING);
+        assertThat(canSendToday(friend, villageId)).isTrue();
+        UUID nextDay = comic(friend, "SUCCEEDED");
+        assertThat(post(friend, letters(villageId), letter("유나", nextDay, "dog", 0)).statusCode()).isEqualTo(201);
+        assertThat(canSendToday(friend, villageId)).isFalse();
+        deleteDiaryOf(nextDay);
+        assertThat(canSendToday(friend, villageId)).isTrue();
+
+        assertThat(RestAssuredMockMvc.given().get(allowance(villageId)).statusCode()).isEqualTo(401);
+        assertError(get(friend, allowance(UUID.randomUUID().toString())), 404, "SANTA_VILLAGE_NOT_FOUND");
+    }
+
+    @Test
     @DisplayName("공유 미리보기는 주인 닉네임과 지우지 않은 편지 수를 담고 저장되지 않는다")
     void servesLinkPreview() throws Exception {
         UUID owner = member();
@@ -415,8 +574,9 @@ class SantaVillageApiIntegrationTest {
 
         UUID friend = member();
         post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0));
-        UUID deleted = comic(friend, "SUCCEEDED");
-        post(friend, letters(villageId), letter("유나", deleted, "dog", 0));
+        UUID minho = member();
+        UUID deleted = comic(minho, "SUCCEEDED");
+        post(minho, letters(villageId), letter("민호", deleted, "dog", 0));
         deleteDiaryOf(deleted);
         assertThat(RestAssuredMockMvc.given().get(preview).asString()).contains(
                 "<meta property=\"og:description\" content=\"지금까지 1통이 도착했어요. 편지를 쓰면 마을에 조각이 하나 놓여요\">");
@@ -445,8 +605,9 @@ class SantaVillageApiIntegrationTest {
         UUID owner = member();
         String villageId = village(owner);
         UUID friend = member();
+        UUID minho = member();
         post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "cat", 0));
-        post(friend, letters(villageId), letter("유나", comic(friend, "SUCCEEDED"), "dog", 0));
+        post(minho, letters(villageId), letter("민호", comic(minho, "SUCCEEDED"), "dog", 0));
 
         var seen = RestAssuredMockMvc.given().header(HttpHeaders.AUTHORIZATION, bearer(owner))
                 .post(VILLAGES + "/me/letters/seen");
@@ -491,6 +652,16 @@ class SantaVillageApiIntegrationTest {
         return VILLAGES + "/" + villageId + "/letters";
     }
 
+    private static String allowance(String villageId) {
+        return VILLAGES + "/" + villageId + "/letter-allowance";
+    }
+
+    private boolean canSendToday(UUID actor, String villageId) {
+        var response = get(actor, allowance(villageId));
+        assertThat(response.statusCode()).isEqualTo(200);
+        return response.jsonPath().getBoolean("canSendToday");
+    }
+
     private static String letter(String senderName, UUID generationId, String kind, double yaw) {
         return """
                 {"senderName": "%s", "generationId": "%s",
@@ -515,6 +686,26 @@ class SantaVillageApiIntegrationTest {
 
     private String bearer(UUID actor) {
         return "Bearer " + accessTokens.issue(actor, UUID.randomUUID(), Instant.now()).accessToken();
+    }
+
+    private static String sceneryOf(String keyPrefix, int count) {
+        return IntStream.range(0, count)
+                .mapToObj(index -> "{\"key\": \"%s%d\", \"placement\": {\"x\": 0, \"z\": 0, \"yaw\": 0}}"
+                        .formatted(keyPrefix, index))
+                .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    private static void assertScenery(MockMvcResponse response, String key, double x, double z, double yaw) {
+        assertThat(response.jsonPath().getList("scenery.key")).containsExactly(key);
+        assertThat(response.jsonPath().getDouble("scenery[0].placement.x")).isEqualTo(x);
+        assertThat(response.jsonPath().getDouble("scenery[0].placement.z")).isEqualTo(z);
+        assertThat(response.jsonPath().getDouble("scenery[0].placement.yaw")).isEqualTo(yaw);
+    }
+
+    // 테스트 트랜잭션 하나에서 요청이 이어지므로, 다음 요청이 DB에 저장된 값을 읽게 영속성 컨텍스트를 비운다.
+    private void reloadFromDatabase() {
+        entityManager.flush();
+        entityManager.clear();
     }
 
     private static void assertError(MockMvcResponse response, int status, String code) {
@@ -604,9 +795,10 @@ class SantaVillageApiIntegrationTest {
             now = instant;
         }
 
+        // 운영의 serviceClock처럼 한국 시간대여야 하루 한 통 제한이 한국 시간 자정에 풀린다.
         @Override
         public ZoneId getZone() {
-            return ZoneOffset.UTC;
+            return ZoneId.of("Asia/Seoul");
         }
 
         @Override
