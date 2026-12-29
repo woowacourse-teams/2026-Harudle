@@ -1,10 +1,13 @@
 package com.harudle.event.santavillage.presentation;
 
+import com.harudle.common.error.ErrorType;
 import com.harudle.common.error.ProblemDetailFactory;
 import com.harudle.event.santavillage.domain.exception.SantaVillageClosedException;
+import com.harudle.event.santavillage.domain.exception.SantaVillageDailyLetterLimitException;
 import com.harudle.event.santavillage.domain.exception.SantaVillageFullException;
 import com.harudle.event.santavillage.domain.exception.SantaVillageOwnVillageException;
 import com.harudle.event.santavillage.domain.exception.SantaVillagePhotoInvalidException;
+import com.harudle.event.santavillage.domain.exception.SantaVillageSceneryFullException;
 import com.harudle.event.santavillage.service.exception.SantaVillageAlreadyExistsException;
 import com.harudle.event.santavillage.service.exception.SantaVillageBlockedException;
 import com.harudle.event.santavillage.service.exception.SantaVillageComicAlreadySentException;
@@ -74,6 +77,18 @@ class SantaVillageExceptionHandler {
     @ExceptionHandler(SantaVillageFullException.class)
     ResponseEntity<ProblemDetail> full(HttpServletRequest request) {
         return respond(SantaVillageError.SANTA_VILLAGE_FULL, request);
+    }
+
+    @ExceptionHandler(SantaVillageDailyLetterLimitException.class)
+    ResponseEntity<ProblemDetail> dailyLetterLimit(HttpServletRequest request) {
+        return respond(SantaVillageError.SANTA_VILLAGE_DAILY_LETTER_LIMIT, request);
+    }
+
+    // 요청 본문의 개수 검사와 같은 실패라서 새 코드 없이 공용 검증 오류로 돌려준다.
+    @ExceptionHandler(SantaVillageSceneryFullException.class)
+    ResponseEntity<ProblemDetail> sceneryFull(HttpServletRequest request) {
+        return ResponseEntity.status(ErrorType.VALIDATION_ERROR.status())
+                .body(problems.create(ErrorType.VALIDATION_ERROR, request));
     }
 
     @ExceptionHandler(SantaVillagePhotoInvalidException.class)

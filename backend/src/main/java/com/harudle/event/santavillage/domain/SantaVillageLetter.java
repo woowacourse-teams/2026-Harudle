@@ -7,9 +7,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -60,7 +60,7 @@ public class SantaVillageLetter {
     @Column(name = "seen_at")
     private Instant seenAt;
 
-    @CreationTimestamp
+    // 하루 한 통 제한이 보낸 시각을 서비스 시계로 세므로, 저장 시각도 같은 시계에서 받는다.
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -73,7 +73,8 @@ public class SantaVillageLetter {
             String senderName,
             UUID generationId,
             UUID diaryId,
-            LetterPiece piece
+            LetterPiece piece,
+            Instant sentAt
     ) {
         SantaVillageLetter letter = new SantaVillageLetter();
         letter.id = UUID.randomUUID();
@@ -86,6 +87,7 @@ public class SantaVillageLetter {
         letter.pieceLook = piece.look().values();
         letter.pieceSize = piece.size();
         letter.moveTo(piece.placement());
+        letter.createdAt = sentAt.truncatedTo(ChronoUnit.MICROS);
         return letter;
     }
 

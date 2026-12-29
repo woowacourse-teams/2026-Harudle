@@ -15,7 +15,7 @@ export const APP_STORES: Record<AppStorePlatform, AppStore> = {
 };
 
 // iPadOS는 데스크톱 사이트에서 Mac으로 표시될 수 있어 터치 지원 여부도 확인한다.
-const isIos = (userAgent: string, maxTouchPoints: number): boolean => {
+export const isIos = (userAgent: string, maxTouchPoints: number): boolean => {
   return (
     /iPad|iPhone|iPod/.test(userAgent) ||
     (/Macintosh/.test(userAgent) && maxTouchPoints > 1)

@@ -5,6 +5,7 @@ import com.harudle.event.santavillage.domain.Placement;
 import com.harudle.event.santavillage.domain.SantaVillage;
 import com.harudle.event.santavillage.domain.SantaVillageLetter;
 import com.harudle.event.santavillage.domain.SantaVillageSchedule;
+import com.harudle.event.santavillage.domain.Scenery;
 import com.harudle.event.santavillage.domain.VillagePiece;
 import com.harudle.event.santavillage.repository.SantaVillageLetterRepository;
 import com.harudle.event.santavillage.repository.SantaVillageRepository;
@@ -66,9 +67,14 @@ public class SantaVillageService {
         return view(mine(ownerUserId));
     }
 
-    /** main이 null이면 편지가 모이는 곳을 그대로 둔다. */
+    /** main이 null이면 편지가 모이는 곳을 그대로 둔다. 거절할 수 있는 검사를 모두 마친 뒤에 바꾼다. */
     @Transactional
-    public SantaVillageView updateMine(UUID ownerUserId, MainPiece main, Map<UUID, Placement> placements) {
+    public SantaVillageView updateMine(
+            UUID ownerUserId,
+            MainPiece main,
+            Map<UUID, Placement> placements,
+            Scenery movedScenery
+    ) {
         SantaVillage village = mine(ownerUserId);
         Map<UUID, SantaVillageLetter> movable = placements.isEmpty() ? Map.of() : letters
                 .findVisibleByIds(village.getId(), placements.keySet()).stream()
@@ -76,6 +82,7 @@ public class SantaVillageService {
         if (movable.size() != placements.size()) {
             throw new SantaVillageLetterNotFoundException();
         }
+        village.moveScenery(movedScenery);
         placements.forEach((letterId, placement) -> movable.get(letterId).moveTo(placement));
         if (main != null) {
             village.changeMain(main);
@@ -96,6 +103,7 @@ public class SantaVillageService {
                 nicknames.findNickname(village.getOwnerUserId()).orElse(null),
                 village.main(),
                 pieces,
+                village.scenery(),
                 pieces.size(),
                 schedule.opensAt(),
                 schedule.closesAt()

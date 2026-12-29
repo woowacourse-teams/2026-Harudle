@@ -23,7 +23,7 @@ export const PAPER = {
 export const PAPER_RED_URL = paperRedUrl();
 
 export const glass = css`
-  background: ${PAPER.glass};
+  background: var(--village-glass, ${PAPER.glass});
   -webkit-backdrop-filter: blur(14px) saturate(1.3);
   backdrop-filter: blur(14px) saturate(1.3);
   border: 1px solid ${PAPER.glassEdge};
@@ -200,8 +200,10 @@ export const PaperDialog = ({
 
 const dialogStyle = css`
   box-sizing: border-box;
+  /* 화면 아래가 가려졌으면 보이는 영역 가운데에 놓는다. */
+  bottom: var(--village-cover, 0px);
   width: min(360px, calc(100vw - 48px));
-  max-height: 86vh;
+  max-height: calc(86vh - var(--village-cover, 0px));
   padding: 18px;
   border: 0;
   border-radius: 14px;
