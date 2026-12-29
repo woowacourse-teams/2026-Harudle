@@ -167,6 +167,38 @@ class OpenAiDiaryImageGeneratorTest {
     }
 
     @Test
+    void stalledErrorBodyDoesNotDelayTheKnownHttpFailure() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().set("x-request-id", "req_test-1");
+            exchange.sendResponseHeaders(429, 100);
+            exchange.getResponseBody().write("{\"error\":".getBytes());
+            exchange.getResponseBody().flush();
+            try {
+                release.await(20, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        server.start();
+        var client = com.harudle.generation.adapter.out.http.SingleAttemptHttpTransport.builder(Duration.ofSeconds(15)).build();
+        long started = System.nanoTime();
+        try {
+            var event = failureLog(request -> client.newCall(request.newBuilder()
+                    .url("http://127.0.0.1:" + server.getAddress().getPort() + "/").build()));
+
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(8));
+            assertThat(fields(event)).containsEntry("failureType", "RATE_LIMITED").containsEntry("providerStatus", "429")
+                    .containsEntry("providerCode", "none").containsEntry("providerRequestId", "req_test-1");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void logsNetworkAndResponseFailuresWithoutProviderContent() throws Exception {
         var broken = mock(okhttp3.Call.Factory.class);
         var call = mock(okhttp3.Call.class);
