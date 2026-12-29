@@ -1,6 +1,7 @@
 package com.harudle.event.santavillage.service.dto;
 
 import com.harudle.event.santavillage.domain.MainPiece;
+import com.harudle.event.santavillage.domain.Scenery;
 import com.harudle.event.santavillage.domain.VillagePiece;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -12,6 +13,7 @@ public record SantaVillageView(
         String ownerNickname,
         MainPiece main,
         List<VillagePiece> pieces,
+        Scenery scenery,
         int letterCount,
         OffsetDateTime opensAt,
         OffsetDateTime closesAt

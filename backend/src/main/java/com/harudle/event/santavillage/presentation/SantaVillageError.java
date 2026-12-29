@@ -52,6 +52,11 @@ enum SantaVillageError {
             "Santa village full",
             "산타마을에 편지가 가득 찼습니다."
     ),
+    SANTA_VILLAGE_DAILY_LETTER_LIMIT(
+            HttpStatus.CONFLICT,
+            "Santa village daily letter limit",
+            "같은 마을에는 하루에 한 통만 보낼 수 있어요. 내일 다시 보내 주세요."
+    ),
     SANTA_VILLAGE_PHOTO_INVALID(
             HttpStatus.BAD_REQUEST,
             "Santa village photo invalid",

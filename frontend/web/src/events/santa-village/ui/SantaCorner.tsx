@@ -8,9 +8,11 @@ const COPY = SANTA_VILLAGE_COPY.santa;
 interface SantaCornerProps {
   // 0부터 단계 수까지. 단계 수와 같으면 다 그렸다.
   readonly stage: number;
+  // 다 그리기 전에 오래 걸리고 있다. 마지막 단계 대신 기다려 달라고 알린다.
+  readonly slow: boolean;
 }
 
-const SantaCorner = ({ stage }: SantaCornerProps) => {
+const SantaCorner = ({ stage, slow }: SantaCornerProps) => {
   const total = COPY.steps.length;
   const done = stage >= total;
   return (
@@ -23,7 +25,9 @@ const SantaCorner = ({ stage }: SantaCornerProps) => {
         <span>
           {done
             ? COPY.doneStep
-            : COPY.step(stage + 1, total, COPY.steps[stage] ?? '')}
+            : slow
+              ? COPY.slow
+              : COPY.step(stage + 1, total, COPY.steps[stage] ?? '')}
         </span>
         <div css={giftsStyle} aria-hidden="true">
           {COPY.steps.map((step, index) => (
@@ -123,6 +127,7 @@ const sayStyle = css`
     font-size: 12px;
     font-weight: 700;
     color: ${PAPER.red};
+    white-space: pre-line;
   }
 `;
 

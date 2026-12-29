@@ -4,6 +4,7 @@ set -Eeuo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/compose_environment.sh"
 readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly TEST_DIR="$(mktemp -d)"
+readonly BUCKET_FILE="${TEST_DIR}/expected-bucket"
 trap 'rm -rf "${TEST_DIR}"' EXIT
 test_count=0
 
@@ -63,7 +64,7 @@ change_setting() {
 
 expect_rejected() {
   local setting="$1" label="${2:-$1 오류 거절}"
-  if (configure_compose "${TEST_DIR}") > "${TEST_DIR}/output" 2>&1; then
+  if (configure_compose "${TEST_DIR}" "${BUCKET_FILE}") > "${TEST_DIR}/output" 2>&1; then
     echo "FAIL: ${setting} 오류를 허용했습니다." >&2
     exit 1
   fi
@@ -77,9 +78,43 @@ write_compose
 for environment in dev prod; do
   export DEPLOYMENT_GROUP_NAME="harudle-${environment}"
   write_settings "${environment}"
-  (configure_compose "${TEST_DIR}"; [[ "${DEPLOY_ENV_VALUE}" == "${environment}" ]])
+  (configure_compose "${TEST_DIR}" "${BUCKET_FILE}"; [[ "${DEPLOY_ENV_VALUE}" == "${environment}" ]])
   record_pass "${environment} 정상 설정"
 done
+
+# 새 계정의 버킷 이름은 배포 환경 및 서버에 기록한 값과 모두 일치해야 한다.
+for environment in dev prod; do
+  export DEPLOYMENT_GROUP_NAME="harudle-${environment}"
+  write_settings "${environment}"
+  bucket="harudle-${environment}-012345678901-seoul"
+  printf '%s\n' "${bucket}" > "${BUCKET_FILE}"
+  expect_rejected S3_BUCKET "${environment} 새 서버에서 이전 버킷 거절"
+
+  change_setting S3_BUCKET "${bucket}"
+  (configure_compose "${TEST_DIR}" "${BUCKET_FILE}")
+  record_pass "${environment} 서버에 지정한 버킷 허용"
+
+  override_setting S3_BUCKET techcourse-project-2026
+  expect_rejected 'Resolved image environment mismatch: S3_BUCKET.' "${environment} Compose 버킷 변경 거절"
+  write_compose
+
+  change_setting S3_BUCKET "harudle-${environment}-999999999999-seoul"
+  expect_rejected S3_BUCKET "${environment} 다른 계정 버킷 거절"
+done
+
+# 서버 설정과 .env가 함께 잘못돼도 배포 그룹과 다르면 거절한다.
+export DEPLOYMENT_GROUP_NAME=harudle-dev
+write_settings dev
+for invalid in 'harudle-prod-012345678901-seoul' 'harudle-dev-123-seoul' 'techcourse-project-2026' ''; do
+  printf '%s\n' "${invalid}" > "${BUCKET_FILE}"
+  change_setting S3_BUCKET "${invalid}"
+  expect_rejected 'Invalid S3_BUCKET' '잘못된 서버 버킷 설정 거절'
+done
+printf '%s\n' 'harudle-dev-012345678901-seoul' 'harudle-dev-999999999999-seoul' > "${BUCKET_FILE}"
+expect_rejected 'Invalid S3_BUCKET' '버킷을 여러 줄로 지정하면 거절'
+rm -f "${BUCKET_FILE}"
+change_setting S3_BUCKET harudle-dev-012345678901-seoul
+expect_rejected S3_BUCKET '서버에 등록하지 않은 새 버킷 거절'
 
 # 2. 개발 서버에 운영 설정 전체를 넣어도 거절한다.
 export DEPLOYMENT_GROUP_NAME=harudle-dev
@@ -118,12 +153,12 @@ S3_BUCKET='techcourse-project-2026'
 S3_GENERATED_PREFIX='harudle/generated/diary-images/dev'
 S3_REFERENCE_PREFIX='harudle/references/generation/dev'
 ENV
-(configure_compose "${TEST_DIR}")
+(configure_compose "${TEST_DIR}" "${BUCKET_FILE}")
 record_pass '작은따옴표 정상 설정'
 write_settings dev
 awk '{ printf "%s\r\n", $0 }' "${TEST_DIR}/.env" > "${TEST_DIR}/windows.env"
 mv "${TEST_DIR}/windows.env" "${TEST_DIR}/.env"
-(configure_compose "${TEST_DIR}")
+(configure_compose "${TEST_DIR}" "${BUCKET_FILE}")
 record_pass 'CRLF 정상 설정'
 
 write_settings dev
@@ -214,7 +249,7 @@ for release_mode in reader writer; do
   [[ "${release_mode}" == writer ]] && server_write_flag=false
   printf 'DIARY_SOURCE_TEXT_NEW_WRITES_ENABLED=%s\n' "${server_write_flag}" >> "${TEST_DIR}/.env"
   printf 'DIARY_SOURCE_TEXT_RELEASE_MODE=server-override\n' >> "${TEST_DIR}/.env"
-  (configure_compose "${TEST_DIR}"; [[ "${DIARY_SOURCE_TEXT_RELEASE_MODE_VALUE}" == "${release_mode}" ]])
+  (configure_compose "${TEST_DIR}" "${BUCKET_FILE}"; [[ "${DIARY_SOURCE_TEXT_RELEASE_MODE_VALUE}" == "${release_mode}" ]])
   record_pass "${release_mode} revision overrides the server write flag"
 done
 
@@ -274,7 +309,7 @@ for setting in JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS; do
   write_compose
   write_settings dev
   printf '%s=\n' "${setting}" >> "${TEST_DIR}/.env"
-  (configure_compose "${TEST_DIR}")
+  (configure_compose "${TEST_DIR}" "${BUCKET_FILE}")
   record_pass "${setting} 빈 값 허용"
 done
 
@@ -295,7 +330,7 @@ echo 'Unexpected deployment file mutation.' >&2
 exit 1
 SH
 chmod +x "${TEST_DIR}/no-jq-bin/docker" "${TEST_DIR}/no-jq-bin/uname" "${TEST_DIR}/no-jq-bin/install"
-if (PATH="${TEST_DIR}/no-jq-bin" configure_compose "${TEST_DIR}") > "${TEST_DIR}/output" 2>&1; then
+if (PATH="${TEST_DIR}/no-jq-bin" configure_compose "${TEST_DIR}" "${BUCKET_FILE}") > "${TEST_DIR}/output" 2>&1; then
   echo 'FAIL: jq 없이 환경 검사를 허용했습니다.' >&2
   exit 1
 fi

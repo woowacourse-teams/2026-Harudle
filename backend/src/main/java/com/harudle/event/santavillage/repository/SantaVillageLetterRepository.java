@@ -34,6 +34,13 @@ public interface SantaVillageLetterRepository extends JpaRepository<SantaVillage
     @Query("SELECT COUNT(letter) FROM SantaVillageLetter letter WHERE " + VISIBLE_IN_VILLAGE)
     long countVisible(@Param("villageId") UUID villageId);
 
+    @Query("SELECT MAX(letter.createdAt) FROM SantaVillageLetter letter WHERE " + VISIBLE_IN_VILLAGE
+            + " AND letter.senderUserId = :senderUserId")
+    Optional<Instant> findLastVisibleSentAt(
+            @Param("villageId") UUID villageId,
+            @Param("senderUserId") UUID senderUserId
+    );
+
     Optional<SantaVillageLetter> findByGenerationId(UUID generationId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
