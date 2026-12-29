@@ -518,6 +518,12 @@ Agent는 누적 카운터와 시간 지표의 합, 횟수를 이전 수집과의
 이미 변환한 값에 `DIFF`나 `RATE`를 다시 적용하지 않습니다.
 [Agent 지표 변환 안내](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContainerInsights-Prometheus-metrics-conversion.md)
 
+OpenAI 이미지 호출이 실패하면 `external_api_failure`를 한 번 남깁니다. `provider=openai`,
+`operation=image_generation`이며 생성 ID와 코드 위치를 함께 기록합니다. HTTP 오류이면 `providerStatus`에 HTTP 상태,
+`providerCode`에 OpenAI 오류 코드(없으면 오류 종류), `providerRequestId`에 요청 ID를 남깁니다.
+`429`는 `providerCode`로 요청 한도와 잔액 부족을 구분합니다. 오류 메시지와 응답 원문은 기록하지 않습니다.
+현재 `gemini-request-failure` 경보는 `provider=gemini`만 세므로 이 로그로 울리지 않습니다.
+
 응답 검증 로그의 `event`는 `openai_image_response_rejected`이며 `provider`, `model`, `reason`을 남깁니다.
 `reason`은 다음 7개만 사용합니다. API 키, 프롬프트, 이미지 Base64와 예외 원문은 기록하지 않습니다.
 
