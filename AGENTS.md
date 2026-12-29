@@ -9,7 +9,8 @@
 | 일기 원문과 외부 전송 | [암호화와 키 교체](backend/docs/diary-source-text-encryption.md), [약관과 동의](<backend/docs/adr/약관과 동의/>) |
 | 이미지 생성과 저장 | [생성 작업 설정](deploy/README.md#이미지-생성-작업-처리기-설정), [저장소 분리](docs/image-storage-isolation.md) |
 | 부하 테스트 | [중단 후 재시작 전 정리](backend/load-test/README.md#dev-백엔드를-재시작해야-할-때) |
-| 배포와 운영 | [배포 안내](deploy/README.md), [백엔드 릴리스](backend/docs/releases.md), [모니터링](deploy/monitoring/README.md) |
+| 서버 접속 | [Session Manager 접속과 대상 확인](deploy/server-access.md) |
+| 배포와 운영 | [배포 안내](deploy/README.md), [백엔드 릴리스](backend/docs/releases.md), [모니터링](deploy/monitoring/README.md), [운영 기록](deploy/operations-history.md) |
 | 프록시·HTTPS·OAuth 경로 | [Host Nginx 예시](deploy/nginx/harudle.conf.example), [Frontend Nginx](frontend/nginx/default.conf) |
 
 dev와 prod 모두 Spring 프로필이 `prod`다. 서버 작업 전에는 `DEPLOY_ENV`와 배포 그룹으로 환경을 구분한다.
