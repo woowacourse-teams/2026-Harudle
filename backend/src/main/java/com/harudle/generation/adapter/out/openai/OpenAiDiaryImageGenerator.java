@@ -1,10 +1,14 @@
 package com.harudle.generation.adapter.out.openai;
 
+import com.harudle.common.logging.ExternalApiFailure;
+import com.harudle.common.logging.ExternalApiLogger;
 import com.harudle.generation.adapter.out.gemini.DiaryImagePromptRenderer;
 import com.harudle.generation.adapter.out.http.SingleAttemptHttpTransport;
 import com.harudle.generation.adapter.out.image.DiaryImagePrompt;
 import com.harudle.generation.config.ImageProviderProperties;
+import com.harudle.generation.diary.service.exception.AiGenerationErrorType;
 import com.harudle.generation.diary.service.exception.AiGenerationException;
+import com.harudle.generation.diary.service.exception.AiProviderFailureType;
 import com.harudle.generation.diary.service.port.DiaryImageGenerator;
 import com.harudle.generation.diary.service.port.dto.DiaryImageGenerationRequest;
 import com.harudle.generation.diary.service.port.dto.GeneratedImage;
@@ -35,6 +39,9 @@ public final class OpenAiDiaryImageGenerator implements DiaryImageGenerator {
 
     private static final int MAX_BYTES = 20 * 1024 * 1024;
     private static final int MAX_RESPONSE_BYTES = 28 * 1024 * 1024;
+    private static final int MAX_ERROR_BYTES = 64 * 1024;
+    private static final String PROVIDER = "openai";
+    private static final String OPERATION = "image_generation";
     private static final String ENDPOINT = "https://api.openai.com/v1/images/edits";
     private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
     private final ImageProviderProperties properties;
@@ -44,6 +51,7 @@ public final class OpenAiDiaryImageGenerator implements DiaryImageGenerator {
     private final MeterRegistry metrics;
     private final Call.Factory calls;
     private final OpenAiExceptionTranslator exceptionTranslator = new OpenAiExceptionTranslator();
+    private final ExternalApiLogger failureLogger = new ExternalApiLogger();
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OpenAiDiaryImageGenerator.class);
 
     public OpenAiDiaryImageGenerator(
@@ -80,6 +88,10 @@ public final class OpenAiDiaryImageGenerator implements DiaryImageGenerator {
             checkInterrupted();
             outcome = "success";
             return result;
+        } catch (AiGenerationException exception) {
+            // 응답은 가상 스레드에서 읽으므로, 생성 ID가 있는 호출자 스레드에서 실패를 기록한다.
+            logFailure(exception);
+            throw exception;
         } finally {
             try {
                 metrics.timer("harudle.image.provider.duration", "provider", "openai",
@@ -180,7 +192,7 @@ public final class OpenAiDiaryImageGenerator implements DiaryImageGenerator {
     private GeneratedImage readResponse(Call call) {
         try (Response response = callProvider(call)) {
             if (response.code() != 200) {
-                throw exceptionTranslator.httpFailure(response.code());
+                throw exceptionTranslator.httpFailure(httpError(response));
             }
             if (response.body() == null || response.body().contentType() == null
                     || !"application/json".equals(response.body().contentType().type() + "/"
@@ -218,6 +230,56 @@ public final class OpenAiDiaryImageGenerator implements DiaryImageGenerator {
         } catch (RuntimeException exception) {
             throw rejectResponse(OpenAiResponseFailureReason.UNEXPECTED_RESPONSE_ERROR);
         }
+    }
+
+    private OpenAiImageHttpException httpError(Response response) {
+        return new OpenAiImageHttpException(response.code(), errorCode(response), response.header("x-request-id"));
+    }
+
+    /** 오류 메시지에는 요청 내용이 섞일 수 있어 고정된 코드만 읽는다. 읽지 못해도 HTTP 상태 분류는 유지한다. */
+    private String errorCode(Response response) {
+        if (response.body() == null) {
+            return null;
+        }
+        try {
+            byte[] json = response.body().byteStream().readNBytes(MAX_ERROR_BYTES + 1);
+            if (json.length == 0 || json.length > MAX_ERROR_BYTES) {
+                return null;
+            }
+            JsonNode error = objectMapper.readTree(json).path("error");
+            String code = error.path("code").asString("");
+            return code.isBlank() ? error.path("type").asString("") : code;
+        } catch (IOException | RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private void logFailure(AiGenerationException failure) {
+        String status = null;
+        String code = null;
+        String requestId = null;
+        if (failure.getCause() instanceof OpenAiImageHttpException http) {
+            status = Integer.toString(http.statusCode());
+            code = http.errorCode();
+            requestId = http.requestId();
+        }
+        ExternalApiFailure metadata =
+                new ExternalApiFailure(PROVIDER, OPERATION, failureType(failure), status, code, requestId);
+        if (failure.errorType() == AiGenerationErrorType.RESPONSE_PROCESSING_ERROR
+                || failure.errorType() == AiGenerationErrorType.INTERNAL_ERROR) {
+            failureLogger.error(metadata, failure);
+        } else {
+            failureLogger.warn(metadata, failure);
+        }
+    }
+
+    private static String failureType(AiGenerationException failure) {
+        if (failure.errorType() == AiGenerationErrorType.RESPONSE_PROCESSING_ERROR && failure.getCause() != null) {
+            // 응답 처리 실패의 원인 메시지는 OpenAiResponseFailureReason의 고정된 이름이다.
+            return failure.getCause().getMessage();
+        }
+        return failure.providerFailureType() == AiProviderFailureType.UNKNOWN
+                ? failure.errorType().name() : failure.providerFailureType().name();
     }
 
     private void initializeMetrics() {
