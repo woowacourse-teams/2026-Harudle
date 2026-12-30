@@ -4,7 +4,7 @@
 
 `backend/`에서 실행한다. PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`을 쓴다.
 
-- 로컬 실행은 `./gradlew bootRun`
+- 로컬 실행은 [환경 변수와 PostgreSQL 준비](README.md#로컬-실행) 후 `./gradlew bootRun`
 - 일반 테스트 전체는 `./gradlew test`
 - 한 클래스만 실행하는 예는 `./gradlew test --tests 'com.harudle.category.service.CategoryCreateServiceTest'`
 
