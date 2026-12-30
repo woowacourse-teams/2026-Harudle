@@ -137,11 +137,6 @@
       "count": 1
     }
   },
-  "src/pages/feed/FeedItemList.tsx": {
-    "harudle/import-boundaries": {
-      "count": 1
-    }
-  },
   "src/pages/feed/useCategoryList.ts": {
     "harudle/eslint-disable-reason": {
       "count": 1
