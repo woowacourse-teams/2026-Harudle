@@ -180,10 +180,12 @@ describe('일기 생성 접수 후 성공·실패 처리', (): void => {
         2000,
       );
     });
-    expect(sessionStorage.getItem(DIARY_CONTENT_SESSION_KEY)).toBe(
+    expect(sessionStorage.getItem(DIARY_CONTENT_SESSION_STORAGE_KEY)).toBe(
       acceptedResponse.sourceText,
     );
-    expect(localStorage.getItem(DIARY_GENERATION_ID_KEY)).toBeNull();
+    expect(
+      localStorage.getItem(DIARY_GENERATION_ID_LOCAL_STORAGE_KEY),
+    ).toBeNull();
     expect(mockGenerateDiary).toHaveBeenCalledTimes(1);
     expect(mockNavigate).not.toHaveBeenCalled();
   });
