@@ -4,9 +4,18 @@ set -euo pipefail
 mode="${1:-peak}"
 run="${2:-$mode}"
 members="${3:-members}"
+devices="${4:-}"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-if [[ "$mode" != smoke && "$mode" != peak && "$mode" != mixed ]] || [[ ! "$run" =~ ^[a-zA-Z0-9_-]+$ ]] || [[ ! "$members" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-  echo 'Usage: bash load-test/run.sh [smoke|peak|mixed] [new-run-name] [members-folder=members]' >&2
+if [[ "$mode" != smoke && "$mode" != peak && "$mode" != mixed && "$mode" != push ]] || [[ ! "$run" =~ ^[a-zA-Z0-9_-]+$ ]] || [[ ! "$members" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+  echo 'Usage: bash load-test/run.sh [smoke|peak|mixed|push] [new-run-name] [members-folder=members] [push-devices]' >&2
+  exit 1
+fi
+if [[ "$mode" == push ]] && [[ ! "$devices" =~ ^[1-9][0-9]{0,3}$ ]]; then
+  echo 'Push mode needs the device count, such as: bash load-test/run.sh push push600 members1200 600' >&2
+  exit 1
+fi
+if [[ "$mode" != push && -n "$devices" ]]; then
+  echo 'Only push mode takes a device count.' >&2
   exit 1
 fi
 if [[ ! -f "$script_dir/runs/$members/members.json" ]]; then
@@ -14,7 +23,7 @@ if [[ ! -f "$script_dir/runs/$members/members.json" ]]; then
   exit 1
 fi
 if [[ "${HARUDLE_LOAD_TEST_LOCKED:-}" != "$run" ]]; then
-  exec python3 - "$script_dir" "$mode" "$run" "$members" <<'PY'
+  exec python3 - "$script_dir" "$mode" "$run" "$members" "$devices" <<'PY'
 import os
 from pathlib import Path
 import subprocess
@@ -22,15 +31,15 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from assets import load_fixture, run_lock
 from prepare import write_fixture
-directory, mode, run, members = sys.argv[1:]
+directory, mode, run, members, devices = sys.argv[1:]
 group = Path(directory) / 'runs' / members
 with run_lock(group):
     accounts = load_fixture(group)
-    expected = 1200 if mode == 'mixed' else 200
+    expected = 1200 if mode in ('mixed', 'push') else 200
     if len(accounts['members']) != expected:
         raise ValueError(f'{mode} requires {expected} members; choose the matching member folder')
     write_fixture(Path(directory) / 'runs' / run, accounts=accounts)
-    result = subprocess.run(['bash', directory + '/run.sh', mode, run, members],
+    result = subprocess.run(['bash', directory + '/run.sh', mode, run, members] + ([devices] if devices else []),
                             env={**os.environ, 'HARUDLE_LOAD_TEST_LOCKED': run})
     sys.exit(result.returncode)
 PY
@@ -47,7 +56,7 @@ docker run --rm \
   --user "$(id -u):$(id -g)" \
   -p 127.0.0.1:5665:5665 \
   -v "$script_dir:/scripts" \
-  -e "MODE=$mode" -e "MEMBERS_FILE=/scripts/runs/$run/members.json" \
+  -e "MODE=$mode" -e "MEMBERS_FILE=/scripts/runs/$run/members.json" -e "PUSH_DEVICES=$devices" \
   -e K6_WEB_DASHBOARD=true -e K6_WEB_DASHBOARD_HOST=0.0.0.0 \
   -e K6_WEB_DASHBOARD_PERIOD=5s \
   -e "K6_WEB_DASHBOARD_EXPORT=/scripts/runs/$run/report.html" \

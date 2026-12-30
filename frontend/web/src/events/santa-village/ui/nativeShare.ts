@@ -9,7 +9,6 @@ const TIMEOUT_MS = 5 * 60_000;
 export interface NativeShareContent {
   readonly text?: string;
   readonly url?: string;
-  readonly imageUrl?: string;
 }
 
 export type NativeShareResult = 'shared' | 'dismissed';

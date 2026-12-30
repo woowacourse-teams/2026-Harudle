@@ -126,6 +126,130 @@ class OpenAiDiaryImageGeneratorTest {
         assertThat(calls).hasValue(1);
     }
 
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> httpFailures() {
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of(429,
+                        "{\"error\":{\"message\":\"private-prompt\",\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}",
+                        "RATE_LIMITED", "insufficient_quota"),
+                org.junit.jupiter.params.provider.Arguments.of(400,
+                        "{\"error\":{\"message\":\"private-prompt\",\"type\":\"image_generation_user_error\",\"code\":\"moderation_blocked\"}}",
+                        "REQUEST_REJECTED", "moderation_blocked"),
+                org.junit.jupiter.params.provider.Arguments.of(400,
+                        "{\"error\":{\"message\":\"private-prompt\",\"type\":\"invalid_request_error\",\"code\":null}}",
+                        "REQUEST_REJECTED", "invalid_request_error"),
+                org.junit.jupiter.params.provider.Arguments.of(400,
+                        "{\"error\":{\"code\":\"private-prompt with spaces\"}}", "REQUEST_REJECTED", "invalid"),
+                org.junit.jupiter.params.provider.Arguments.of(401, "private-prompt", "AUTH_CONFIGURATION_ERROR", "none"),
+                org.junit.jupiter.params.provider.Arguments.of(503, "", "TRANSIENT_SERVER_ERROR", "none"),
+                org.junit.jupiter.params.provider.Arguments.of(400,
+                        "{\"error\":{\"code\":\"too_large\",\"message\":\"" + "x".repeat(64 * 1024) + "\"}}",
+                        "REQUEST_REJECTED", "none")
+        );
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("httpFailures")
+    void logsHttpFailureWithSafeProviderFieldsAndCallerContext(int status, String body, String failureType,
+            String providerCode) throws Exception {
+        var event = failureLog(httpCalls(status, body));
+
+        assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
+        assertThat(fields(event)).containsEntry("event", "external_api_failure")
+                .containsEntry("provider", "openai").containsEntry("operation", "image_generation")
+                .containsEntry("failureType", failureType).containsEntry("providerStatus", String.valueOf(status))
+                .containsEntry("providerCode", providerCode).containsEntry("providerRequestId", "req_test-1");
+        assertThat(event.getMDCPropertyMap()).containsEntry("generationId", "generation-1");
+        assertThat(event.getFormattedMessage()).doesNotContain("private-prompt", TOKEN);
+        assertThat(event.getThrowableProxy().getMessage()).isEqualTo("외부 연동 실패");
+        assertThat(event.getThrowableProxy().getCause()).isNull();
+        assertThat(event.getThrowableProxy().getStackTraceElementProxyArray())
+                .anySatisfy(frame -> assertThat(frame.getStackTraceElement().getClassName()).startsWith("com.harudle"));
+    }
+
+    @Test
+    void stalledErrorBodyDoesNotDelayTheKnownHttpFailure() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().set("x-request-id", "req_test-1");
+            exchange.sendResponseHeaders(429, 100);
+            exchange.getResponseBody().write("{\"error\":".getBytes());
+            exchange.getResponseBody().flush();
+            try {
+                release.await(20, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        server.start();
+        var client = com.harudle.generation.adapter.out.http.SingleAttemptHttpTransport.builder(Duration.ofSeconds(15)).build();
+        long started = System.nanoTime();
+        try {
+            var event = failureLog(request -> client.newCall(request.newBuilder()
+                    .url("http://127.0.0.1:" + server.getAddress().getPort() + "/").build()));
+
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(8));
+            assertThat(fields(event)).containsEntry("failureType", "RATE_LIMITED").containsEntry("providerStatus", "429")
+                    .containsEntry("providerCode", "none").containsEntry("providerRequestId", "req_test-1");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void logsNetworkAndResponseFailuresWithoutProviderContent() throws Exception {
+        var broken = mock(okhttp3.Call.Factory.class);
+        var call = mock(okhttp3.Call.class);
+        when(broken.newCall(any())).thenReturn(call);
+        when(call.execute()).thenThrow(new java.io.IOException("private-prompt"));
+
+        var network = failureLog(broken);
+        var response = failureLog(httpCalls(200, "private-prompt"));
+
+        assertThat(network.getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
+        assertThat(fields(network)).containsEntry("failureType", "NETWORK_ERROR").containsEntry("providerStatus", "none");
+        assertThat(response.getLevel()).isEqualTo(ch.qos.logback.classic.Level.ERROR);
+        assertThat(fields(response)).containsEntry("failureType", "INVALID_JSON").containsEntry("providerStatus", "none");
+        assertThat(List.of(network, response)).allSatisfy(event -> {
+            assertThat(event.getFormattedMessage()).doesNotContain("private-prompt");
+            assertThat(event.getThrowableProxy().getMessage()).isEqualTo("외부 연동 실패");
+            assertThat(event.getMDCPropertyMap()).containsEntry("generationId", "generation-1");
+        });
+    }
+
+    private okhttp3.Call.Factory httpCalls(int status, String body) throws Exception {
+        var factory = mock(okhttp3.Call.Factory.class);
+        var call = mock(okhttp3.Call.class);
+        when(factory.newCall(any())).thenReturn(call);
+        when(call.execute()).thenReturn(new okhttp3.Response.Builder()
+                .request(new okhttp3.Request.Builder().url("https://api.openai.com/v1/images/edits").build())
+                .protocol(okhttp3.Protocol.HTTP_1_1).code(status).message("test").header("x-request-id", "req_test-1")
+                .body(okhttp3.ResponseBody.create(body, okhttp3.MediaType.get("application/json"))).build());
+        return factory;
+    }
+
+    private ch.qos.logback.classic.spi.ILoggingEvent failureLog(okhttp3.Call.Factory calls) {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ExternalApiLogger.class);
+        var events = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try (var context = org.slf4j.MDC.putCloseable("generationId", "generation-1")) {
+            assertThatThrownBy(() -> adapter(calls, metrics).generate(input)).isInstanceOf(AiGenerationException.class);
+        } finally {
+            logger.detachAppender(events);
+            events.stop();
+        }
+        assertThat(events.list).hasSize(1);
+        return events.list.getFirst();
+    }
+
+    private static java.util.Map<String, Object> fields(ch.qos.logback.classic.spi.ILoggingEvent event) {
+        return event.getKeyValuePairs().stream()
+                .collect(java.util.stream.Collectors.toMap(pair -> pair.key, pair -> pair.value));
+    }
+
     @Test
     void rejectsSuccessfulHttpResponseWithoutAnImage() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -160,7 +284,7 @@ class OpenAiDiaryImageGeneratorTest {
         server.start();
         var properties = new GeminiGenerationProperties("story", "image", "high", "1:1", 8192, 3, Duration.ofSeconds(3));
         var fallbackProperties = new ImageProviderProperties("gemini", "openai", TOKEN, null, Duration.ofSeconds(2), null);
-        var configuration = new com.harudle.generation.config.GenerationAdapterConfiguration();
+        var configuration = new com.harudle.generation.config.ImageGenerationConfiguration();
         try (var client = configuration.geminiClient(properties, (httpOptions, clientOptions) ->
                 com.google.genai.Client.builder().vertexAI(false).apiKey("test-key")
                         .httpOptions(httpOptions.toBuilder()
@@ -203,7 +327,7 @@ class OpenAiDiaryImageGeneratorTest {
         server.start();
         var properties = new GeminiGenerationProperties("story", "image", "high", "1:1", 8192, 3, Duration.ofSeconds(1));
         var fallbackProperties = new ImageProviderProperties("gemini", "openai", TOKEN, null, Duration.ofSeconds(2), null);
-        var configuration = new com.harudle.generation.config.GenerationAdapterConfiguration();
+        var configuration = new com.harudle.generation.config.ImageGenerationConfiguration();
         try (var client = configuration.geminiClient(properties, (httpOptions, clientOptions) ->
                 com.google.genai.Client.builder().vertexAI(false).apiKey("test-key")
                         .httpOptions(httpOptions.toBuilder()

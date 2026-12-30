@@ -20,6 +20,7 @@ import com.harudle.auth.infrastructure.token.RefreshTokenGenerator;
 import com.harudle.auth.infrastructure.token.RefreshTokenHasher;
 import com.harudle.common.security.AuthProperties;
 import com.harudle.common.security.RefreshTokenProperties;
+import com.harudle.push.service.port.PushJobCancellation;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,7 +50,7 @@ class RefreshTokenRestrictionTest {
         when(properties.refreshToken()).thenReturn(new RefreshTokenProperties("refresh_token", "/api/v1/auth",
                 false, "Lax", Duration.ofDays(14)));
         service = new RefreshTokenService(tokens, jdbc, entities, generator, hasher, properties,
-                new AccountAccessPolicy(restrictions));
+                new AccountAccessPolicy(restrictions), mock(PushJobCancellation.class));
     }
 
     @Test

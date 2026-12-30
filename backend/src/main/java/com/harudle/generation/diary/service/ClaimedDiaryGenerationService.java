@@ -1,5 +1,6 @@
 package com.harudle.generation.diary.service;
 
+import com.harudle.generation.diary.domain.CastSnapshotEntry;
 import com.harudle.generation.diary.domain.DiaryGeneration;
 import com.harudle.generation.diary.domain.GenerationErrorCode;
 import com.harudle.generation.diary.domain.GenerationTokenUsage;
@@ -15,6 +16,7 @@ import com.harudle.generation.diary.service.exception.GenerationUnavailableExcep
 import com.harudle.generation.diary.service.port.DiaryImageGenerator;
 import com.harudle.generation.diary.service.port.ImageStorage;
 import com.harudle.generation.diary.service.port.ImageStorageException;
+import com.harudle.generation.diary.service.port.RequestFingerprintProtector;
 import com.harudle.generation.diary.service.port.dto.DiaryImageGenerationRequest;
 import com.harudle.generation.diary.service.port.dto.GeneratedImage;
 import com.harudle.generation.diary.service.port.dto.GeneratedStoryboard;
@@ -23,11 +25,13 @@ import com.harudle.generation.diary.service.port.dto.StoryboardGenerationRequest
 import com.harudle.generation.diary.service.storyboard.StoryboardGenerationService;
 import com.harudle.generation.prompt.domain.GenerationPrompt;
 import com.harudle.generation.prompt.repository.GenerationPromptRepository;
+import java.util.List;
 import java.util.UUID;
 
 public final class ClaimedDiaryGenerationService implements DiaryGenerationExecutor {
 
     private final RequestFingerprintGenerator requestFingerprintGenerator;
+    private final RequestFingerprintProtector requestFingerprintProtector;
     private final GenerationPromptRepository generationPromptRepository;
     private final DiaryGenerationRepository diaryGenerationRepository;
     private final StoryboardGenerationService storyboardGenerationService;
@@ -39,6 +43,7 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
 
     public ClaimedDiaryGenerationService(
             RequestFingerprintGenerator requestFingerprintGenerator,
+            RequestFingerprintProtector requestFingerprintProtector,
             GenerationPromptRepository generationPromptRepository,
             DiaryGenerationRepository diaryGenerationRepository,
             StoryboardGenerationService storyboardGenerationService,
@@ -48,6 +53,7 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
             GenerationLifecycleMetrics lifecycleMetrics
     ) {
         this.requestFingerprintGenerator = requestFingerprintGenerator;
+        this.requestFingerprintProtector = requestFingerprintProtector;
         this.generationPromptRepository = generationPromptRepository;
         this.diaryGenerationRepository = diaryGenerationRepository;
         this.storyboardGenerationService = storyboardGenerationService;
@@ -68,7 +74,9 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
         DiaryGeneration generation = findClaimedGeneration(command, generationId);
         GenerationPrompt prompt = generationPromptRepository.findById(generation.getGenerationPromptId())
                 .orElseThrow(GenerationUnavailableException::promptNotConfigured);
-        GeneratedDiaryImage generatedDiaryImage = executeExternalGeneration(command, prompt, generationId);
+        GeneratedDiaryImage generatedDiaryImage = executeExternalGeneration(
+                command, prompt, generationId, generation.getCastSnapshot()
+        );
         DiaryGeneration completedGeneration;
         try {
             completedGeneration = completeGeneration(generationId, generatedDiaryImage);
@@ -113,7 +121,9 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
     }
 
     private void validateClaim(DiaryGeneration generation, GenerateDiaryImageCommand command) {
-        String requestFingerprint = requestFingerprintGenerator.generate(command);
+        String requestFingerprint = requestFingerprintProtector.protect(
+                command.diaryId(), command.userId(), requestFingerprintGenerator.generate(command)
+        );
         boolean matchesClaim = generation.matchesExecutableClaim(
                 command.diaryId(),
                 command.idempotencyKey(),
@@ -129,13 +139,15 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
     private GeneratedDiaryImage executeExternalGeneration(
             GenerateDiaryImageCommand command,
             GenerationPrompt prompt,
-            UUID generationId
+            UUID generationId,
+            List<CastSnapshotEntry> castSnapshot
     ) {
         GenerationLifecycleMetrics.Phase phase = GenerationLifecycleMetrics.Phase.STORYBOARD;
         StoryboardProviderInfo providerInfo = null;
         try {
+            CastGenerationInput castInput = CastGenerationInput.of(prompt, castSnapshot);
             GeneratedStoryboard generatedStoryboard = storyboardGenerationService.generate(
-                    new StoryboardGenerationRequest(command.diaryText(), prompt.getStoryboardPromptText()));
+                    castInput.storyboardRequest(command.diaryText()));
             providerInfo = generatedStoryboard.providerInfo();
             Storyboard storyboard = generatedStoryboard.storyboard();
             phase = GenerationLifecycleMetrics.Phase.REFERENCE_LOAD;
@@ -143,7 +155,7 @@ public final class ClaimedDiaryGenerationService implements DiaryGenerationExecu
             phase = GenerationLifecycleMetrics.Phase.IMAGE_GENERATION;
             GeneratedImage generatedImage = diaryImageGenerator.generate(new DiaryImageGenerationRequest(
                     storyboard,
-                    prompt.getImageStylePromptText(),
+                    castInput.imageStylePromptText(),
                     referenceImage
             ));
             phase = GenerationLifecycleMetrics.Phase.IMAGE_STORE;

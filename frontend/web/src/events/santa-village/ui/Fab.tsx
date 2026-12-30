@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { SANTA_VILLAGE_COPY } from '../copy';
 import type { VillageWorld } from '../scene/engine/village';
 import { canvasToBlob, photoSaveFailure, savePhoto } from './savePhoto';
+import { FAB } from './dock';
 import { glass, PAPER } from './paper';
 
 const COPY = SANTA_VILLAGE_COPY.fab;
@@ -93,19 +94,19 @@ export default Fab;
 
 const fabStyle = css`
   position: fixed;
-  top: calc(76px + env(safe-area-inset-top));
+  top: calc(${FAB.top}px + env(safe-area-inset-top));
   right: 16px;
   z-index: 6;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: ${FAB.gap}px;
   & button {
     ${glass};
     appearance: none;
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
+    width: ${FAB.size}px;
+    height: ${FAB.size}px;
     padding: 0;
     border-radius: 50%;
     color: ${PAPER.ink};

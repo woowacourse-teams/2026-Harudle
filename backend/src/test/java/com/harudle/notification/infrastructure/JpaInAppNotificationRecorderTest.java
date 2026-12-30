@@ -4,15 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.harudle.notification.service.port.InAppNotificationRecorder.Broadcast;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Interaction;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Result;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Type;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +58,28 @@ class JpaInAppNotificationRecorderTest {
 
         assertThat(recorder.record(event)).isEqualTo(Result.CREATED);
         assertThat(recorder.record(event)).isEqualTo(Result.DUPLICATE);
+    }
+
+    @Test
+    void recordAllSkipsDatabaseWhenOnlyActorWouldReceive() {
+        UUID self = UUID.randomUUID();
+        assertThat(recorder.recordAll(new Broadcast(UUID.randomUUID(), Type.COMMENT, UUID.randomUUID(), self,
+                Set.of(), NOW))).isZero();
+        assertThat(recorder.recordAll(new Broadcast(UUID.randomUUID(), Type.COMMENT, UUID.randomUUID(), self,
+                Set.of(self), NOW))).isZero();
+        verifyNoInteractions(entityManager);
+    }
+
+    @Test
+    void recordAllInsertsEveryRecipientInOneStatementAndReturnsCreatedRows() {
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter(anyString(), any())).thenReturn(query);
+        when(query.executeUpdate()).thenReturn(2);
+        UUID actor = UUID.randomUUID();
+
+        assertThat(recorder.recordAll(new Broadcast(UUID.randomUUID(), Type.COMMENT, UUID.randomUUID(), actor,
+                Set.of(actor, UUID.randomUUID(), UUID.randomUUID()), NOW))).isEqualTo(2);
+        verify(entityManager).createNativeQuery(anyString());
     }
 
     @Test

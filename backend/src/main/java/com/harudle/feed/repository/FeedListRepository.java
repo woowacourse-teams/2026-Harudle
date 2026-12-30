@@ -6,6 +6,7 @@ import com.harudle.feed.query.FeedSort;
 import com.harudle.generation.diary.domain.GenerationStatus;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -53,12 +54,24 @@ public class FeedListRepository {
             FeedSort sort, @Nullable Long categoryId, @Nullable FeedCursor cursor, int limit,
             @Nullable UUID viewerId
     ) {
+        return findAfter(sort, categoryId, cursor, limit, viewerId, null);
+    }
+
+    public List<FeedSnapshot> findAuthorAfter(UUID authorId, @Nullable FeedCursor cursor, int limit, UUID viewerId) {
+        return findAfter(FeedSort.LATEST, null, cursor, limit, viewerId, authorId);
+    }
+
+    private List<FeedSnapshot> findAfter(FeedSort sort, @Nullable Long categoryId, @Nullable FeedCursor cursor,
+            int limit, @Nullable UUID viewerId, @Nullable UUID authorId) {
         var hql = new StringBuilder(SELECT_ACTIVE);
         if (visibility.enabled()) {
             hql.append(DevTestDataVisibility.VISIBLE_AUTHOR_HQL);
         }
         if (categoryId != null) {
             hql.append(" AND feed.categoryId = :categoryId");
+        }
+        if (authorId != null) {
+            hql.append(" AND diary.userId = :authorId");
         }
         if (cursor != null) {
             hql.append(" AND ");
@@ -78,6 +91,9 @@ public class FeedListRepository {
         if (categoryId != null) {
             query.setParameter("categoryId", categoryId);
         }
+        if (authorId != null) {
+            query.setParameter("authorId", authorId);
+        }
         if (cursor != null) {
             query.setParameter("cursorPublishedAt", cursor.publishedAt());
             query.setParameter("cursorFeedId", cursor.feedId());
@@ -86,5 +102,22 @@ public class FeedListRepository {
             }
         }
         return query.getResultList();
+    }
+
+    /** 검색 결과 피드 ID들 중 이 사람에게 보여도 되는 피드. 공개 기준은 목록과 같고, 순서는 호출자가 정한다. */
+    public List<FeedSnapshot> findVisibleByIds(Collection<UUID> feedIds, @Nullable UUID viewerId) {
+        if (feedIds.isEmpty()) {
+            return List.of();
+        }
+        var hql = new StringBuilder(SELECT_ACTIVE);
+        if (visibility.enabled()) {
+            hql.append(DevTestDataVisibility.VISIBLE_AUTHOR_HQL);
+        }
+        hql.append(" AND feed.id IN :feedIds");
+        return entityManager.createQuery(hql.toString(), FeedSnapshot.class)
+                .setParameter("succeeded", GenerationStatus.SUCCEEDED)
+                .setParameter("viewerId", viewerId)
+                .setParameter("feedIds", feedIds)
+                .getResultList();
     }
 }

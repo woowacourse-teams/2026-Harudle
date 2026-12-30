@@ -19,6 +19,15 @@ class JpaInAppNotificationRecorder implements InAppNotificationRecorder {
             VALUES (:id, :recipientUserId, :actorUserId, :feedId, :type, :sourceActionId, :occurredAt)
             ON CONFLICT (recipient_user_id, type, source_action_id) DO NOTHING
             """;
+    private static final String RECORD_ALL_QUERY = """
+            INSERT INTO notifications (
+                id, recipient_user_id, actor_user_id, feed_id, type, source_action_id, created_at
+            )
+            SELECT gen_random_uuid(), u.id, :actorUserId, :feedId, :type, :sourceActionId, :occurredAt
+            FROM users u
+            WHERE u.id = ANY(CAST(:recipientUserIds AS uuid[])) AND u.id <> :actorUserId
+            ON CONFLICT (recipient_user_id, type, source_action_id) DO NOTHING
+            """;
 
     private final EntityManager entityManager;
 
@@ -43,6 +52,24 @@ class JpaInAppNotificationRecorder implements InAppNotificationRecorder {
                 .setParameter("occurredAt", event.occurredAt())
                 .executeUpdate();
         return added == 1 ? Result.CREATED : Result.DUPLICATE;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int recordAll(Broadcast event) {
+        Objects.requireNonNull(event, "event는 필수입니다.");
+        if (event.recipientUserIds().stream().allMatch(event.actorUserId()::equals)) {
+            return 0;
+        }
+        return entityManager.createNativeQuery(RECORD_ALL_QUERY)
+                // 수신자 수와 관계없이 바인드 값 하나로 보내 드라이버의 파라미터 수 제한(65,535)에 닿지 않게 한다.
+                .setParameter("recipientUserIds", event.recipientUserIds().toArray(UUID[]::new))
+                .setParameter("actorUserId", event.actorUserId())
+                .setParameter("feedId", event.feedId())
+                .setParameter("type", event.type().name())
+                .setParameter("sourceActionId", event.sourceActionId())
+                .setParameter("occurredAt", event.occurredAt())
+                .executeUpdate();
     }
 
     private static void validate(Interaction event) {

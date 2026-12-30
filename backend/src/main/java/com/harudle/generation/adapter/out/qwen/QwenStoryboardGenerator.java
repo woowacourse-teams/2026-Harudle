@@ -56,7 +56,7 @@ public final class QwenStoryboardGenerator implements StoryboardGenerator {
             phase = "response";
             request.attemptContext().ifPresent(StoryboardAttemptContext::checkActive);
             usage = tokenUsage(result.usage(), settings.thinking());
-            Storyboard storyboard = codec.decode(result.content());
+            Storyboard storyboard = codec.decode(result.content(), request);
             request.attemptContext().ifPresent(StoryboardAttemptContext::checkActive);
             return new GeneratedStoryboard(storyboard, usage, providerInfo());
         } catch (AiGenerationException exception) {

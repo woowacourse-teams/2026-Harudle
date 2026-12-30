@@ -41,8 +41,24 @@ NEW_DIMENSIONS = {
     "harudle_image_provider_duration_seconds_sum": [["job", "provider", "outcome"]],
     "harudle_image_provider_duration_seconds_count": [["job", "provider", "outcome"]],
     "harudle_image_response_failures_total": [["job", "provider", "reason"]],
+    "harudle_storyboard_cast_rejections_total": [["job", "reason"]],
     "harudle_gemini_stage_duration_seconds_sum": [["job", "stage", "outcome"]],
     "harudle_gemini_stage_duration_seconds_count": [["job", "stage", "outcome"]],
+    "harudle_openai_stage_calls_total": [["job", "stage", "outcome", "failureType"]],
+    "harudle_openai_stage_duration_seconds_sum": [["job", "stage", "outcome"]],
+    "harudle_openai_stage_duration_seconds_count": [["job", "stage", "outcome"]],
+    "harudle_s3_url_sign_duration_seconds_sum": [["job", "result", "failureType"]],
+    "harudle_s3_url_sign_duration_seconds_count": [["job", "result", "failureType"]],
+    "harudle_s3_url_sign_duration_seconds_max": [["job", "result", "failureType"]],
+    "harudle_s3_url_cache_events_total": [["job", "result"]],
+    "harudle_s3_url_cache_evictions_total": [["job", "cause"]],
+    "harudle_s3_url_cache_size": [["job"]],
+    "harudle_s3_url_cache_refresh_active": [["job"]],
+    "harudle_s3_url_cache_refresh_queued": [["job"]],
+    "harudle_s3_url_cache_waiters": [["job"]],
+    "harudle_s3_url_cache_wait_duration_seconds_sum": [["job"]],
+    "harudle_s3_url_cache_wait_duration_seconds_count": [["job"]],
+    "harudle_s3_url_cache_wait_duration_seconds_max": [["job"]],
 }
 RESOURCE_METRICS = {
     "hikaricp_connections_acquire_seconds_sum": "Seconds",
@@ -98,7 +114,7 @@ class MonitoringConfigTests(unittest.TestCase):
                     self.assertEqual(declarations[0]["label_matcher"], "^harudle-backend$")
                     self.assertEqual(
                         processor["metric_unit"][name],
-                        "Seconds" if name.endswith("_sum") else "Count",
+                        "Seconds" if name.endswith(("_sum", "_max")) else "Count",
                     )
             expected = EXISTING_DIMENSIONS.keys() | NEW_DIMENSIONS.keys()
             expected |= RESOURCE_METRICS.keys()
@@ -159,7 +175,13 @@ class MonitoringConfigTests(unittest.TestCase):
             "harudle_image_provider_duration_seconds_bucket",
             "harudle_image_provider_duration_seconds_max",
             "harudle_image_response_failures_total_extra",
+            "harudle_storyboard_cast_rejections_total_created",
             "harudle_gemini_stage_duration_seconds_bucket",
+            "harudle_openai_stage_duration_seconds_bucket",
+            "harudle_openai_stage_duration_seconds_max",
+            "harudle_openai_tokens_total",  # Storyboard tokens stay in completion logs.
+            "harudle_openai_response_duration_seconds_sum",
+            "harudle_s3_url_cache_wait_duration_seconds_bucket",
             "http_server_requests_seconds_bucket",
             "jvm_gc_pause_seconds_count",
             "jvm_memory_committed_bytes",
@@ -177,6 +199,22 @@ class MonitoringConfigTests(unittest.TestCase):
                 for environment in environments:
                     self.assertEqual(matching_declarations(read_processor(environment)[2], name), [])
 
+    def test_db_agent_and_alarm_targets_match_current_environment(self):
+        targets = json.loads((CONFIG_DIR / 'targets.json').read_text())
+        db = json.loads((CONFIG_DIR / 'cloudwatch-agent.db.json').read_text())['metrics']
+        self.assertEqual(db['namespace'], 'CWAgent')
+        collected = db['metrics_collected']
+        self.assertEqual(collected['disk']['resources'], ['/', '/srv/harudle/db-data'])
+        self.assertEqual({m['name'] for m in collected['disk']['measurement']}, {'used_percent', 'free'})
+        self.assertTrue(all(c['metrics_collection_interval'] == 60 for c in collected.values()))
+        alarms = json.loads((CONFIG_DIR / 'ec2-alarms.dev.json').read_text())
+        self.assertEqual({a['AlarmName'] for a in alarms}, {'harudle-dev-ec2-cpu-high', 'harudle-dev-ec2-status-check'})
+        for alarm in alarms:
+            self.assertEqual(alarm['Dimensions'], [{'Name':'InstanceId','Value':targets['dev']['instance_id']}])
+            self.assertTrue(alarm['ActionsEnabled'])
+        self.assertNotEqual(targets['dev']['instance_id'], targets['dev']['db_instance_id'])
+        self.assertNotEqual(targets['prod']['instance_id'], targets['prod']['db_instance_id'])
+
     def test_dev_diagnostics_preserve_the_existing_collection_contract(self):
         normalized = []
         for environment, namespace in (("dev", "Harudle/Dev"), ("prod", "Harudle/Prod")):
@@ -186,16 +224,19 @@ class MonitoringConfigTests(unittest.TestCase):
             suffix = ".dev" if environment == "dev" else ""
             self.assertEqual(prometheus["prometheus_config_path"], f"/opt/harudle/monitoring/prometheus{suffix}.yaml")
             item = copy.deepcopy(configuration)
-            metrics = item["metrics"]
-            self.assertEqual(metrics["namespace"], "CWAgent")
-            self.assertEqual(metrics["append_dimensions"], {"InstanceId": "${aws:InstanceId}"})
-            # Add only procstat; retain host CPU/memory/disk fragments on append-config.
-            self.assertEqual(set(metrics["metrics_collected"]), {"procstat"})
+            if environment == "dev":
+                metrics = item.pop("metrics")
+                self.assertEqual(metrics["namespace"], "CWAgent")
+                self.assertEqual(metrics["append_dimensions"], {"InstanceId": "${aws:InstanceId}"})
+                self.assertEqual(set(metrics["metrics_collected"]), {"procstat"})
+            else:
+                # Production already collects host metrics and Java RSS in Harudle/Prod.
+                self.assertNotIn("metrics", item)
             item["logs"]["metrics_collected"]["prometheus"]["log_group_name"] = "ENVIRONMENT"
             item["logs"]["metrics_collected"]["prometheus"]["emf_processor"]["metric_namespace"] = "ENVIRONMENT"
             if environment == "dev":
                 # Strip only the deliberate dev additions before comparing the shared contract.
-                native = item["metrics"]["metrics_collected"]["procstat"][0]
+                native = metrics["metrics_collected"]["procstat"][0]
                 self.assertEqual(native["metrics_collection_interval"], 10)
                 native["metrics_collection_interval"] = 60
                 prom = item["logs"]["metrics_collected"]["prometheus"]
@@ -242,14 +283,14 @@ class MonitoringConfigTests(unittest.TestCase):
         self.assertNotRegex(source, r"-Xmx|-Xms|-XX:[+-]Use\w+GC|mem_limit")
         self.assertNotIn("-Xlog:", (deploy / "compose.prod.yaml").read_text())
 
-    def test_procstat_selects_backend_java_without_counting_parent_or_other_java(self):
-        configuration, _, _ = read_processor("prod")
+    def test_dev_procstat_selects_backend_java_without_counting_parent_or_other_java(self):
+        configuration, _, _ = read_processor("dev")
         processes = configuration["metrics"]["metrics_collected"]["procstat"]
         self.assertEqual(len(processes), 1)
         process = processes[0]
         self.assertEqual(set(process), {"pattern", "measurement", "metrics_collection_interval"})
         self.assertEqual(process["measurement"], ["memory_rss"])
-        self.assertEqual(process["metrics_collection_interval"], 60)
+        self.assertEqual(process["metrics_collection_interval"], 10)
         pattern = re.compile(process["pattern"])
         for command in (
             "java -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -jar /app/app.jar",

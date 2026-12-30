@@ -17,6 +17,7 @@ export type SceneHandlers = Omit<SceneEvents, 'onReady'>;
 
 const IGNORE: SceneHandlers = {
   onMainTap: (): void => {},
+  onMainMove: (): void => {},
   onPieceTap: (): void => {},
   onSelect: (): void => {},
   onChange: (): void => {},
@@ -42,6 +43,7 @@ export const useVillageWorld = (): VillageWorldHandle => {
     const created = createVillageWorld(host, {
       onReady: (): void => setReady(true),
       onMainTap: (): void => handlers.current.onMainTap(),
+      onMainMove: (): void => handlers.current.onMainMove(),
       onPieceTap: (letterId): void => handlers.current.onPieceTap(letterId),
       onSelect: (selection): void => handlers.current.onSelect(selection),
       onChange: (): void => handlers.current.onChange(),

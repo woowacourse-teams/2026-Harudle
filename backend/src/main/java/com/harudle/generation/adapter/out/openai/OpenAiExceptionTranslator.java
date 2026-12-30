@@ -45,7 +45,11 @@ public final class OpenAiExceptionTranslator {
     }
 
     public AiGenerationException httpFailure(int status) {
-        Throwable cause = new IllegalStateException("OpenAI API HTTP " + status);
+        return httpFailure(new OpenAiImageHttpException(status, null, null));
+    }
+
+    AiGenerationException httpFailure(OpenAiImageHttpException cause) {
+        int status = cause.statusCode();
         return switch (status) {
             case 429 -> create(AiGenerationErrorType.RATE_LIMITED, AiProviderFailureType.UNKNOWN, cause);
             case 408, 504 -> create(AiGenerationErrorType.TIMEOUT, AiProviderFailureType.UNKNOWN, cause);

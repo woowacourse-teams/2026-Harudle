@@ -19,7 +19,10 @@ import com.harudle.block.repository.BlockRepository;
 import com.harudle.block.repository.BlockSnapshot;
 import com.harudle.block.service.exception.BlockTargetNotFoundException;
 import com.harudle.block.service.exception.BlockUnavailableException;
+import com.harudle.common.persistence.DeadlockRetryProperties;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.common.persistence.PostgresTransactionLockTimeout;
+import com.harudle.follow.service.port.FollowRelationshipRemover;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
 import com.harudle.push.service.port.FeedPushOutbox;
@@ -40,6 +43,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class BlockServiceTest {
@@ -51,14 +55,16 @@ class BlockServiceTest {
     @Mock private PostgresTransactionLockTimeout lockTimeout;
     @Mock private FeedPushPublicationGuard publicationGuard;
     @Mock private FeedPushOutbox pushOutbox;
+    @Mock private FollowRelationshipRemover followRelationships;
     @Mock private ObjectProvider<PublicProfileReader> readers;
     @Mock private PublicProfileReader profiles;
     private BlockService service;
 
     @BeforeEach
     void setUp() {
-        service = new BlockService(repository, policy, lockTimeout, publicationGuard, pushOutbox,
+        service = new BlockService(repository, policy, lockTimeout, publicationGuard, pushOutbox, followRelationships,
                 readers, new BlockCursorCodec(),
+                new DeadlockRetryingTransactions(mock(PlatformTransactionManager.class), DeadlockRetryProperties.defaults()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -68,7 +74,7 @@ class BlockServiceTest {
         when(repository.isActiveMember(ACTOR)).thenReturn(true);
         when(repository.isActiveTarget(ACTOR, TARGET)).thenReturn(true);
         service.block(ACTOR, TARGET);
-        var order = inOrder(policy, repository, lockTimeout, publicationGuard, pushOutbox);
+        var order = inOrder(policy, repository, lockTimeout, publicationGuard, pushOutbox, followRelationships);
         order.verify(repository).isActiveMember(ACTOR);
         order.verify(lockTimeout).apply();
         order.verify(policy).lockPair(ACTOR, TARGET);
@@ -76,6 +82,7 @@ class BlockServiceTest {
         order.verify(publicationGuard).lockForBlock(ACTOR, TARGET);
         var saved = ArgumentCaptor.forClass(UserBlock.class);
         order.verify(repository).insert(saved.capture());
+        order.verify(followRelationships).removeBetween(ACTOR, TARGET);
         order.verify(pushOutbox).cancelUnsentBetweenUsers(ACTOR, TARGET);
         assertThat(saved.getValue().getBlockerId()).isEqualTo(ACTOR);
         assertThat(saved.getValue().getBlockedId()).isEqualTo(TARGET);
@@ -89,7 +96,7 @@ class BlockServiceTest {
         assertThatThrownBy(() -> service.unblock(ACTOR, TARGET)).isInstanceOf(AuthenticationRequiredException.class);
         when(repository.isActiveMember(ACTOR)).thenReturn(true);
         assertThatThrownBy(() -> service.block(ACTOR, ACTOR)).isInstanceOf(InvalidBlockException.class);
-        verifyNoInteractions(policy, lockTimeout, publicationGuard, pushOutbox);
+        verifyNoInteractions(policy, lockTimeout, publicationGuard, pushOutbox, followRelationships);
         verify(repository, never()).insert(any());
     }
 
@@ -99,7 +106,7 @@ class BlockServiceTest {
         when(repository.isActiveMember(ACTOR)).thenReturn(true);
         assertThatThrownBy(() -> service.block(ACTOR, TARGET)).isInstanceOf(BlockTargetNotFoundException.class);
         verify(repository, never()).insert(any());
-        verifyNoInteractions(publicationGuard, pushOutbox);
+        verifyNoInteractions(publicationGuard, pushOutbox, followRelationships);
     }
 
     @Test
@@ -125,7 +132,7 @@ class BlockServiceTest {
         order.verify(repository).deleteOwn(ACTOR, TARGET);
         verify(repository, never()).isActiveTarget(any(), any());
         verify(repository, never()).deleteOwn(TARGET, ACTOR);
-        verifyNoInteractions(publicationGuard, pushOutbox);
+        verifyNoInteractions(publicationGuard, pushOutbox, followRelationships);
     }
 
     @Test

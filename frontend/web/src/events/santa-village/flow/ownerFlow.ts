@@ -6,6 +6,12 @@ export interface Shot {
   readonly url: string;
 }
 
+// 공유 창은 사진을 기다리지 않고 먼저 열린다. 사진은 창이 뜬 뒤에 만든다.
+export type SharePhoto =
+  | { readonly status: 'making' }
+  | { readonly status: 'ready'; readonly shot: Shot }
+  | { readonly status: 'failed' };
+
 export type OwnerState =
   | {
       readonly step: 'creating';
@@ -21,7 +27,7 @@ export type OwnerState =
   // 편집한 자리를 서버에 저장하는 중이다. 끝나기 전에는 다시 편집하지 않아 늦게 온 응답이 다음 편집을 덮지 않는다.
   | { readonly step: 'saving' }
   | { readonly step: 'mailbox' }
-  | { readonly step: 'sharing'; readonly shot: Shot };
+  | { readonly step: 'sharing'; readonly photo: SharePhoto };
 
 export type OwnerEvent =
   | {
@@ -44,7 +50,9 @@ export type OwnerEvent =
   | { readonly type: 'saved' }
   | { readonly type: 'saveFailed' }
   | { readonly type: 'openMailbox' }
-  | { readonly type: 'openShare'; readonly shot: Shot }
+  | { readonly type: 'openShare' }
+  | { readonly type: 'sharePhotoReady'; readonly shot: Shot }
+  | { readonly type: 'sharePhotoFailed' }
   | { readonly type: 'close' };
 
 export const creatingState = (main: MainPiece): OwnerState => ({
@@ -98,7 +106,16 @@ export const ownerReducer = (
       return state.step === 'viewing' ? { step: 'mailbox' } : state;
     case 'openShare':
       return state.step === 'viewing'
-        ? { step: 'sharing', shot: event.shot }
+        ? { step: 'sharing', photo: { status: 'making' } }
+        : state;
+    // 창을 닫은 뒤 늦게 끝난 사진은 버린다.
+    case 'sharePhotoReady':
+      return state.step === 'sharing' && state.photo.status === 'making'
+        ? { step: 'sharing', photo: { status: 'ready', shot: event.shot } }
+        : state;
+    case 'sharePhotoFailed':
+      return state.step === 'sharing' && state.photo.status === 'making'
+        ? { step: 'sharing', photo: { status: 'failed' } }
         : state;
     case 'close':
       return state.step === 'mailbox' || state.step === 'sharing'

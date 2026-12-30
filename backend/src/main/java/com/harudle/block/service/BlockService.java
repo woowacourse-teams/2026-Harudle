@@ -10,7 +10,9 @@ import com.harudle.block.service.dto.BlockPageResult;
 import com.harudle.block.service.dto.BlockedUserResult;
 import com.harudle.block.service.exception.BlockTargetNotFoundException;
 import com.harudle.block.service.exception.BlockUnavailableException;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.common.persistence.PostgresTransactionLockTimeout;
+import com.harudle.follow.service.port.FollowRelationshipRemover;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
 import com.harudle.push.service.port.FeedPushOutbox;
@@ -36,27 +38,37 @@ public class BlockService {
     private final PostgresTransactionLockTimeout lockTimeout;
     private final FeedPushPublicationGuard publicationGuard;
     private final FeedPushOutbox pushOutbox;
+    private final FollowRelationshipRemover followRelationships;
     private final ObjectProvider<PublicProfileReader> profileReaders;
     private final BlockCursorCodec cursors;
+    private final DeadlockRetryingTransactions transactions;
     private final Clock clock;
 
     public BlockService(BlockRepository repository, BlockInteractionPolicy policy,
             PostgresTransactionLockTimeout lockTimeout,
             FeedPushPublicationGuard publicationGuard, FeedPushOutbox pushOutbox,
+            FollowRelationshipRemover followRelationships,
             ObjectProvider<PublicProfileReader> profileReaders,
-            BlockCursorCodec cursors, @Qualifier("serviceClock") Clock clock) {
+            BlockCursorCodec cursors, DeadlockRetryingTransactions transactions,
+            @Qualifier("serviceClock") Clock clock) {
         this.repository = repository;
         this.policy = policy;
         this.lockTimeout = lockTimeout;
         this.publicationGuard = publicationGuard;
         this.pushOutbox = pushOutbox;
+        this.followRelationships = followRelationships;
         this.profileReaders = profileReaders;
         this.cursors = cursors;
+        this.transactions = transactions;
         this.clock = clock;
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    /** 교착 상태로 중단되면 READ COMMITTED 트랜잭션 전체를 다시 실행한다. */
     public void block(UUID actorId, UUID targetId) {
+        transactions.run(Isolation.READ_COMMITTED, () -> blockInTransaction(actorId, targetId));
+    }
+
+    private void blockInTransaction(UUID actorId, UUID targetId) {
         validateActorAndTarget(actorId, targetId);
         lockTimeout.apply();
         policy.lockPair(actorId, targetId);
@@ -65,6 +77,7 @@ public class BlockService {
         }
         publicationGuard.lockForBlock(actorId, targetId);
         repository.insert(new UserBlock(actorId, targetId, clock.instant()));
+        followRelationships.removeBetween(actorId, targetId);
         pushOutbox.cancelUnsentBetweenUsers(actorId, targetId);
     }
 

@@ -1,6 +1,7 @@
 package com.harudle.feed.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
@@ -9,6 +10,7 @@ import com.harudle.feed.service.exception.FeedIntegrationUnavailableException;
 import com.harudle.feed.service.port.FeedLikeReader;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.push.service.port.FeedPushOutbox;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -54,9 +56,26 @@ class FeedCollaboratorsTest {
         assertThat(collaborators.pushOutbox()).isSameAs(outbox);
     }
 
+    @Test
+    void skipsSearchOutboxWhenAdapterIsMissing() {
+        FeedSearchOutbox outbox = collaborators(new DefaultListableBeanFactory()).searchOutbox();
+
+        assertThatCode(() -> outbox.enqueueIndex(UUID.randomUUID())).doesNotThrowAnyException();
+        assertThatCode(() -> outbox.enqueueDelete(UUID.randomUUID())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void usesRegisteredSearchOutbox() {
+        var beans = new DefaultListableBeanFactory();
+        FeedSearchOutbox outbox = mock(FeedSearchOutbox.class);
+        beans.registerSingleton("searchOutbox", outbox);
+
+        assertThat(collaborators(beans).searchOutbox()).isSameAs(outbox);
+    }
+
     private FeedCollaborators collaborators(DefaultListableBeanFactory beans) {
         return new FeedCollaborators(beans.getBeanProvider(CategoryReader.class),
                 beans.getBeanProvider(PublicProfileReader.class), beans.getBeanProvider(FeedLikeReader.class),
-                beans.getBeanProvider(FeedPushOutbox.class));
+                beans.getBeanProvider(FeedPushOutbox.class), beans.getBeanProvider(FeedSearchOutbox.class));
     }
 }

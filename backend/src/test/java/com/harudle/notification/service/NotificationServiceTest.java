@@ -2,12 +2,14 @@ package com.harudle.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.any;
 
 import com.harudle.auth.presentation.AuthenticationRequiredException;
 import com.harudle.notification.query.NotificationCursor;
@@ -97,6 +99,21 @@ class NotificationServiceTest {
         assertThat(page.nextCursor()).isEqualTo("next");
         assertThat(page.unreadCount()).isEqualTo(9);
         verify(profiles).readAll(Set.of(ACTOR));
+    }
+
+    @Test
+    void commentNotificationForParticipantUsesParticipantMessage() {
+        listReady();
+        UUID second = UUID.randomUUID();
+        when(repository.findAfter(RECIPIENT, Optional.empty(), 21)).thenReturn(List.of(
+                new NotificationSnapshot(FIRST, RECIPIENT, null, FEED, Type.COMMENT, NOW, null, false),
+                new NotificationSnapshot(second, RECIPIENT, null, FEED, Type.COMMENT, NOW, null, true)));
+
+        var items = service.list(RECIPIENT, null, 20).items();
+
+        assertThat(items.getFirst().message()).isEqualTo("탈퇴한 회원이 참여한 피드에 댓글을 남겼습니다.");
+        assertThat(items.getFirst().type()).isEqualTo(Type.COMMENT);
+        assertThat(items.getLast().message()).isEqualTo("탈퇴한 회원이 댓글을 남겼습니다.");
     }
 
     @Test
@@ -198,6 +215,32 @@ class NotificationServiceTest {
     }
 
     @Test
+    void capturesBulkReadTimeBeforeValidatingMembership() {
+        Clock time = mock(Clock.class);
+        when(time.instant()).thenReturn(NOW);
+        when(repository.isActiveMember(RECIPIENT)).thenReturn(true);
+        var timedService = new NotificationService(repository, profileProvider, codec, time);
+
+        timedService.markAllRead(RECIPIENT);
+
+        var order = inOrder(time, repository);
+        order.verify(time).instant();
+        order.verify(repository).isActiveMember(RECIPIENT);
+        order.verify(repository).markAllRead(RECIPIENT, NOW);
+        verifyNoInteractions(profileProvider, profiles, codec);
+    }
+
+    @Test
+    void rejectsInactiveAndMissingMemberBeforeBulkRead() {
+        assertThatThrownBy(() -> service.markAllRead(RECIPIENT))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> service.markAllRead(null))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        verify(repository, never()).markAllRead(any(), any());
+        verifyNoInteractions(profileProvider, profiles, codec);
+    }
+
+    @Test
     void anotherRecipientsNotificationIsForbidden() {
         when(repository.isActiveMember(RECIPIENT)).thenReturn(true);
         when(repository.findVisibleById(FIRST)).thenReturn(Optional.of(new NotificationReadTarget(FIRST, ACTOR)));
@@ -257,6 +300,6 @@ class NotificationServiceTest {
     }
 
     private NotificationSnapshot snapshot(UUID id, UUID actor, Type type, Instant readAt) {
-        return new NotificationSnapshot(id, RECIPIENT, actor, FEED, type, NOW, readAt);
+        return new NotificationSnapshot(id, RECIPIENT, actor, FEED, type, NOW, readAt, true);
     }
 }

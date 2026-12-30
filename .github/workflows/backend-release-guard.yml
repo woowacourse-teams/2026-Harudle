@@ -1,0 +1,41 @@
+name: Backend Release Guard
+
+# develop-backend에서 dev로 릴리스 후보를 올릴 때 백엔드 버전과 CHANGELOG 누락을 확인한다.
+# 관찰 기간에는 ruleset의 필수 체크로 걸지 않는다. 전환 기준은 backend/docs/releases.md를 따른다.
+on:
+  pull_request:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-release-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Backend Release Guard
+    if: github.head_ref == 'develop-backend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout release candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Test release rules
+        run: node --test .github/scripts/test_backend_release.mjs
+
+      - name: Check backend version and changelog
+        run: |
+          git fetch origin main
+          node .github/scripts/check-backend-release.mjs

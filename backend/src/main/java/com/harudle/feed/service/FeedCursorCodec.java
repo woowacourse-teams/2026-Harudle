@@ -19,13 +19,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class FeedCursorCodec {
     private static final int VERSION = 1;
+    private static final int AUTHOR_VERSION = 2;
     private static final int MAX_ENCODED_LENGTH = 128;
 
     public String encode(FeedCursor cursor) {
         try {
             var bytes = new ByteArrayOutputStream();
             try (var output = new DataOutputStream(bytes)) {
-                output.writeInt(VERSION);
+                output.writeInt(cursor.authorId() == null ? VERSION : AUTHOR_VERSION);
                 output.writeUTF(cursor.sort().name());
                 output.writeBoolean(cursor.categoryId() != null);
                 if (cursor.categoryId() != null) {
@@ -36,6 +37,10 @@ public class FeedCursorCodec {
                 output.writeLong(cursor.feedId().getMostSignificantBits());
                 output.writeLong(cursor.feedId().getLeastSignificantBits());
                 output.writeInt(cursor.likeCount());
+                if (cursor.authorId() != null) {
+                    output.writeLong(cursor.authorId().getMostSignificantBits());
+                    output.writeLong(cursor.authorId().getLeastSignificantBits());
+                }
             }
             return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
         } catch (IOException exception) {
@@ -44,6 +49,15 @@ public class FeedCursorCodec {
     }
 
     public @Nullable FeedCursor decode(@Nullable String encoded, FeedSort sort, @Nullable Long categoryId) {
+        return decode(encoded, sort, categoryId, null);
+    }
+
+    public @Nullable FeedCursor decodeAuthor(@Nullable String encoded, UUID authorId) {
+        return decode(encoded, FeedSort.LATEST, null, Objects.requireNonNull(authorId));
+    }
+
+    private @Nullable FeedCursor decode(@Nullable String encoded, FeedSort sort, @Nullable Long categoryId,
+            @Nullable UUID authorId) {
         if (encoded == null) {
             return null;
         }
@@ -51,7 +65,8 @@ public class FeedCursorCodec {
             throw new InvalidFeedCursorException();
         }
         try (var input = new DataInputStream(new ByteArrayInputStream(Base64.getUrlDecoder().decode(encoded)))) {
-            if (input.readInt() != VERSION) {
+            int expectedVersion = authorId == null ? VERSION : AUTHOR_VERSION;
+            if (input.readInt() != expectedVersion) {
                 throw new InvalidFeedCursorException();
             }
             FeedSort cursorSort = FeedSort.valueOf(input.readUTF());
@@ -61,9 +76,13 @@ public class FeedCursorCodec {
             if (nanos < 0 || nanos >= 1_000_000_000) {
                 throw new InvalidFeedCursorException();
             }
+            UUID feedId = new UUID(input.readLong(), input.readLong());
+            int likeCount = input.readInt();
+            UUID cursorAuthor = authorId == null ? null : new UUID(input.readLong(), input.readLong());
             FeedCursor cursor = new FeedCursor(cursorSort, cursorCategory, Instant.ofEpochSecond(seconds, nanos),
-                    new UUID(input.readLong(), input.readLong()), input.readInt());
-            if (input.available() != 0 || cursorSort != sort || !Objects.equals(cursorCategory, categoryId)) {
+                    feedId, likeCount, cursorAuthor);
+            if (input.available() != 0 || cursorSort != sort || !Objects.equals(cursorCategory, categoryId)
+                    || !Objects.equals(cursorAuthor, authorId)) {
                 throw new InvalidFeedCursorException();
             }
             return cursor;

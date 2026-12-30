@@ -5,18 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.harudle.TestcontainersConfiguration;
 import com.harudle.auth.application.NicknameChangeService;
+import com.harudle.auth.application.ProfileImageStorageException;
 import com.harudle.auth.domain.OAuthAccount;
 import com.harudle.auth.domain.OAuthProvider;
 import com.harudle.auth.domain.User;
 import com.harudle.auth.infrastructure.OAuthAccountRepository;
-import com.harudle.auth.infrastructure.S3ProfileImageStorage;
 import com.harudle.auth.infrastructure.UserRepository;
-import com.harudle.auth.infrastructure.nickname.NicknameCandidateRepository;
 import com.harudle.generation.diary.service.port.dto.ImageAccessUrl;
-import com.harudle.profile.configuration.ProfileConfiguration;
 import com.harudle.profile.service.port.PublicProfileReader;
+import com.harudle.support.AuthJpaTestSupport;
 import jakarta.persistence.EntityManagerFactory;
 import java.net.URI;
 import java.sql.Timestamp;
@@ -27,30 +25,17 @@ import java.util.Set;
 import java.util.UUID;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
-@DataJpaTest(showSql = false, properties = {
-        "harudle.profile.image-base-url=https://www.harudle.com/profile-images/v1",
-        "spring.jpa.properties.hibernate.generate_statistics=true"
-})
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({
-        TestcontainersConfiguration.class,
-        ProfileConfiguration.class, ProfileImageUrlResolver.class, DefaultPublicProfileReader.class,
-        NicknameChangeService.class, NicknameCandidateRepository.class
-})
-class DefaultPublicProfileReaderTest {
+class DefaultPublicProfileReaderTest extends AuthJpaTestSupport {
 
     private static final Instant CREATED_AT = Instant.parse("2026-10-11T00:00:00Z");
 
@@ -74,16 +59,19 @@ class DefaultPublicProfileReaderTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @MockitoBean
-    private S3ProfileImageStorage storage;
-
     private Statistics statistics;
 
     @BeforeEach
     void setUp() {
         statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        // 공통 JPA 설정에서는 통계를 끄고, 쿼리 수를 확인하는 이 테스트에서만 켠다.
+        statistics.setStatisticsEnabled(true);
         statistics.clear();
+    }
+
+    @AfterEach
+    void tearDown() {
+        statistics.setStatisticsEnabled(false);
     }
 
     @Test
@@ -269,6 +257,60 @@ class DefaultPublicProfileReaderTest {
         PublicProfileReader.Profile defaultProfile = reader.readAll(Set.of(user.getId())).get(user.getId());
         assertThat(defaultProfile.profileImageUrl()).isEqualTo(imageUrl(7));
         assertThat(defaultProfile.profileImageUrlExpiresAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("대체 이미지 허용 일괄 조회는 서명에 실패한 회원만 저장된 기본 이미지로 표시한다")
+    void fallsBackOnlyForFailedProfileInOneQuery() {
+        User failed = saveProfile("신나는 토끼", 3);
+        User signed = saveProfile("배고픈 판다", 5);
+        String failedKey = saveUploadedImage(failed);
+        String signedKey = saveUploadedImage(signed);
+        when(storage.createAccessUrl(failedKey))
+                .thenThrow(new ProfileImageStorageException("서명 실패", failedKey, null));
+        URI signedUrl = URI.create("https://s3.example/profile.webp?signature=ok");
+        Instant expiresAt = CREATED_AT.plusSeconds(900);
+        when(storage.createAccessUrl(signedKey)).thenReturn(new ImageAccessUrl(signedUrl, expiresAt));
+        entityManager.clear();
+        statistics.clear();
+
+        var profiles = reader.readAllWithDefaultImageFallback(Set.of(failed.getId(), signed.getId()));
+
+        assertThat(profiles).containsOnlyKeys(failed.getId(), signed.getId())
+                .containsEntry(failed.getId(), new PublicProfileReader.Profile(
+                        failed.getId(), "신나는 토끼", imageUrl(3), null))
+                .containsEntry(signed.getId(), new PublicProfileReader.Profile(
+                        signed.getId(), "배고픈 판다", signedUrl, expiresAt));
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("기존 공개 프로필 조회는 사진 주소 발급 오류를 그대로 전달한다")
+    void propagatesStorageErrorForExistingRead() {
+        User user = saveProfile("신나는 토끼", 3);
+        String key = saveUploadedImage(user);
+        var error = new ProfileImageStorageException("서명 실패", key, null);
+        when(storage.createAccessUrl(key)).thenThrow(error);
+
+        assertThatThrownBy(() -> reader.readAll(Set.of(user.getId()))).isSameAs(error);
+    }
+
+    @Test
+    @DisplayName("대체 이미지 허용 조회도 저장소 장애가 아닌 잘못된 이미지 경로 오류는 그대로 전달한다")
+    void propagatesInvalidImageKeyEvenWithFallbackEnabled() {
+        User user = saveProfile("신나는 토끼", 3);
+        String key = "harudle/profile-images/prod/" + user.getId() + "/" + UUID.randomUUID() + ".webp";
+        jdbcTemplate.update("UPDATE users SET profile_image_object_key = ? WHERE id = ?", key, user.getId());
+        var error = new IllegalArgumentException("다른 환경의 이미지 경로");
+        when(storage.createAccessUrl(key)).thenThrow(error);
+
+        assertThatThrownBy(() -> reader.readAllWithDefaultImageFallback(Set.of(user.getId()))).isSameAs(error);
+    }
+
+    private String saveUploadedImage(User user) {
+        String key = "harudle/profile-images/dev/" + user.getId() + "/" + UUID.randomUUID() + ".webp";
+        jdbcTemplate.update("UPDATE users SET profile_image_object_key = ? WHERE id = ?", key, user.getId());
+        return key;
     }
 
     private User saveProfile(String nickname, int imageCode) {

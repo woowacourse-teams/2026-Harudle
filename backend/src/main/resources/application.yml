@@ -39,6 +39,10 @@ spring:
     password: ${DB_PASSWORD}
   flyway:
     group: false
+    init-sqls:
+      - "SET lock_timeout = '5s';"
+      # This is the maximum permitted statement duration, not an expected migration runtime.
+      - "SET statement_timeout = '60s';"
     postgresql:
       transactional-lock: false
   jpa:
@@ -114,7 +118,20 @@ app:
 
 harudle:
   database:
-    interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:1s}
+    interaction-lock-timeout: ${INTERACTION_LOCK_TIMEOUT:2s}
+    deadlock-retry:
+      attempts: ${DEADLOCK_RETRY_ATTEMPTS:3}
+      backoff-min: ${DEADLOCK_RETRY_BACKOFF_MIN:10ms}
+      backoff-max: ${DEADLOCK_RETRY_BACKOFF_MAX:50ms}
+  character:
+    generation:
+      enabled: ${CHARACTER_PROFILE_GENERATION_ENABLED:false}
+    translation:
+      provider: ${CHARACTER_TRANSLATION_PROVIDER:none}
+      openai-api-key: ${OPENAI_API_KEY:}
+      openai-model: ${CHARACTER_TRANSLATION_OPENAI_MODEL:gpt-6-luna}
+      gemini-model: ${CHARACTER_TRANSLATION_GEMINI_MODEL:gemini-3.5-flash}
+      timeout: ${CHARACTER_TRANSLATION_TIMEOUT:20s}
   legal:
     require-terms-acceptance: ${LEGAL_REQUIRE_TERMS_ACCEPTANCE:false}
   admin:
@@ -134,10 +151,57 @@ harudle:
     image-base-url: ${PROFILE_IMAGE_BASE_URL:http://localhost:5173/profile-images/v1}
   feed:
     public-base-url: ${FEED_PUBLIC_BASE_URL:http://localhost:5173/feeds}
+    preview:
+      image-base-url: ${FEED_PREVIEW_IMAGE_BASE_URL:}
+  diary:
+    source-text-encryption:
+      verification-file: ${DIARY_SOURCE_TEXT_KEY_VERIFICATION_FILE:}
+      new-writes-enabled: ${DIARY_SOURCE_TEXT_NEW_WRITES_ENABLED:true}
+      active-key-id: ${DIARY_SOURCE_TEXT_ACTIVE_KEY_ID:primary}
+      keys:
+        primary: ${DIARY_SOURCE_TEXT_KEY_BASE64:}
   push:
     fcm:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
+    follow:
+      enabled: ${HARUDLE_PUSH_FOLLOW_ENABLED:false}
+    worker:
+      count: ${HARUDLE_PUSH_WORKER_COUNT:4}
+    sender:
+      mode: ${HARUDLE_PUSH_SENDER:fcm}
+      fake-latency-min: ${HARUDLE_PUSH_FAKE_LATENCY_MIN:400ms}
+      fake-latency-max: ${HARUDLE_PUSH_FAKE_LATENCY_MAX:600ms}
+    like-digest:
+      window: ${HARUDLE_PUSH_LIKE_DIGEST_WINDOW:10m}
+    cleanup:
+      cron: "${HARUDLE_PUSH_CLEANUP_CRON:0 0 5 * * *}"
+      zone: "${HARUDLE_PUSH_CLEANUP_ZONE:Asia/Seoul}"
+      retention: ${HARUDLE_PUSH_CLEANUP_RETENTION:7d}
+  search:
+    api:
+      enabled: ${SEARCH_API_ENABLED:false}
+      field-weights: ${SEARCH_FIELD_WEIGHTS:title=1,caption=1,vlm_objects=1,vlm_actions=1,vlm_scene=1,vlm_moods=1,vlm_aliases=1,vlm_feelings=1,vlm_situations=1}
+      rrf-k: ${SEARCH_RRF_K:60}
+      refresh-interval: ${SEARCH_INDEX_REFRESH_INTERVAL:10s}
+      api-key: ${OPENAI_API_KEY:}
+      embedding-model: ${SEARCH_EMBEDDING_MODEL:text-embedding-3-small}
+      query-embedding-timeout: ${SEARCH_QUERY_EMBEDDING_TIMEOUT:1s}
+      # 공감 질의만 LLM 재정렬. 켜면 검색할 때 질의와 위 50개 피드 글이 OpenAI로 간다(개인정보처리방침 확인 후 켠다).
+      empathy:
+        enabled: ${SEARCH_EMPATHY_ENABLED:false}
+        threshold: ${SEARCH_EMPATHY_THRESHOLD:}
+        rerank-model: ${SEARCH_EMPATHY_RERANK_MODEL:gpt-6-luna}
+        rerank-timeout: ${SEARCH_EMPATHY_RERANK_TIMEOUT:3s}
+    indexing:
+      enabled: ${SEARCH_INDEXING_ENABLED:false}
+      poll-interval: ${SEARCH_INDEXING_POLL_INTERVAL:5s}
+      lock-timeout: ${SEARCH_INDEXING_LOCK_TIMEOUT:10m}
+      retry-delays: ${SEARCH_INDEXING_RETRY_DELAYS:1m,10m,30m,1h}
+      api-key: ${OPENAI_API_KEY:}
+      vlm-model: ${SEARCH_VLM_MODEL:gpt-6-luna}
+      embedding-model: ${SEARCH_EMBEDDING_MODEL:text-embedding-3-small}
+      request-timeout: ${SEARCH_OPENAI_REQUEST_TIMEOUT:120s}
   generation:
     worker:
       concurrency: ${GENERATION_WORKER_CONCURRENCY:1}
@@ -152,6 +216,8 @@ harudle:
       storyboard-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_STORYBOARD_PROMPT_TEXT:}
       image-style-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_IMAGE_STYLE_PROMPT_TEXT:}
       image-asset-object-key: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_IMAGE_ASSET_OBJECT_KEY:}
+      cast-storyboard-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_CAST_STORYBOARD_PROMPT_TEXT:}
+      cast-image-style-prompt-text: ${HARUDLE_GENERATION_PROMPT_BOOTSTRAP_CAST_IMAGE_STYLE_PROMPT_TEXT:}
     adapters:
       enabled: ${HARUDLE_GENERATION_ADAPTERS_ENABLED:false}
     storyboard:
@@ -166,6 +232,12 @@ harudle:
       openai-model: ${OPENAI_IMAGE_MODEL:gpt-image-2.5-flare}
       openai-timeout: ${OPENAI_IMAGE_TIMEOUT:180s}
       openai-quality: ${OPENAI_IMAGE_QUALITY:medium}
+    openai-storyboard:
+      api-key: ${OPENAI_API_KEY:}
+      storyboard-model: ${OPENAI_STORYBOARD_MODEL:gpt-6-luna}
+      reasoning-effort: ${OPENAI_STORYBOARD_REASONING_EFFORT:medium}
+      max-output-tokens: ${OPENAI_STORYBOARD_MAX_OUTPUT_TOKENS:8192}
+      request-timeout: ${OPENAI_STORYBOARD_REQUEST_TIMEOUT:180s}
     qwen:
       api-key: ${QWEN_TOKEN_PLAN_API_KEY:}
       storyboard-model: ${QWEN_STORYBOARD_MODEL:qwen3.8-max}
@@ -193,6 +265,9 @@ harudle:
         reference-prefix: ${S3_REFERENCE_PREFIX:}
         max-object-size: ${S3_MAX_OBJECT_SIZE:20MB}
         access-url-ttl: ${S3_ACCESS_URL_TTL:15m}
+        url-cache:
+          enabled: ${S3_URL_CACHE_ENABLED:false}
+          wait-timeout: ${S3_URL_CACHE_WAIT_TIMEOUT:1s}
       r2:
         enabled: ${R2_ENABLED:false}
         environment: ${DEPLOY_ENV:}

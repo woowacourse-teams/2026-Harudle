@@ -1,48 +1,35 @@
 package com.harudle.generation.config;
 
-import com.google.auth.oauth2.GoogleCredentials;
 import com.google.genai.Client;
 import com.google.genai.Models;
 import com.google.genai.types.ClientOptions;
 import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
 import com.harudle.auth.infrastructure.S3ProfileImageStorage;
-import com.harudle.common.logging.ExternalApiLogger;
-import com.harudle.generation.adapter.out.gemini.DiaryImagePromptRenderer;
-import com.harudle.generation.adapter.out.gemini.GeminiDiaryImageGenerator;
-import com.harudle.generation.adapter.out.gemini.GeminiExceptionTranslator;
 import com.harudle.generation.adapter.out.gemini.GeminiFailureReporter;
 import com.harudle.generation.adapter.out.gemini.GeminiStageMetrics;
 import com.harudle.generation.adapter.out.gemini.GeminiStoryboardGenerator;
-import com.harudle.generation.adapter.out.gemini.client.ExpressGeminiClientFactory;
 import com.harudle.generation.adapter.out.gemini.client.GeminiClientFactory;
 import com.harudle.generation.adapter.out.gemini.client.GeminiStoryboardCallScope;
-import com.harudle.generation.adapter.out.gemini.client.VertexGeminiClientFactory;
 import com.harudle.generation.adapter.out.http.SingleAttemptHttpTransport;
-import com.harudle.generation.adapter.out.openai.OpenAiDiaryImageGenerator;
-import com.harudle.generation.adapter.out.s3.CwebpImageVariantEncoder;
-import com.harudle.generation.adapter.out.s3.ImageObjectKeyFactory;
-import com.harudle.generation.adapter.out.s3.ImageUploadPreparer;
-import com.harudle.generation.adapter.out.s3.ImageVariantEncoder;
-import com.harudle.generation.adapter.out.s3.ObservedImageStorage;
+import com.harudle.generation.adapter.out.s3.CachedS3ImageUrlProvider;
 import com.harudle.generation.adapter.out.s3.ObservedImageUrlProvider;
 import com.harudle.generation.adapter.out.s3.R2FallbackImageUrlProvider;
-import com.harudle.generation.adapter.out.s3.S3ExceptionTranslator;
 import com.harudle.generation.adapter.out.s3.S3FailureReporter;
-import com.harudle.generation.adapter.out.s3.S3ImageStorage;
+import com.harudle.generation.adapter.out.s3.S3ImageUrlCache;
 import com.harudle.generation.adapter.out.s3.S3ImageUrlProvider;
 import com.harudle.generation.adapter.out.storyboard.StoryboardJsonCodec;
 import com.harudle.generation.adapter.out.storyboard.StoryboardResponseMapper;
-import com.harudle.generation.diary.service.image.FallbackDiaryImageGenerator;
 import com.harudle.generation.diary.service.port.BackupObjectStorage;
-import com.harudle.generation.diary.service.port.DiaryImageGenerator;
 import com.harudle.generation.diary.service.port.ImageStorage;
 import com.harudle.generation.diary.service.port.ImageUrlProvider;
 import com.harudle.generation.diary.service.port.StoryboardGenerator;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -51,6 +38,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -62,56 +51,14 @@ import tools.jackson.databind.ObjectMapper;
         name = "enabled",
         havingValue = "true"
 )
-@Import({QwenStoryboardConfiguration.class, StoryboardGenerationConfiguration.class})
-@EnableConfigurationProperties({GeminiClientProperties.class, GeminiGenerationProperties.class,
-        S3StorageProperties.class, StoryboardProviderProperties.class, ImageProviderProperties.class})
+@Import({QwenStoryboardConfiguration.class, OpenAiStoryboardConfiguration.class,
+        StoryboardGenerationConfiguration.class,
+        ImageStorageConfiguration.class, ImageGenerationConfiguration.class})
+@EnableConfigurationProperties({S3StorageProperties.class, StoryboardProviderProperties.class,
+        S3UrlCacheProperties.class})
 public class GenerationAdapterConfiguration {
 
-    @Bean
-    public GeminiClientFactory geminiClientFactory(
-            GeminiClientProperties properties,
-            @Qualifier("geminiCredentials") ObjectProvider<GoogleCredentials> credentialsProvider
-    ) throws IOException {
-        return switch (properties.authMode()) {
-            case EXPRESS -> new ExpressGeminiClientFactory(properties.apiKey());
-            case VERTEX -> {
-                GoogleCredentials credentials = credentialsProvider.getIfAvailable();
-                if (credentials == null) {
-                    credentials = GoogleCredentials.getApplicationDefault();
-                }
-                yield new VertexGeminiClientFactory(properties.projectId(), properties.location(), credentials);
-            }
-        };
-    }
-
-    @Bean(destroyMethod = "close")
-    public Client geminiClient(
-            GeminiGenerationProperties properties,
-            GeminiClientFactory clientFactory,
-            ImageProviderProperties imageProperties
-    ) {
-        int requestTimeoutMillis = Math.toIntExact(properties.requestTimeout().toMillis());
-        HttpRetryOptions retryOptions = imageProperties.openaiFallbackEnabled()
-                ? HttpRetryOptions.builder().attempts(1).httpStatusCodes(List.of()).build()
-                : HttpRetryOptions.builder().attempts(properties.retryAttempts()).build();
-        HttpOptions httpOptions = HttpOptions.builder()
-                .timeout(requestTimeoutMillis)
-                .retryOptions(retryOptions)
-                .build();
-
-        if (imageProperties.openaiFallbackEnabled()) {
-            ClientOptions clientOptions = ClientOptions.builder().customHttpClient(
-                    SingleAttemptHttpTransport.builder(properties.requestTimeout()).build()
-            ).build();
-            return clientFactory.create(httpOptions, clientOptions);
-        }
-        return clientFactory.create(httpOptions);
-    }
-
-    @Bean
-    public Models geminiModels(@Qualifier("geminiClient") Client geminiClient) {
-        return geminiClient.models;
-    }
+    private static final Logger LOGGER = LoggerFactory.getLogger(GenerationAdapterConfiguration.class);
 
     @Bean
     @Conditional(GeminiStoryboardSelectedCondition.class)
@@ -144,16 +91,18 @@ public class GenerationAdapterConfiguration {
     }
 
     @Bean(destroyMethod = "close")
-    public S3Client s3Client(S3StorageProperties properties) {
-        return S3Client.builder()
-                .region(Region.of(properties.region()))
-                .build();
+    public DefaultCredentialsProvider s3SigningCredentials() {
+        return DefaultCredentialsProvider.builder().build();
     }
 
     @Bean(destroyMethod = "close")
-    public S3Presigner s3Presigner(S3StorageProperties properties) {
+    public S3Presigner s3Presigner(
+            S3StorageProperties properties,
+            @Qualifier("s3SigningCredentials") AwsCredentialsProvider credentialsProvider
+    ) {
         return S3Presigner.builder()
                 .region(Region.of(properties.region()))
+                .credentialsProvider(credentialsProvider)
                 .build();
     }
 
@@ -172,31 +121,12 @@ public class GenerationAdapterConfiguration {
     }
 
     @Bean
-    public StoryboardJsonCodec storyboardJsonCodec(ObjectMapper objectMapper, StoryboardResponseMapper responseMapper) {
-        return new StoryboardJsonCodec(objectMapper, responseMapper);
-    }
-
-    @Bean
-    public GeminiExceptionTranslator geminiExceptionTranslator() {
-        return new GeminiExceptionTranslator();
-    }
-
-    @Bean
-    public GeminiFailureReporter geminiFailureReporter(
-            GeminiExceptionTranslator exceptionTranslator,
-            ExternalApiLogger externalApiLogger
+    public StoryboardJsonCodec storyboardJsonCodec(
+            ObjectMapper objectMapper,
+            StoryboardResponseMapper responseMapper,
+            MeterRegistry meterRegistry
     ) {
-        return new GeminiFailureReporter(exceptionTranslator, externalApiLogger);
-    }
-
-    @Bean
-    public GeminiStageMetrics geminiStageMetrics(MeterRegistry meterRegistry) {
-        return new GeminiStageMetrics(meterRegistry);
-    }
-
-    @Bean
-    public DiaryImagePromptRenderer diaryImagePromptRenderer() {
-        return new DiaryImagePromptRenderer();
+        return new StoryboardJsonCodec(objectMapper, responseMapper, meterRegistry);
     }
 
     @Bean
@@ -204,8 +134,7 @@ public class GenerationAdapterConfiguration {
     public StoryboardGenerator geminiStoryboardGenerator(
             @Qualifier("geminiStoryboardModels") Models geminiModels,
             GeminiGenerationProperties properties,
-            ObjectMapper objectMapper,
-            StoryboardResponseMapper responseMapper,
+            StoryboardJsonCodec codec,
             GeminiFailureReporter failureReporter,
             GeminiStageMetrics stageMetrics,
             GeminiStoryboardCallScope callScope
@@ -213,90 +142,18 @@ public class GenerationAdapterConfiguration {
         return new GeminiStoryboardGenerator(
                 geminiModels,
                 properties,
-                objectMapper,
-                responseMapper,
+                codec,
                 failureReporter,
                 stageMetrics,
                 callScope
         );
     }
 
-    @Bean
-    public DiaryImageGenerator diaryImageGenerator(
-            @Qualifier("geminiModels") Models geminiModels,
-            GeminiGenerationProperties properties,
-            DiaryImagePromptRenderer promptRenderer,
-            GeminiFailureReporter failureReporter,
-            GeminiStageMetrics stageMetrics,
-            ImageProviderProperties imageProperties,
-            ObjectMapper objectMapper,
-            MeterRegistry meterRegistry
-    ) {
-        if ("openai".equals(imageProperties.provider())) {
-            return new OpenAiDiaryImageGenerator(
-                    imageProperties, properties.imageAspectRatio(), promptRenderer, objectMapper, meterRegistry
-            );
-        }
-        DiaryImageGenerator primary = new GeminiDiaryImageGenerator(
-                geminiModels, properties, promptRenderer, failureReporter, stageMetrics
-        );
-        if (!imageProperties.openaiFallbackEnabled()) {
-            return primary;
-        }
-        DiaryImageGenerator fallback = new OpenAiDiaryImageGenerator(
-                imageProperties, properties.imageAspectRatio(), promptRenderer, objectMapper, meterRegistry
-        );
-        return new FallbackDiaryImageGenerator(primary, fallback, meterRegistry);
-    }
-
-    @Bean
-    public ImageObjectKeyFactory imageObjectKeyFactory(S3StorageProperties properties) {
-        return new ImageObjectKeyFactory(properties);
-    }
-
-    @Bean
-    public S3ExceptionTranslator s3ExceptionTranslator() {
-        return new S3ExceptionTranslator();
-    }
-
-    @Bean
-    public S3FailureReporter s3FailureReporter(
-            S3ExceptionTranslator exceptionTranslator,
-            ExternalApiLogger externalApiLogger
-    ) {
-        return new S3FailureReporter(exceptionTranslator, externalApiLogger);
-    }
-
-    @Bean
-    public ImageVariantEncoder imageVariantEncoder() {
-        CwebpImageVariantEncoder encoder = new CwebpImageVariantEncoder();
-        encoder.verifyAvailable();
-        return encoder;
-    }
-
-    @Bean
-    public ImageUploadPreparer imageUploadPreparer(
-            ImageObjectKeyFactory objectKeyFactory,
-            ImageVariantEncoder variantEncoder
-    ) {
-        return new ImageUploadPreparer(objectKeyFactory, variantEncoder);
-    }
-
-    @Bean
-    public ImageStorage imageStorage(
-            @Qualifier("s3Client") S3Client s3Client,
-            S3StorageProperties properties,
-            ImageUploadPreparer uploadPreparer,
-            S3FailureReporter failureReporter,
-            MeterRegistry meterRegistry
-    ) {
-        ImageStorage storage = new S3ImageStorage(
-                s3Client,
-                properties,
-                uploadPreparer,
-                failureReporter
-        );
-        return new ObservedImageStorage(storage, meterRegistry);
+    @Bean(destroyMethod = "close")
+    @ConditionalOnProperty(prefix = "harudle.generation.storage.s3.url-cache", name = "enabled", havingValue = "true")
+    public S3ImageUrlCache s3ImageUrlCache(S3UrlCacheProperties properties,
+            @Qualifier("serviceClock") Clock clock, MeterRegistry meterRegistry) {
+        return new S3ImageUrlCache(properties, clock, meterRegistry);
     }
 
     @Bean
@@ -307,17 +164,29 @@ public class GenerationAdapterConfiguration {
             MeterRegistry meterRegistry,
             @Qualifier("imageStorage") ImageStorage imageStorage,
             ObjectProvider<BackupObjectStorage> backupStorages,
-            ObjectProvider<R2StorageProperties> backupProperties
+            ObjectProvider<R2StorageProperties> backupProperties,
+            ObjectProvider<S3ImageUrlCache> caches,
+            S3UrlCacheProperties cacheProperties,
+            @Qualifier("s3SigningCredentials") AwsCredentialsProvider credentialsProvider
     ) {
-        ImageUrlProvider primary = new ObservedImageUrlProvider(
-                new S3ImageUrlProvider(s3Presigner, properties, failureReporter),
-                meterRegistry
+        S3ImageUrlProvider signer = new S3ImageUrlProvider(
+                s3Presigner, properties, failureReporter, credentialsProvider
         );
+        S3ImageUrlCache cache = caches.getIfAvailable();
+        if (cache != null && !S3ImageUrlCache.supportsTtl(properties.accessUrlTtl())) {
+            LOGGER.info("event=s3_url_cache_bypassed reason=short_ttl ttl={}", properties.accessUrlTtl());
+            meterRegistry.counter("harudle.s3.url.cache.events", "result", "bypass_short_ttl").increment();
+            cache = null;
+        }
+        ImageUrlProvider primary = cache == null
+                ? new ObservedImageUrlProvider(signer, meterRegistry)
+                : new CachedS3ImageUrlProvider(signer, cache, meterRegistry);
         BackupObjectStorage backup = backupStorages.getIfAvailable();
         if (backup == null) {
             return primary;
         }
         return new R2FallbackImageUrlProvider(primary, imageStorage, backup, properties,
-                java.util.Objects.requireNonNull(backupProperties.getIfAvailable(), "R2 저장소 설정이 필요합니다."));
+                java.util.Objects.requireNonNull(backupProperties.getIfAvailable(), "R2 저장소 설정이 필요합니다."),
+                System::nanoTime, cache == null ? null : cacheProperties.waitTimeout());
     }
 }

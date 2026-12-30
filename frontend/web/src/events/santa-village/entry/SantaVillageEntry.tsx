@@ -11,12 +11,10 @@ import { hasLoginHistory, LOGIN_HISTORY_KEY } from '../session';
 import { storeLinks } from '../ui/appStores';
 import {
   bandText,
-  canHide,
   cardText,
   entryTarget,
   INVITE,
   isSantaVillageEventActive,
-  shownFold,
   toEntryState,
   type EntryState,
   type Fold,
@@ -30,7 +28,7 @@ const FOLD_KEY = 'harudle.santa-village-entry';
 const readFold = (): Fold => {
   try {
     const stored = localStorage.getItem(FOLD_KEY);
-    return stored === 'band' || stored === 'hidden' ? stored : 'card';
+    return stored === 'band' ? 'band' : 'card';
   } catch {
     return 'card';
   }
@@ -93,14 +91,11 @@ const Entry = ({ refreshing }: SantaVillageEntryProps) => {
     setFold(next);
   };
   const openSheet = (): void => sheetRef.current?.open();
-  const shown = state ? shownFold(fold, state) : fold;
   const target = state && entryTarget(state, inApp);
-
-  if (shown === 'hidden') return null;
 
   return (
     <li>
-      {shown === 'card' ? (
+      {fold === 'card' ? (
         <EntryCard
           text={state && cardText(state, inApp)}
           target={target}
@@ -113,9 +108,7 @@ const Entry = ({ refreshing }: SantaVillageEntryProps) => {
           text={state && bandText(state, inApp)}
           target={target}
           onInstall={openSheet}
-          onHide={
-            state && canHide(state) ? (): void => changeFold('hidden') : null
-          }
+          onUnfold={(): void => changeFold('card')}
         />
       )}
       <BottomSheet title={APP_ONLY.heading} ref={sheetRef}>

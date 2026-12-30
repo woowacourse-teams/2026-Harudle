@@ -11,8 +11,8 @@ import {
 } from './paper';
 
 const COPY = SANTA_VILLAGE_COPY.sheet;
-const STORY_MAX = 300;
-const STORY_MIN = 10;
+export const STORY_MAX = 300;
+export const STORY_MIN = 10;
 const NAME_MAX = 12;
 
 interface LetterSheetProps {

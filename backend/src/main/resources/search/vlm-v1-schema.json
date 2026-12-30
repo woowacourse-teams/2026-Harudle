@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "objects",
+    "actions",
+    "scene",
+    "aliases",
+    "feelings",
+    "situations",
+    "mood"
+  ],
+  "properties": {
+    "objects": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scene": {
+      "type": "string"
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "feelings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "situations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mood": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
