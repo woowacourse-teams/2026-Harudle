@@ -2,9 +2,11 @@ package com.harudle.push.infrastructure;
 
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.CommentContent;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.Content;
+import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.DailyTopicContent;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.FeedPublishedContent;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.FollowContent;
 import com.harudle.push.infrastructure.JdbcPushDeliveryQueue.LikeDigestContent;
+import com.harudle.push.infrastructure.PushMessage.DiaryWriteDestination;
 import com.harudle.push.infrastructure.PushMessage.FeedDestination;
 import com.harudle.push.infrastructure.PushMessage.ProfileDestination;
 import java.util.HashMap;
@@ -20,6 +22,7 @@ final class PushMessageComposer {
     static final String COMMENT_TITLE = "새 댓글이 달렸어요";
     static final String LIKE_TITLE = "내 만화에 좋아요가 도착했어요";
     static final String FOLLOW_TITLE = "새 팔로워가 생겼어요";
+    static final String DAILY_TOPIC_TITLE = "오늘의 추천 주제";
     static final String UNKNOWN_ACTOR = "누군가";
 
     private PushMessageComposer() {
@@ -38,6 +41,9 @@ final class PushMessageComposer {
                             "type", type.name(), "eventId", eventId.toString(),
                             "actorUserId", follow.actorUserId().toString(),
                             "recipientUserId", follow.recipientUserId().toString()));
+            case DailyTopicContent topic -> new PushMessage(DAILY_TOPIC_TITLE, topic.message(), eventId,
+                    new DiaryWriteDestination(topic.expiresAt()), Map.of("type", type.name(),
+                            "eventId", eventId.toString(), "topicDate", topic.date().toString()));
         };
     }
 

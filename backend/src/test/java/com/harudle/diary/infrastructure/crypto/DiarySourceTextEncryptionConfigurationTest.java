@@ -3,6 +3,7 @@ package com.harudle.diary.infrastructure.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.harudle.diary.domain.DiarySourceTextCipher;
+import com.harudle.support.RequiresPosixFileSystem;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
@@ -68,6 +69,7 @@ class DiarySourceTextEncryptionConfigurationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("운영 프로필은 환경에 맞는 영속 검증 자료가 있어야 암호화 빈을 제공한다")
     void productionProfileVerifiesPersistedEvidence() {
         Path file = directory.resolve("keys.json");
@@ -79,6 +81,7 @@ class DiarySourceTextEncryptionConfigurationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("운영 프로필은 검증 자료 누락이나 같은 ID의 다른 키를 시작 전에 거절한다")
     void productionProfileRefusesMissingEvidenceAndWrongKey() {
         Path file = directory.resolve("keys.json");
@@ -92,6 +95,7 @@ class DiarySourceTextEncryptionConfigurationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("운영 프로필은 검증 경로와 dev 또는 prod 배포 환경을 필수로 요구한다")
     void productionProfileRequiresPathAndDeploymentEnvironment() {
         context.withPropertyValues(PREFIX + "active-key-id=current", PREFIX + "keys.current=" + KEY,
@@ -105,6 +109,7 @@ class DiarySourceTextEncryptionConfigurationTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(strings = {"old", "new"})
     @DisplayName("새 키 등록 후 구키나 신키만 가진 운영 앱은 재시작을 거절한다")
     void refusesIncompleteKeyRingsAfterRegistration(String retainedKey) {
@@ -116,6 +121,7 @@ class DiarySourceTextEncryptionConfigurationTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(strings = {"old", "new"})
     @DisplayName("새 키 등록 후 전체 키링을 가진 운영 앱은 구키나 신키를 활성화해 시작할 수 있다")
     void allowsEitherActiveKeyWithCompleteRegisteredRing(String activeKey) {
@@ -126,6 +132,7 @@ class DiarySourceTextEncryptionConfigurationTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(booleans = {false, true})
     @DisplayName("완료 검사와 별개로 전역 지연 초기화에서도 운영 키 검증을 시작 전에 실행한다")
     void validatesProductionKeysEagerlyEvenWithGlobalLazyInitialization(boolean validEvidence) {
@@ -176,6 +183,7 @@ class DiarySourceTextEncryptionConfigurationTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(strings = {"reader", "writer", ""})
     @DisplayName("실제 배포 모드가 있으면 local 프로필로 덮어도 검증 자료 누락과 같은 ID의 잘못된 키를 거절한다")
     void deployedModeVerifiesEvidenceDespiteLocalProfileOverride(String releaseMode) {

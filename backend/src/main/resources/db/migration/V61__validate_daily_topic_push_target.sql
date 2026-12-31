@@ -1,0 +1,1 @@
+ALTER TABLE notification_outbox VALIDATE CONSTRAINT ck_notification_outbox_target;

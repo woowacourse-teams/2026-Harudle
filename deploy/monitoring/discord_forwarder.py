@@ -35,6 +35,7 @@ _ALARM_REASONS = {
     "gemini-image-transient": "네컷 이미지 공급자 일시 오류 증가",
     "gemini-image-response": "네컷 이미지 응답 처리 오류 증가",
     "gemini-request-failure": "Gemini 인증·요청 구성 또는 요청 거절 오류",
+    "openai-request-failure": "GPT 스토리보드·이미지 생성 요청 실패",
     "image-fallback-unavailable": "S3 이미지 누락·대체 URL 확보 실패",
     "hikari-pending": "데이터베이스 연결 대기 증가",
     "telemetry-stale": "서버 지표 수집 중단",
@@ -62,6 +63,7 @@ _FAILURE_EVENT_ALARMS = frozenset({
     "image-cleanup-deferred",
     "generation-cleanup-failure",
     "gemini-request-failure",
+    "openai-request-failure",
     "image-fallback-unavailable",
 })
 _FAILURE_EVENT_OK_NOTE = (

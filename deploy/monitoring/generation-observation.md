@@ -50,6 +50,8 @@ AWS에 적용한 초기 payload는 [dev](cleanup-alarms.dev.json) / [prod](clean
 | `gemini-request-failure` / `GeminiRequestFailureLogs` | `external_api_failure`, `provider=gemini`, 두 생성 operation에서 인증·권한 오류, 요청 거절, 요청 준비 실패, 인라인 요청 크기 초과. 인증·모델·요청 설정을 확인한다. 기존 통신/응답 처리 오류 경보와 원인 분류가 겹치지 않는다. |
 | `image-fallback-unavailable` / `ImageFallbackUnavailableLogs` | `image_url_selected`, `s3Result=MISSING`, `result=S3_FALLBACK 또는 FAILED`. S3 부재 확인 후 대체 URL도 확보하지 못했으므로 저장 경로·R2 상태·복구 가능 여부를 확인한다. |
 
+`openai-request-failure` / `OpenAiRequestFailureLogs`는 2026-12-29에 dev와 prod에 적용했다. `provider=openai`인 `external_api_failure`가 5분에 1건 이상이면 울리며, 취소와 콘텐츠 차단은 제외한다. 스토리보드와 이미지를 함께 묶고 원인은 로그에서 확인한다. 새 경보를 만들 때는 `discord_forwarder.py`의 허용 목록에도 추가해야 Discord로 전달된다.
+
 설정은 [dev](availability-alarms.dev.json) / [prod](availability-alarms.prod.json)에 있으며 **아직 AWS에 적용하지 않았다.** 두 경보 모두 5분 `Sum ≥ 1`, 1/1, 결측 `notBreaching`, `ActionsEnabled=false`로 준비한다. Gemini 두 단계를 하나로 묶고 단계·세부 원인은 로그에서 조사한다. 기존 15분 2건의 응답 처리 경보와 합치면 인증 장애의 첫 실패를 놓칠 수 있어 별도 경보 하나로 둔다.
 
 - 추가분은 **환경별 로그 지표 2개·경보 2개**다. 차원이나 Prometheus 수집 범위를 추가하지 않는다. 기존 시간·토큰 지표와 별도로 발생하는 비용이다.

@@ -58,6 +58,16 @@ public enum ErrorType {
             "Push registration conflict",
             "다른 로그인 세션에서 사용 중인 푸시 등록입니다."
     ),
+    DAILY_TOPIC_ALREADY_REGISTERED(
+            HttpStatus.CONFLICT,
+            "Daily topic already registered",
+            "같은 날짜에 다른 추천 주제가 이미 등록되어 있습니다."
+    ),
+    DAILY_TOPIC_REGISTRATION_CLOSED(
+            HttpStatus.CONFLICT,
+            "Daily topic registration closed",
+            "해당 날짜의 추천 주제 등록이 마감되었습니다."
+    ),
     STALE_PUSH_REGISTRATION(
             HttpStatus.CONFLICT,
             "Stale push registration",
