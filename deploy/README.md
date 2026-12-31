@@ -1065,6 +1065,71 @@ WHERE event_type = 'FOLLOW_CREATED'
 미발송 `FOLLOW_CREATED` 작업 수가 0이면 복원 DB에서 호환성을 확인한 이전 배포본으로 되돌리고 필요한 FCM 기능을
 다시 켭니다. SQL 마이그레이션은 적용한 상태로 둡니다. FCM이 이미 접수한 메시지는 기기에 표시될 수 있습니다.
 
+## 추천 주제 푸시
+
+매일 한국 시간 오후 8시에 그날의 추천 주제를 푸시를 켠 모든 기기로 한 번 보냅니다. 등록된 주제가 없으면 예비 주제를 씁니다.
+8시에 백엔드가 꺼져 있었거나 작업 생성에 실패하면 1분마다 다시 시도하며, 오후 9시부터는 보내지 않습니다.
+
+| 환경 변수 | 기본값 | 역할 |
+| --- | --- | --- |
+| `HARUDLE_PUSH_DAILY_TOPIC_ENABLED` | `false` | 매일 발송 작업을 만들지 정합니다. `HARUDLE_PUSH_FCM_ENABLED=true`도 필요합니다. |
+| `DAILY_TOPIC_REGISTRATION_TOKEN` | 빈 값 | 주제 등록 API 전용 토큰입니다. 비어 있으면 등록을 모두 `401`로 거절하고, 32자 미만이면 앱 시작에 실패합니다. |
+
+값을 바꾸면 백엔드 컨테이너를 재생성합니다. 토큰은 `openssl rand -hex 32`로 만들고 dev와 prod에 다른 값을 씁니다.
+토큰을 가진 사람은 전체 회원에게 보낼 문구를 정할 수 있으므로, 유출되면 바로 바꿉니다.
+오후 8시와 9시 사이에 발송 설정을 켜면 다음 실행에서 그날의 푸시를 바로 보냅니다.
+
+### 주제 등록
+
+```bash
+curl -X PUT "https://dev.harudle.com/api/v1/internal/daily-topics/2027-01-05" \
+  -H "Authorization: Bearer $DAILY_TOPIC_REGISTRATION_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"topic":"예상치 못하게 웃었던 순간","message":"오늘 예상치 못하게 웃었던 순간을 네컷만화로 남겨보세요!"}'
+```
+
+| 응답 | 상황 |
+| --- | --- |
+| `201` | 새로 등록했습니다. |
+| `200` | 같은 날짜에 같은 내용이 이미 있습니다. |
+| `409 DAILY_TOPIC_ALREADY_REGISTERED` | 같은 날짜에 다른 내용이 이미 있습니다. 덮어쓰지 않습니다. |
+| `409 DAILY_TOPIC_REGISTRATION_CLOSED` | 해당 날짜의 오후 8시가 지났습니다. 같은 내용이어도 거절합니다. |
+
+수정 API는 없습니다. 잘못 등록한 주제는 해당 날짜 오후 8시 전에 DB에서 지우고 다시 등록합니다.
+
+```sql
+DELETE FROM daily_topics WHERE topic_date = DATE '2027-01-05' AND dispatched_at IS NULL;
+```
+
+### 켜기 전 확인
+
+1. 기본 설정으로 백엔드를 먼저 배포하고 기존 푸시의 발송을 확인합니다. V60은 `daily_topics`와 새 작업 유형을 추가하고,
+   V61은 기존 작업을 검증합니다.
+2. 알림을 누르면 `/diary-write`를 여는 앱을 출시합니다. 이전 앱은 알림을 눌러도 시작 화면만 엽니다.
+3. 수신 동의 문구가 매일 보내는 작성 권유를 포함하는지 확인합니다.
+4. dev에서 켜고 실기기로 표시와 이동을 확인한 뒤 prod에 적용합니다. dev도 푸시를 켠 모든 기기로 보냅니다.
+
+작업은 다른 푸시와 같은 큐를 씁니다. 대상 기기가 많으면 8시 직후에 생긴 댓글과 좋아요 푸시가 뒤에서 기다립니다.
+발송에 걸린 시간은 다음 SQL로 확인합니다.
+
+```sql
+SELECT event_id, status, count(*), max(sent_at) - min(available_at) AS elapsed
+FROM notification_outbox
+WHERE event_type = 'DAILY_TOPIC'
+GROUP BY event_id, status;
+```
+
+### 추천 주제 배포본을 되돌릴 때
+
+이전 워커는 `DAILY_TOPIC`을 읽지 못해 다른 푸시도 지연시킬 수 있습니다. 먼저 `HARUDLE_PUSH_DAILY_TOPIC_ENABLED=false`와
+`HARUDLE_PUSH_FCM_ENABLED=false`를 적용해 컨테이너를 재생성하고, 남은 작업을 취소한 뒤 되돌립니다. 마이그레이션은 그대로 둡니다.
+
+```sql
+UPDATE notification_outbox
+SET status = 'CANCELLED', lock_token = NULL, locked_until = NULL, sent_at = NULL, updated_at = CURRENT_TIMESTAMP
+WHERE event_type = 'DAILY_TOPIC' AND status IN ('PENDING', 'PROCESSING');
+```
+
 ## 운영 명령
 
 배포 묶음 루트에서 대상 그룹을 명시하고 설치된 Compose 파일로 조회합니다. 개발 서버에서는 `harudle-dev`를 사용합니다.
