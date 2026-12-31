@@ -9,6 +9,7 @@ import {
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Feed } from '../../domain/feeds/feedList';
+import { RequestError } from '../../shared/api';
 import { FROM_APP_STATE } from '../../shared/appNavigation';
 import type { getFeedDetail } from '../../domain/feeds/feedDetail';
 import type {
@@ -17,6 +18,8 @@ import type {
   getFeedComments,
 } from '../../domain/feeds/feedComments';
 import type { deleteFeedComment } from '../../domain/feeds/feedCommentDelete';
+import type { createFeedComment } from '../../domain/feeds/feedCommentCreate';
+import { FEED_DETAIL_COPY } from './copy';
 import FeedDetailPage from './FeedDetailPage';
 import FeedDetailContent from './FeedDetailContent';
 
@@ -69,6 +72,7 @@ jest.mock('../../posthog/useErrorTracking', () => ({
 const mockGetFeedDetail = jest.fn<typeof getFeedDetail>();
 const mockGetFeedComments = jest.fn<typeof getFeedComments>();
 const mockDeleteComment = jest.fn<typeof deleteFeedComment>();
+const mockCreateComment = jest.fn<typeof createFeedComment>();
 jest.mock('../../domain/feeds/feedDetail', () => ({
   getFeedDetail: (
     ...args: Parameters<typeof getFeedDetail>
@@ -83,6 +87,14 @@ jest.mock('../../domain/feeds/feedCommentDelete', () => ({
   deleteFeedComment: (
     ...args: Parameters<typeof deleteFeedComment>
   ): ReturnType<typeof deleteFeedComment> => mockDeleteComment(...args),
+}));
+jest.mock('../../domain/feeds/feedCommentCreate', () => ({
+  ...jest.requireActual<typeof import('../../domain/feeds/feedCommentCreate')>(
+    '../../domain/feeds/feedCommentCreate',
+  ),
+  createFeedComment: (
+    ...args: Parameters<typeof createFeedComment>
+  ): ReturnType<typeof createFeedComment> => mockCreateComment(...args),
 }));
 
 const feed: Feed = {
@@ -132,10 +144,167 @@ beforeEach((): void => {
     .mockReset()
     .mockResolvedValue({ items: [comment], nextCursor: null, hasNext: false });
   mockDeleteComment.mockReset();
+  mockCreateComment.mockReset();
 });
 
 afterEach((): void => {
   jest.restoreAllMocks();
+});
+
+describe('같은 피드의 알림으로 새로고침', (): void => {
+  it('새로 읽은 피드가 삭제됐으면 기존 상세 화면을 숨긴다', async (): Promise<void> => {
+    const { rerender } = render(<FeedDetailPage />);
+    expect(await screen.findByRole('article')).toBeVisible();
+
+    mockGetFeedDetail.mockRejectedValueOnce(
+      new RequestError({
+        type: 'about:blank',
+        title: '피드 없음',
+        status: 404,
+        detail: '삭제된 피드입니다.',
+        instance: '/api/v1/feeds/feed-1',
+        code: 'FEED_NOT_FOUND',
+      }),
+    );
+    mockLocationState = { ...FROM_APP_STATE, feedPushEventId: 'next-event' };
+    rerender(<FeedDetailPage />);
+
+    expect(await screen.findByText('삭제된 피드입니다.')).toBeVisible();
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+  });
+
+  it('등록 응답 전에 새로 읽은 목록에 등록된 댓글이 있어도 댓글과 수를 한 번만 반영한다', async (): Promise<void> => {
+    localStorage.setItem('harudle.has-completed-oauth', 'true');
+    const created = { ...comment, id: 'comment-new', content: '등록할 댓글' };
+    let resolveCreate: ((value: FeedComment) => void) | undefined;
+    mockCreateComment.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(<FeedDetailPage />);
+    const input = await screen.findByPlaceholderText(
+      FEED_DETAIL_COPY.commentPlaceholder,
+    );
+    await user.type(input, created.content);
+    const form = input.closest('form');
+    if (!form) throw new Error('댓글 입력 폼이 없습니다');
+    fireEvent.submit(form);
+    expect(input).toBeDisabled();
+    expect(mockCreateComment).toHaveBeenCalledTimes(1);
+
+    mockGetFeedDetail.mockResolvedValue({ ...feed, commentCount: 2 });
+    mockGetFeedComments.mockResolvedValue({
+      items: [comment, created],
+      nextCursor: null,
+      hasNext: false,
+    });
+    mockLocationState = { ...FROM_APP_STATE, feedPushEventId: 'next-event' };
+    rerender(<FeedDetailPage />);
+
+    expect(await screen.findByText(created.content)).toBeVisible();
+    expect(input).toBeDisabled();
+    expect(input).toHaveValue(created.content);
+    await act(async (): Promise<void> => {
+      resolveCreate?.(created);
+    });
+
+    expect(input).toBeEnabled();
+    expect(input).toHaveValue('');
+    expect(screen.getAllByText(created.content)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '댓글 2개' })).toBeVisible();
+    expect(mockGetFeedDetail).toHaveBeenCalledTimes(3);
+    expect(mockGetFeedComments).toHaveBeenCalledTimes(3);
+  });
+
+  it('등록에 성공한 뒤 다시 조회하지 못해도 새 댓글을 표시한다', async (): Promise<void> => {
+    localStorage.setItem('harudle.has-completed-oauth', 'true');
+    const created = { ...comment, id: 'comment-new', content: '등록된 댓글' };
+    let resolveCreate: ((value: FeedComment) => void) | undefined;
+    mockCreateComment.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(<FeedDetailPage />);
+    const input = await screen.findByPlaceholderText(
+      FEED_DETAIL_COPY.commentPlaceholder,
+    );
+    await user.type(input, created.content);
+    const form = input.closest('form');
+    if (!form) throw new Error('댓글 입력 폼이 없습니다');
+    fireEvent.submit(form);
+    expect(input).toBeDisabled();
+
+    mockLocationState = { ...FROM_APP_STATE, feedPushEventId: 'next-event' };
+    await act(async (): Promise<void> => {
+      rerender(<FeedDetailPage />);
+    });
+    expect(mockGetFeedComments).toHaveBeenCalledTimes(2);
+    expect(
+      within(screen.getByRole('list')).queryByText(created.content),
+    ).not.toBeInTheDocument();
+
+    mockGetFeedDetail.mockRejectedValueOnce(new Error('상세 조회 실패'));
+    mockGetFeedComments.mockRejectedValueOnce(new Error('댓글 조회 실패'));
+    await act(async (): Promise<void> => {
+      resolveCreate?.(created);
+    });
+
+    expect(mockGetFeedComments).toHaveBeenCalledTimes(3);
+    expect(
+      within(screen.getByRole('list')).getByText(created.content),
+    ).toBeVisible();
+    expect(input).toBeEnabled();
+    expect(input).toHaveValue('');
+  });
+
+  it('알림을 받아 조회가 실패해도 등록 중인 댓글의 입력과 실패 안내를 보존한다', async (): Promise<void> => {
+    localStorage.setItem('harudle.has-completed-oauth', 'true');
+    let rejectCreate: ((reason: Error) => void) | undefined;
+    mockCreateComment.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectCreate = reject;
+        }),
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(<FeedDetailPage />);
+    const input = await screen.findByPlaceholderText(
+      FEED_DETAIL_COPY.commentPlaceholder,
+    );
+    await user.type(input, '작성 중인 댓글');
+    const form = input.closest('form');
+    if (!form) throw new Error('댓글 입력 폼이 없습니다');
+    fireEvent.submit(form);
+    expect(input).toBeDisabled();
+
+    mockGetFeedDetail.mockRejectedValueOnce(
+      new Error('일시적인 네트워크 오류'),
+    );
+    mockGetFeedComments.mockRejectedValueOnce(
+      new Error('일시적인 네트워크 오류'),
+    );
+    mockLocationState = { ...FROM_APP_STATE, feedPushEventId: 'next-event' };
+    await act(async (): Promise<void> => {
+      rerender(<FeedDetailPage />);
+    });
+
+    expect(screen.getByText(comment.content)).toBeVisible();
+    expect(input).toBeDisabled();
+    await act(async (): Promise<void> => {
+      rejectCreate?.(new Error('등록 실패'));
+    });
+    expect(input).toBeEnabled();
+    expect(input).toHaveValue('작성 중인 댓글');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      FEED_DETAIL_COPY.commentSubmitError,
+    );
+  });
 });
 
 describe('피드 상세 뒤로가기', (): void => {

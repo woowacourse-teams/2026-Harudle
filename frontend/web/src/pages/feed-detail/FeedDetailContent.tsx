@@ -1,4 +1,5 @@
 import { css } from '@emotion/react';
+import { useCallback, useEffect, useRef } from 'react';
 import categoryChevronIcon from '../../assets/icons/feed-category-chevron.svg';
 import FeedActions from '../../shared/feed/FeedActions';
 import OwnFeedOptionsButton from '../../shared/feed/OwnFeedOptionsButton';
@@ -22,18 +23,46 @@ import { FROM_APP_STATE } from '../../shared/appNavigation';
 
 interface FeedDetailContentProps {
   readonly feedId: Feed['id'];
+  readonly feedPushEventId?: string;
 }
 
-const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
+const FeedDetailContent = ({
+  feedId,
+  feedPushEventId,
+}: FeedDetailContentProps) => {
   const navigate = useNavigate();
   const handleBack = useFeedDetailBack();
   const {
     request: feedDetailRequest,
+    execute: readDetail,
     updateLike,
     increaseCommentCount,
     decreaseCommentCount,
   } = useFeedDetail({ feedId });
   const comments = useFeedComments({ feedId });
+  const readComments = comments.execute;
+  const lastPushEventId = useRef(feedPushEventId);
+  const refreshInProgress = useRef<Promise<unknown> | null>(null);
+  const revalidateCommentSubmission = useRef(false);
+
+  const refresh = useCallback((): void => {
+    revalidateCommentSubmission.current = true;
+    const reads = Promise.all([readDetail(true), readComments(true)]);
+    refreshInProgress.current = reads;
+    void reads.finally((): void => {
+      if (refreshInProgress.current === reads) refreshInProgress.current = null;
+    });
+  }, [readDetail, readComments]);
+
+  useEffect((): void => {
+    if (
+      feedPushEventId === undefined ||
+      lastPushEventId.current === feedPushEventId
+    )
+      return;
+    lastPushEventId.current = feedPushEventId;
+    refresh();
+  }, [feedPushEventId, refresh]);
 
   if (
     feedDetailRequest.status === 'idle' ||
@@ -129,7 +158,10 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
             likedByMe={feed.likedByMe}
             commentCount={feed.commentCount}
             shareUrl={feed.shareUrl}
-            onLikeChange={updateLike}
+            onLikeChange={(id, like): void => {
+              if (refreshInProgress.current) refresh();
+              else updateLike(id, like);
+            }}
           />
         </article>
         <FeedComments
@@ -139,8 +171,12 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
             void comments.loadMore();
           }}
           onDelete={(commentId): void => {
-            comments.removeComment(commentId);
-            decreaseCommentCount();
+            if (refreshInProgress.current) {
+              refresh();
+            } else {
+              comments.removeComment(commentId);
+              decreaseCommentCount();
+            }
           }}
           onRetry={() => {
             void comments.execute();
@@ -150,8 +186,17 @@ const FeedDetailContent = ({ feedId }: FeedDetailContentProps) => {
       {comments.request.status === 'success' && (
         <FeedCommentInput
           feedId={feedId}
+          onCommentSubmitting={(): void => {
+            revalidateCommentSubmission.current =
+              refreshInProgress.current !== null;
+          }}
           onCommentCreated={(comment) => {
             comments.addComment(comment);
+            // 새로 읽은 댓글 수에 등록된 댓글이 이미 포함될 수 있다.
+            if (revalidateCommentSubmission.current) {
+              refresh();
+              return;
+            }
             increaseCommentCount();
           }}
         />

@@ -30,7 +30,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test push/*.test.mjs"
   },
   "expo": {
     "autolinking": {
