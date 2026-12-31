@@ -6,6 +6,7 @@ import {
   requestWithdrawal,
 } from '../../domain/user/withdrawal';
 import { useAnalytics } from '../../posthog/useAnalytics';
+import { setViewerCache } from '../../domain/user/viewerCache';
 import Modal, { type ModalHandle } from '../../shared/Modal';
 import { theme } from '../../styles/theme';
 
@@ -39,6 +40,7 @@ const WithdrawalModal = ({ onClose }: WithdrawalModalProps) => {
       }
       clearWithdrawalSession();
       resetUser();
+      setViewerCache(null);
       if (result.appleManualUnlinkRequired) {
         setManualUnlink(true);
         return;
@@ -154,7 +156,7 @@ const secondaryStyle = css`
 const primaryStyle = css`
   ${buttonStyle};
   background: ${theme.colors.foreground.critical};
-  color: white;
+  color: ${theme.colors.foreground.onBrand};
 `;
 const errorStyle = css`
   color: ${theme.colors.foreground.critical};

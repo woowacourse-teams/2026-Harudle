@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { clearWithdrawalSession } from '../../domain/user/withdrawal';
+import { setViewerCache } from '../../domain/user/viewerCache';
 import { useAnalytics } from '../../posthog/useAnalytics';
 
 const WithdrawalCallbackPage = () => {
@@ -17,6 +18,7 @@ const WithdrawalCallbackPage = () => {
     if (withdrawal === 'success') {
       clearWithdrawalSession();
       resetUser();
+      setViewerCache(null);
       navigate('/', { replace: true });
       return;
     }

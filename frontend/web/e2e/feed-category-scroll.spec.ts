@@ -93,3 +93,62 @@ test('URL로 진입하거나 뒤로·앞으로 이동하면 선택된 카테고�
   await expect(firstCategory).toHaveCSS('font-weight', '500');
   await expect(firstCategory).toBeInViewport({ ratio: 1 });
 });
+
+test('마우스 환경에서는 넘칠 때 카테고리 화살표를 보여준다', async ({
+  page,
+}): Promise<void> => {
+  const categoryList = page.getByRole('list', { name: '카테고리' });
+
+  expect(
+    await categoryList.evaluate(
+      (element): boolean => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+  await expect(
+    page.getByRole('button', { name: '다음 카테고리 보기' }),
+  ).toBeVisible();
+});
+
+test('남은 카테고리가 있는 방향에만 화살표를 보여준다', async ({
+  page,
+}): Promise<void> => {
+  const firstCategory = page.getByRole('button', { name: '전체', exact: true });
+  const previousButton = page.getByRole('button', {
+    name: '이전 카테고리 보기',
+  });
+  const nextButton = page.getByRole('button', { name: '다음 카테고리 보기' });
+
+  await expect(nextButton).toBeVisible();
+  await expect(previousButton).toBeHidden();
+
+  await firstCategory.hover();
+  await page.mouse.wheel(150, 0);
+  await expect(previousButton).toBeVisible();
+  await expect(nextButton).toBeVisible();
+
+  await page.mouse.wheel(0, 600);
+  await expect(previousButton).toBeVisible();
+  await expect(nextButton).toBeHidden();
+});
+
+test.describe('터치 기기', (): void => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('넘쳐도 카테고리 화살표를 보여주지 않는다', async ({
+    page,
+  }): Promise<void> => {
+    const categoryList = page.getByRole('list', { name: '카테고리' });
+
+    expect(
+      await categoryList.evaluate(
+        (element): boolean => element.scrollWidth > element.clientWidth,
+      ),
+    ).toBe(true);
+    await expect(
+      page.getByRole('button', { name: '다음 카테고리 보기' }),
+    ).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: '이전 카테고리 보기' }),
+    ).toBeHidden();
+  });
+});

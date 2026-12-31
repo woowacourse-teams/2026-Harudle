@@ -285,8 +285,12 @@ test('동의를 확인한 회원은 회원 화면 사이를 이동할 때 동의
   await page.getByRole('link', { name: '설정', exact: true }).click();
   await expect(page).toHaveURL('/setting');
   await expect(
-    page.getByText('카카오 · 하루들', { exact: true }),
+    page.getByRole('button', { name: '로그아웃', exact: true }),
   ).toBeVisible();
+  await page
+    .getByRole('link', { name: '마이페이지로 돌아가기', exact: true })
+    .click();
+  await expect(page).toHaveURL('/mypage');
   await page.getByRole('button', { name: '홈', exact: true }).click();
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('combobox')).toBeVisible();

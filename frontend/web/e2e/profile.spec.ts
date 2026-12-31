@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { AUTHENTICATED_STORAGE_STATE } from './auth';
-import { setSearchEntryGroup } from './searchEntry';
 import {
   MOCK_SCENARIO_HEADER,
   MOCK_SCENARIOS,
@@ -30,7 +29,6 @@ test('대문자 UUID로 본인 프로필에 접근하면 선택한 탭을 마이
 test('공개 피드에서 작성자를 팔로우하면 마이페이지 팔로잉 목록에 나타난다', async ({
   page,
 }) => {
-  await setSearchEntryGroup(page, 'tab');
   await page.goto('/');
   await expect(
     page.getByRole('navigation').getByRole('button', { name: '검색' }),

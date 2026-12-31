@@ -5,6 +5,7 @@ import {
 } from '../../domain/feeds/feedPublish';
 import type { Feed } from '../../domain/feeds/feedList';
 import { setFeedListCache } from '../../domain/feeds/feedListCache';
+import { setUserFeedsCache } from '../../domain/feeds/userFeedsCache';
 import { useErrorTracking } from '../../posthog/useErrorTracking';
 import type { ApiRequest } from '../../shared/api';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
@@ -64,6 +65,7 @@ const useFeedPublish = ({
       }
 
       setFeedListCache(null);
+      setUserFeedsCache(null);
       setRequest({ status: 'success', data: feed });
       onSuccess?.(feed);
     },

@@ -3,7 +3,7 @@ import {
   canShowAppDownloadSheet,
   markAppDownloadSheetShown,
 } from './appDownloadSheet';
-import { APP_DOWNLOAD_SHEET_SHOWN_AT_KEY } from './constants';
+import { APP_DOWNLOAD_SHEET_SHOWN_AT_LOCAL_STORAGE_KEY } from './constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 30);
@@ -29,7 +29,10 @@ describe('canShowAppDownloadSheet 테스트', () => {
   });
 
   it('저장된 값이 숫자가 아니면 보여준다', () => {
-    localStorage.setItem(APP_DOWNLOAD_SHEET_SHOWN_AT_KEY, 'broken');
+    localStorage.setItem(
+      APP_DOWNLOAD_SHEET_SHOWN_AT_LOCAL_STORAGE_KEY,
+      'broken',
+    );
     expect(canShowAppDownloadSheet(NOW)).toBe(true);
   });
 

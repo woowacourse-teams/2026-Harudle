@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 import { isRecord } from '../../shared/utils';
 import { getProfileViewer } from '../user/profile';
 
@@ -22,7 +23,7 @@ const isFollowNotification = (value: unknown): value is FollowNotification =>
 
 const hasLogin = (): boolean => {
   try {
-    return localStorage.getItem('harudle.has-completed-oauth') !== null;
+    return localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) !== null;
   } catch {
     return false;
   }

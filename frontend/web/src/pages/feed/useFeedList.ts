@@ -23,8 +23,10 @@ import {
 export interface FeedListState {
   readonly request: ApiRequest<FeedListResponse>;
   readonly loadMoreRequest: ApiRequest<void>;
+  readonly refreshRequest: ApiRequest<void>;
   readonly execute: () => Promise<void>;
   readonly loadMore: () => Promise<void>;
+  readonly refresh: () => Promise<void>;
   readonly updateLike: (feedId: Feed['id'], like: FeedLikeResponse) => void;
   readonly removeFeedFromList: (feedId: Feed['id']) => void;
 }
@@ -48,6 +50,10 @@ const useFeedList = ({
   );
 
   const [loadMoreRequest, setLoadMoreRequest] = useState<ApiRequest<void>>({
+    status: 'idle',
+  });
+
+  const [refreshRequest, setRefreshRequest] = useState<ApiRequest<void>>({
     status: 'idle',
   });
 
@@ -82,6 +88,7 @@ const useFeedList = ({
 
     setRequest({ status: 'loading' });
     setLoadMoreRequest({ status: 'idle' });
+    setRefreshRequest({ status: 'idle' });
 
     try {
       track('api_requested', {
@@ -121,6 +128,7 @@ const useFeedList = ({
   const loadMore = useCallback(async (): Promise<void> => {
     // TODO: 타입 안정성 보강 hasNext, nextCursor
     if (request.status !== 'success' || !request.data.nextCursor) return;
+    if (refreshRequest.status === 'loading') return;
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -166,7 +174,61 @@ const useFeedList = ({
         abortControllerRef.current = null;
       }
     }
-  }, [request, categoryId, sort, key, track, updateFeedStateAndCache]);
+  }, [
+    request,
+    refreshRequest,
+    categoryId,
+    sort,
+    key,
+    track,
+    updateFeedStateAndCache,
+  ]);
+
+  // 목록을 유지한 채 첫 페이지를 다시 받는다. 진행 중인 추가 조회는 취소한다.
+  const refresh = useCallback(async (): Promise<void> => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const { signal } = controller;
+
+    setRefreshRequest({ status: 'loading' });
+    setLoadMoreRequest({ status: 'idle' });
+
+    try {
+      track('api_requested', {
+        feature: 'feed',
+        operation: 'feed_list',
+        endpoint: '/feeds',
+        method: 'GET',
+        category_id: categoryId ?? null,
+        sort: sort ?? 'LATEST',
+        request_reason: 'refresh',
+      });
+      const data = await getFeedList({
+        categoryId,
+        sort,
+        size: FEED_SIZE,
+        signal,
+      });
+      if (signal.aborted) return;
+
+      setFeedStateAndCache(data);
+      setRefreshRequest({ status: 'success', data: undefined });
+    } catch (error: unknown) {
+      if (signal.aborted) return;
+      setRefreshRequest({
+        status: 'error',
+        error:
+          error instanceof Error
+            ? error
+            : new Error(ERROR_MESSAGES.FEED_LIST_FETCH_FAILED),
+      });
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
+  }, [categoryId, sort, track, setFeedStateAndCache]);
 
   useEffect(() => {
     if (getFeedListCache()?.key !== key) {
@@ -199,8 +261,10 @@ const useFeedList = ({
   return {
     request,
     loadMoreRequest,
+    refreshRequest,
     execute,
     loadMore,
+    refresh,
     updateLike,
     removeFeedFromList,
   };

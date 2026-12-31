@@ -1,16 +1,8 @@
 import { css } from '@emotion/react';
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import backIcon from '../../assets/icons/back.svg';
+import { useLocation, useSearchParams } from 'react-router';
 import dismissIcon from '../../assets/icons/dismiss.svg';
 import searchIcon from '../../assets/icons/search.svg';
-import {
-  toRenderedSearchEntry,
-  toSearchEntryEventProperties,
-  useSearchEntryAssignment,
-  useSearchEntryExposure,
-  type RenderedSearchEntry,
-} from '../../posthog/searchEntryExperiment';
 import { useAnalytics } from '../../posthog/useAnalytics';
 import ActionButton from '../../shared/ActionButton';
 import BottomNavigation from '../../shared/BottomNavigation';
@@ -23,42 +15,17 @@ import {
 } from './constants';
 import { SEARCH_COPY } from './copy';
 import { getSearchErrorMessage } from './searchErrors';
-import { getSearchDepth } from './searchHistory';
 import SearchResultList from './SearchResultList';
 import useSearchInput from './useSearchInput';
 import useFeedSearch from './useFeedSearch';
 
-const isFromFeed = (state: unknown): boolean =>
-  typeof state === 'object' &&
-  state !== null &&
-  'fromFeed' in state &&
-  state.fromFeed === true;
-
-const getEntryPoint = (state: unknown): 'header_icon' | 'tab' | 'other' => {
-  if (isFromFeed(state)) return 'header_icon';
-  if (
-    typeof state === 'object' &&
+const getEntryPoint = (state: unknown): 'tab' | 'other' => {
+  return typeof state === 'object' &&
     state !== null &&
     'searchEntry' in state &&
     state.searchEntry === 'tab'
-  ) {
-    return 'tab';
-  }
-  return 'other';
-};
-
-interface SearchFrame {
-  readonly back: 'button' | 'skeleton' | 'none';
-  readonly hasBottomNavigation: boolean;
-}
-
-// 그룹별 검색 화면의 틀. A안은 뒤로 가기만, B안은 하단 탭만 둔다.
-// pending은 /search로 바로 들어와 그룹을 아직 모를 때로, 두 자리를 스켈레톤으로 둔다.
-// 하단 탭 자리의 스켈레톤은 BottomNavigation이 그린다.
-const SEARCH_FRAMES: Readonly<Record<RenderedSearchEntry, SearchFrame>> = {
-  header: { back: 'button', hasBottomNavigation: false },
-  tab: { back: 'none', hasBottomNavigation: true },
-  pending: { back: 'skeleton', hasBottomNavigation: true },
+    ? 'tab'
+    : 'other';
 };
 
 // 피드 상세에서 돌아와 같은 기록으로 다시 열릴 때는 진입으로 세지 않는다.
@@ -71,7 +38,6 @@ const splitSentences = (message: string): string[] =>
   ];
 
 const SearchPage = () => {
-  const navigate = useNavigate();
   const location = useLocation();
   const state: unknown = location.state;
   const [searchParams] = useSearchParams();
@@ -80,9 +46,6 @@ const SearchPage = () => {
   const { request, retry } = useFeedSearch(q);
   const inputRef = useRef<HTMLInputElement>(null);
   const { track } = useAnalytics();
-  const searchEntry = useSearchEntryAssignment();
-  useSearchEntryExposure(searchEntry);
-  const frame = SEARCH_FRAMES[toRenderedSearchEntry(searchEntry)];
 
   const trackEntered = useEffectEvent((): void => {
     if (enteredLocationKeys.has(location.key)) return;
@@ -90,7 +53,6 @@ const SearchPage = () => {
     enteredLocationKeys.add(location.key);
     track('search_screen_entered', {
       entry: getEntryPoint(state),
-      ...toSearchEntryEventProperties(searchEntry),
     });
   });
 
@@ -110,7 +72,6 @@ const SearchPage = () => {
       track('search_query_submitted', {
         method,
         query_length: trimmedQuery.length,
-        ...toSearchEntryEventProperties(searchEntry),
       });
     }
     input.submit(query);
@@ -125,17 +86,7 @@ const SearchPage = () => {
       feed_id: feedId,
       position,
       result_count: resultCount,
-      ...toSearchEntryEventProperties(searchEntry),
     });
-  };
-
-  const handleBack = (): void => {
-    if (isFromFeed(state)) {
-      void navigate(-(getSearchDepth(state) + 1));
-      return;
-    }
-
-    void navigate('/', { replace: true });
   };
 
   // q는 마지막 검색어
@@ -209,17 +160,7 @@ const SearchPage = () => {
 
   return (
     <div css={pageStyle}>
-      <header css={headerStyle(frame.back !== 'none')}>
-        {frame.back === 'button' && (
-          <button type="button" css={backButtonStyle} onClick={handleBack}>
-            <img src={backIcon} alt="뒤로가기 아이콘" />
-          </button>
-        )}
-        {frame.back === 'skeleton' && (
-          <span css={backSlotStyle} aria-hidden>
-            <span css={backSkeletonStyle} />
-          </span>
-        )}
+      <header css={headerStyle}>
         <form
           role="search"
           css={fieldStyle}
@@ -257,7 +198,7 @@ const SearchPage = () => {
         </form>
       </header>
       <main css={contentStyle}>{renderContent()}</main>
-      {frame.hasBottomNavigation && <BottomNavigation />}
+      <BottomNavigation />
     </div>
   );
 };
@@ -270,45 +211,12 @@ const pageStyle = css`
   height: 100%;
 `;
 
-const headerStyle = (hasBackSlot: boolean) => css`
+const headerStyle = css`
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
-  padding: 12px 16px 8px ${hasBackSlot ? 8 : 16}px;
-`;
-
-const backSlotStyle = css`
-  display: grid;
-  flex: 0 0 32px;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-`;
-
-const backSkeletonStyle = css`
-  display: block;
-  width: 21px;
-  height: 21px;
-  border-radius: 6px;
-  background-color: ${theme.colors.background.neutralSubtle};
-`;
-
-const backButtonStyle = css`
-  display: grid;
-  flex: 0 0 32px;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-
-  & > img {
-    width: 24px;
-    height: 24px;
-  }
+  padding: 12px 16px 8px;
 `;
 
 const fieldStyle = css`

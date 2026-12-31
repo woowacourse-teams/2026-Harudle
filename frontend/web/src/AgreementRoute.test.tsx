@@ -29,6 +29,7 @@ jest.mock('./domain/legal/agreements', () => ({
   ): Promise<AgreementStatus> => mockGetStatus(...args),
 }));
 jest.mock('./pages/feed/guest-trial/GuestTrialNotice', () => () => null);
+jest.mock('./domain/push/NativeFeedNotification', () => () => null);
 jest.mock('./domain/push/NativeFollowNotification', () => () => (
   <p>팔로우 알림 수신 준비</p>
 ));

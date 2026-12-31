@@ -238,7 +238,15 @@ describe('피드 페이지 MSW', () => {
       { id: 5, name: '현대', sortOrder: 4, active: true },
       { id: 6, name: '개발', sortOrder: 5, active: true },
       { id: 7, name: '여행', sortOrder: 6, active: true },
-      { id: 8, name: '취미', sortOrder: 7, active: true },
+      { id: 9, name: '운동', sortOrder: 7, active: true },
+      { id: 10, name: '맛집', sortOrder: 8, active: true },
+      { id: 11, name: '반려동물', sortOrder: 9, active: true },
+      { id: 12, name: '공부', sortOrder: 10, active: true },
+      { id: 13, name: '회사생활', sortOrder: 11, active: true },
+      { id: 14, name: '연애', sortOrder: 12, active: true },
+      { id: 15, name: '음악', sortOrder: 13, active: true },
+      { id: 16, name: '게임', sortOrder: 14, active: true },
+      { id: 8, name: '취미', sortOrder: 15, active: true },
     ]);
     const first = await listFeeds();
     expect(first.items).toHaveLength(20);

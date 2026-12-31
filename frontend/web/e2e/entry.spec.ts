@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { GUEST_TRIAL_COPY } from '../src/pages/feed/guest-trial/copy';
 import { FEED_COPY } from '../src/pages/feed/copy';
 import { NEED_LOGIN_COPY } from '../src/shared/needLoginCopy';
-import { PATCH_NOTE_SEEN_VERSION_KEY } from '../src/shared/constants';
 import {
   MOCK_SCENARIO_HEADER,
   MOCK_SCENARIOS,
@@ -249,16 +248,16 @@ test.describe('하루들 접속', () => {
   test('로그아웃 후 다시 접속하면 공개 피드를 보여주고, 다시 로그인할 수 있다', async ({
     page,
   }) => {
-    // 업데이트 안내를 확인한 브라우저에서 로그인과 로그아웃을 검증한다.
-    await page.addInitScript((key) => {
-      localStorage.setItem(key, '999.0.0');
-    }, PATCH_NOTE_SEEN_VERSION_KEY);
+    // 업데이트 소식 모달이 로그아웃 버튼을 가리지 않도록 이미 본 것으로 둔다.
+    await page.addInitScript(() => {
+      localStorage.setItem('harudle:patch-note-seen-version', '999.0.0');
+    });
     await page.goto('/login');
     await page.getByRole('button', { name: '카카오로 계속하기' }).click();
     await expect(page.getByRole('combobox')).toBeVisible();
     await page.goto('/setting');
     await expect(
-      page.getByText('카카오 · 하루들', { exact: true }),
+      page.getByRole('button', { name: '로그아웃', exact: true }),
     ).toBeVisible();
 
     // Mock 서버에는 세션이 없으므로 로그아웃 후 만료 응답을 명시한다.

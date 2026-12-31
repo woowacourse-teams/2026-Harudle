@@ -178,6 +178,9 @@ test('더 보기 완료 후 늦게 도착한 좋아요 응답이 목록을 이�
   await page.getByRole('link', { name: '설정', exact: true }).click();
   await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible();
   await page
+    .getByRole('link', { name: '마이페이지로 돌아가기', exact: true })
+    .click();
+  await page
     .getByRole('navigation')
     .getByRole('button', { name: '홈', exact: true })
     .click();

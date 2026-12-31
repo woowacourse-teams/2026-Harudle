@@ -9,14 +9,17 @@ import type { BottomSheetHandle } from '../../shared/BottomSheet';
 import useFeedCommentCreate from './useFeedCommentCreate';
 import { isValidCommentContent } from '../../domain/feeds/feedCommentCreate';
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
+import { HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY } from '../../shared/constants';
 
 interface FeedCommentInputProps {
   readonly feedId: string;
+  readonly onCommentSubmitting?: () => void;
   readonly onCommentCreated: (comment: FeedComment) => void;
 }
 
 const FeedCommentInput = ({
   feedId,
+  onCommentSubmitting,
   onCommentCreated,
 }: FeedCommentInputProps) => {
   const loginSheetRef = useRef<BottomSheetHandle>(null);
@@ -29,11 +32,12 @@ const FeedCommentInput = ({
     event.preventDefault();
     if (!isValidContent || request.status === 'loading') return;
 
-    if (localStorage.getItem('harudle.has-completed-oauth') === null) {
+    if (localStorage.getItem(HAS_COMPLETED_OAUTH_LOCAL_STORAGE_KEY) === null) {
       loginSheetRef.current?.open();
       return;
     }
 
+    onCommentSubmitting?.();
     void execute({
       content,
       onSuccess: (comment) => {

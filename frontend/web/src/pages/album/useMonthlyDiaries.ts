@@ -7,11 +7,15 @@ import {
 } from '../../domain/diary/monthlyDiaries';
 import type { Month } from '../../shared/utils';
 import { useAnalytics } from '../../posthog/useAnalytics';
+import { ALBUM_COPY } from './copy';
 
 const useMonthlyDiaries = ({ year, month }: { year: number; month: Month }) => {
   const { track } = useAnalytics();
   const { captureError } = useErrorTracking();
   const [request, setRequest] = useState<ApiRequest<MonthlyDiariesResponse>>({
+    status: 'idle',
+  });
+  const [refreshRequest, setRefreshRequest] = useState<ApiRequest<void>>({
     status: 'idle',
   });
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -22,6 +26,7 @@ const useMonthlyDiaries = ({ year, month }: { year: number; month: Month }) => {
       abortControllerRef.current?.abort();
       abortControllerRef.current = new AbortController();
       const { signal } = abortControllerRef.current;
+      setRefreshRequest({ status: 'idle' });
 
       if (showLoading) {
         setRequest({
@@ -86,7 +91,44 @@ const useMonthlyDiaries = ({ year, month }: { year: number; month: Month }) => {
     void execute({ showLoading: false });
   }, [execute]);
 
-  return { request, refetch };
+  // 목록을 유지한 채 다시 받고, 실패해도 기존 목록을 그대로 둔다.
+  const refresh = useCallback(async (): Promise<void> => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const { signal } = controller;
+
+    setRefreshRequest({ status: 'loading' });
+
+    try {
+      const monthlyDiariesResponse = await getMonthlyDiaries({
+        year,
+        month,
+        signal,
+      });
+      if (signal.aborted) return;
+
+      setRequest({ status: 'success', data: monthlyDiariesResponse });
+      setRefreshRequest({ status: 'success', data: undefined });
+    } catch (error: unknown) {
+      if (signal.aborted) return;
+      if (error instanceof Error) {
+        captureError(error, {
+          feature: 'diary',
+          operation: 'read_monthly',
+          year,
+          month,
+        });
+      }
+      setRefreshRequest({
+        status: 'error',
+        error:
+          error instanceof Error ? error : new Error(ALBUM_COPY.refreshError),
+      });
+    }
+  }, [year, month, captureError]);
+
+  return { request, refreshRequest, refetch, refresh };
 };
 
 export default useMonthlyDiaries;

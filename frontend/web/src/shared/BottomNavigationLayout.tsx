@@ -8,12 +8,15 @@ interface BottomNavigationLayoutProps {
   readonly children: ReactNode;
   readonly headerLeft?: ReactNode;
   readonly headerRight?: ReactNode;
+  /** 지금 보고 있는 화면의 탭을 다시 눌렀을 때 실행한다. 없으면 그 탭으로 다시 이동한다. */
+  readonly onActiveTabReselect?: () => void;
 }
 
 const BottomNavigationLayout = ({
   children,
   headerLeft,
   headerRight,
+  onActiveTabReselect,
 }: BottomNavigationLayoutProps) => {
   const navigate = useNavigate();
 
@@ -35,7 +38,7 @@ const BottomNavigationLayout = ({
 
       {children}
 
-      <BottomNavigation />
+      <BottomNavigation onActiveTabReselect={onActiveTabReselect} />
     </div>
   );
 };

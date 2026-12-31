@@ -9,10 +9,12 @@ import {
 import { ERROR_MESSAGES } from '../../shared/errorMessage';
 import { LOGIN_COPY } from './copy';
 import { useAnalytics } from '../../posthog/useAnalytics';
+import { setViewerCache } from '../../domain/user/viewerCache';
 import {
   clearLoginAttemptProvider,
   getLoginAttemptProvider,
   rememberSuccessfulLogin,
+  takeLoginReturnPath,
 } from './loginHistory';
 
 // 서버 인증 후 쿠키를 받은 브라우저가 기존 CSRF/refresh 절차를 마무리한다.
@@ -63,9 +65,11 @@ const AuthCallbackPage = () => {
         }
 
         setAccessToken(data.accessToken);
+        // 세션이 끊긴 뒤 다른 계정으로 로그인하면 이전 계정의 프로필이 남지 않게 한다.
+        setViewerCache(null);
         rememberSuccessfulLogin(provider);
         void identifyCurrentUser(data.accessToken);
-        navigate('/', { replace: true });
+        navigate(takeLoginReturnPath(), { replace: true });
       } catch (error: unknown) {
         if (!isActive) return;
         clearLoginAttemptProvider();

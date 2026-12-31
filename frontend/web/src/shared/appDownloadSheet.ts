@@ -1,4 +1,4 @@
-import { APP_DOWNLOAD_SHEET_SHOWN_AT_KEY } from './constants';
+import { APP_DOWNLOAD_SHEET_SHOWN_AT_LOCAL_STORAGE_KEY } from './constants';
 
 const SHOW_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -6,7 +6,7 @@ const SHOW_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 export const canShowAppDownloadSheet = (now: number = Date.now()): boolean => {
   try {
     const shownAt = Number(
-      localStorage.getItem(APP_DOWNLOAD_SHEET_SHOWN_AT_KEY),
+      localStorage.getItem(APP_DOWNLOAD_SHEET_SHOWN_AT_LOCAL_STORAGE_KEY),
     );
     // 값이 깨졌으면 기록이 없는 것으로 본다.
     return !Number.isFinite(shownAt) || now - shownAt >= SHOW_INTERVAL_MS;
@@ -20,7 +20,10 @@ export const markAppDownloadSheetShown = (
   now: number = Date.now(),
 ): boolean => {
   try {
-    localStorage.setItem(APP_DOWNLOAD_SHEET_SHOWN_AT_KEY, String(now));
+    localStorage.setItem(
+      APP_DOWNLOAD_SHEET_SHOWN_AT_LOCAL_STORAGE_KEY,
+      String(now),
+    );
     return true;
   } catch {
     return false;

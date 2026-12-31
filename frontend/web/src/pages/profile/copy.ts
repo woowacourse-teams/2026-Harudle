@@ -34,6 +34,8 @@ export const PROFILE_PAGE_COPY = {
   emptyFollowing: '아직 팔로우한 사람이 없어요.',
   listError: '목록을 불러오지 못했어요.',
   moreError: '다음 목록을 불러오지 못했어요.',
+  refreshError: '새로고침하지 못했어요. 다시 시도해 주세요.',
+  refreshingStatus: '프로필을 새로고침하는 중이에요.',
   more: '더 보기',
   loading: '불러오는 중…',
   retry: '다시 시도',

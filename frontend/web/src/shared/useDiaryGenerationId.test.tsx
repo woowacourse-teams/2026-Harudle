@@ -4,7 +4,7 @@ import {
   removeGenerationId,
   setGenerationId,
 } from '../domain/diary/diaryGenerationStore';
-import { DIARY_GENERATION_ID_KEY } from './constants';
+import { DIARY_GENERATION_ID_LOCAL_STORAGE_KEY } from './constants';
 import useDiaryGenerationId from './useDiaryGenerationId';
 
 const generationId = '00000000-0000-4000-8000-000000010001';
@@ -16,7 +16,7 @@ afterEach((): void => {
 
 describe('useDiaryGenerationId', (): void => {
   it('저장된 생성 ID를 초기값으로 읽는다', (): void => {
-    localStorage.setItem(DIARY_GENERATION_ID_KEY, generationId);
+    localStorage.setItem(DIARY_GENERATION_ID_LOCAL_STORAGE_KEY, generationId);
 
     const { result } = renderHook(useDiaryGenerationId);
 
@@ -43,6 +43,8 @@ describe('useDiaryGenerationId', (): void => {
     });
 
     expect(second.result.current).toBeNull();
-    expect(localStorage.getItem(DIARY_GENERATION_ID_KEY)).toBeNull();
+    expect(
+      localStorage.getItem(DIARY_GENERATION_ID_LOCAL_STORAGE_KEY),
+    ).toBeNull();
   });
 });
