@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.harudle.support.MigrationTemplateDatabase;
+import com.harudle.support.RequiresPosixFileSystem;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.URL;
@@ -80,6 +81,7 @@ class DiarySourceTextKeyInitializationTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(booleans = {false, true})
     @DisplayName("빈 V44 DB와 v0만 있는 DB는 최초 자료를 만들고 연결 및 기존 행을 보존한다")
     void initializeOnlyWhenTheKnownSchemaHasNoEncryptedData(boolean legacyExists) throws Exception {
@@ -124,6 +126,7 @@ class DiarySourceTextKeyInitializationTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(strings = {"1", "23", "35", "38", "43"})
     @DisplayName("실제 Flyway 이력이 있는 V44 이전의 알려진 평문 스키마도 최초 준비할 수 있다")
     void acceptKnownPreEncryptionSchemaWithSuccessfulFlywayHistory(String target) throws Exception {
@@ -140,6 +143,7 @@ class DiarySourceTextKeyInitializationTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(booleans = {false, true})
     @DisplayName("배포본의 후속 SQL 이력은 허용하되 마지막 번호를 암호화 적용 이력으로 오인하지 않는다")
     void distinguishEncryptionFromKnownLaterMigrations(boolean encryptionApplied) throws Throwable {
@@ -257,6 +261,7 @@ class DiarySourceTextKeyInitializationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("기존 자료가 있으면 DB가 비어 있어도 파일과 수정 시각을 유지한다")
     void neverOverwriteExistingEvidence() throws Exception {
         verification.createInitialEvidence(file(), "dev");
@@ -271,6 +276,7 @@ class DiarySourceTextKeyInitializationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("실제 DB 커밋 후 응답이 유실되어도 초기 검증 파일은 공개하지 않고 연결을 폐기한다")
     void neverPublishEvidenceWhenCommitAcknowledgementIsUncertain() throws Exception {
         Connection uncertain = (Connection) Proxy.newProxyInstance(
@@ -297,6 +303,7 @@ class DiarySourceTextKeyInitializationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("미커밋 v1 INSERT와 충돌하면 실제 SHARE 잠금으로 기다린 뒤 커밋한 암호문을 보고 거절한다")
     void waitForAnInFlightEncryptedWriteAndRejectAfterItCommits() throws Exception {
         connection.setAutoCommit(false);
@@ -323,6 +330,7 @@ class DiarySourceTextKeyInitializationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("잠금 제한 시간이 지나면 초기화를 거절하고 이후 재시도에서만 자료를 만든다")
     void failClosedOnLockTimeoutAndAllowAnExplicitRetry() throws Exception {
         connection.setAutoCommit(false);

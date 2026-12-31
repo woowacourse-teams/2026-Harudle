@@ -17,7 +17,7 @@ record PushMessage(String title, String body, UUID eventId, Destination destinat
         data = Map.copyOf(data);
     }
 
-    sealed interface Destination permits FeedDestination, ProfileDestination { }
+    sealed interface Destination permits FeedDestination, ProfileDestination, DiaryWriteDestination { }
 
     record FeedDestination(UUID feedId) implements Destination {
         FeedDestination {
@@ -28,6 +28,12 @@ record PushMessage(String title, String body, UUID eventId, Destination destinat
     record ProfileDestination(UUID userId, Instant expiresAt) implements Destination {
         ProfileDestination {
             Objects.requireNonNull(userId);
+            Objects.requireNonNull(expiresAt);
+        }
+    }
+
+    record DiaryWriteDestination(Instant expiresAt) implements Destination {
+        DiaryWriteDestination {
             Objects.requireNonNull(expiresAt);
         }
     }

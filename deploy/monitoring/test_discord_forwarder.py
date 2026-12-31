@@ -275,6 +275,7 @@ class DiscordForwarderTest(unittest.TestCase):
             "image-cleanup-deferred": "이미지 정리를 위한 상태 확인 실패",
             "generation-cleanup-failure": "만료된 생성 작업 정리 실패",
             "gemini-request-failure": "Gemini 인증·요청 구성 또는 요청 거절 오류",
+            "openai-request-failure": "GPT 스토리보드·이미지 생성 요청 실패",
             "image-fallback-unavailable": "S3 이미지 누락·대체 URL 확보 실패",
         }
         for environment in ("dev", "prod"):
@@ -327,7 +328,7 @@ class DiscordForwarderTest(unittest.TestCase):
             topic = TOPIC.replace("-dev-", f"-{environment}-")
             for suffix in (
                 "s3-delete-failure", "image-cleanup-deferred", "generation-cleanup-failure",
-                "gemini-request-failure", "image-fallback-unavailable",
+                "gemini-request-failure", "openai-request-failure", "image-fallback-unavailable",
             ):
                 payloads = []
                 for reason in ("no data points received", "1 datapoint [0]", "s3://private/key @everyone"):
@@ -348,7 +349,7 @@ class DiscordForwarderTest(unittest.TestCase):
     def test_failure_event_alarms_reject_wrong_topic_environment_and_unknown_suffix(self):
         suffixes = (
             "s3-delete-failure", "image-cleanup-deferred", "generation-cleanup-failure",
-            "gemini-request-failure", "image-fallback-unavailable",
+            "gemini-request-failure", "openai-request-failure", "image-fallback-unavailable",
         )
         for environment in ("dev", "prod"):
             topic = TOPIC.replace("-dev-", f"-{environment}-")

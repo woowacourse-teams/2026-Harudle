@@ -13,6 +13,7 @@ import com.harudle.generation.diary.service.ImageBackupService;
 import com.harudle.generation.diary.service.port.BackupObjectStorage;
 import com.harudle.generation.diary.service.port.ImageStorageException;
 import com.harudle.generation.diary.service.port.dto.*;
+import com.harudle.support.RequiresCwebp;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -123,6 +124,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @ParameterizedTest
+    @RequiresCwebp
     @CsvSource({"png,false", "jpg,false", "webp,false", "png,true", "jpg,true", "webp,true"})
     void backsUpAndRestoresRealImagesWithMimeParameters(String extension, boolean optimized) throws Exception {
         String key = root + "image." + extension;
@@ -172,6 +174,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @Test
+    @RequiresCwebp
     void restoresActualWebpFilesAndPreservesRepresentativeKeyOnRerun() throws Exception {
         assertThat(service.recover(detailKey, true).status()).isEqualTo("WOULD_RESTORE");
         assertThat(objects).isEmpty();
@@ -196,6 +199,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @Test
+    @RequiresCwebp
     void preservesExistingNormalThumbnailDuringPartialFailureAndRetry() throws Exception {
         var other = new GeneratedImage(new ByteArrayResource(sourceImage("png", Color.BLUE)), MediaType.IMAGE_PNG);
         byte[] normalThumbnail = encoder.encode(other).get(ImageVariant.THUMBNAIL).resource().getContentAsByteArray();
@@ -211,6 +215,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @Test
+    @RequiresCwebp
     void retryAfterMissingThumbnailUsesPreservedDetail() {
         failOnce.set(thumbnailKey);
         assertThatThrownBy(() -> service.recover(detailKey, false)).isInstanceOf(ImageStorageException.class);
@@ -224,6 +229,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @Test
+    @RequiresCwebp
     void responseLostAfterPutIsSafeToRetry() {
         loseResponseOnce.set(originalKey);
         assertThatThrownBy(() -> service.recover(detailKey, false)).isInstanceOf(ImageStorageException.class);
@@ -235,6 +241,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @Test
+    @RequiresCwebp
     void concurrentWorkersPreserveSameObjects() throws Exception {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> service.recover(detailKey, false));
@@ -250,6 +257,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @ParameterizedTest
+    @RequiresCwebp
     @ValueSource(strings = {"png", "jpg", "webp"})
     void restoresRealLegacyOriginalsWithoutChangingFormat(String extension) throws Exception {
         String key = "harudle/generated/diary-images/dev/" + UUID.randomUUID() + "/image." + extension;
@@ -272,6 +280,7 @@ class ImageRecoveryIntegrationTest {
     }
 
     @ParameterizedTest
+    @RequiresCwebp
     @ValueSource(strings = {"jpg", "webp"})
     void restoresVariantsFromOtherOriginalFormats(String extension) throws Exception {
         String key = root + "image." + extension;

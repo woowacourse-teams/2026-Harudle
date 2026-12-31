@@ -184,6 +184,49 @@ class ReactionPushSchemaMigrationTest {
                 .containsExactlyInAnyOrder(existing, stillCompatible);
     }
 
+    @Test
+    @DisplayName("V60~V61은 기존 피드 작업을 보존하고 대상 없는 추천 주제 작업과 날짜별 주제 하나만 허용한다")
+    void addsDailyTopicWithoutBreakingExistingJobs() {
+        flyway("59").clean();
+        flyway("59").migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(POSTGRESQL.getJdbcUrl(),
+                POSTGRESQL.getUsername(), POSTGRESQL.getPassword()));
+        UUID author = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        UUID diary = UUID.randomUUID();
+        UUID feed = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        UUID registration = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, name) VALUES (?, '작성자'), (?, '수신자')", author, recipient);
+        jdbc.update("INSERT INTO diaries (id, user_id, diary_date, source_text) VALUES (?, ?, CURRENT_DATE, '일기')",
+                diary, author);
+        jdbc.update("INSERT INTO feeds (id, diary_id, category_id) VALUES (?, ?, "
+                + "(SELECT id FROM categories WHERE name = '일상'))", feed, diary);
+        jdbc.update("INSERT INTO auth_sessions (id, user_id) VALUES (?, ?)", session, recipient);
+        jdbc.update("""
+                INSERT INTO push_registrations (id, user_id, device_id, recipient_value, session_id)
+                VALUES (?, ?, ?, 'FID-1', ?)
+                """, registration, recipient, UUID.randomUUID(), session);
+        UUID existing = legacyJob(jdbc, feed, recipient, registration);
+
+        assertThat(flyway("61").migrate().migrationsExecuted).isEqualTo(2);
+
+        assertThat(jdbc.queryForObject("SELECT feed_id FROM notification_outbox WHERE id = ?", UUID.class, existing))
+                .isEqualTo(feed);
+        assertThat(jdbc.queryForObject("SELECT convalidated FROM pg_constraint "
+                + "WHERE conname = 'ck_notification_outbox_target'", Boolean.class)).isTrue();
+        targetJob(jdbc, "DAILY_TOPIC", null, null, recipient, registration);
+        targetJob(jdbc, "FOLLOW_CREATED", null, author, recipient, registration);
+        assertThatThrownBy(() -> targetJob(jdbc, "DAILY_TOPIC", feed, null, recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> targetJob(jdbc, "FEED_PUBLISHED", null, null, recipient, registration))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        String topic = "INSERT INTO daily_topics (id, topic_date, topic, message, source) "
+                + "VALUES (gen_random_uuid(), DATE '2027-01-05', '주제', '문구', 'REGISTERED')";
+        jdbc.update(topic);
+        assertThatThrownBy(() -> jdbc.update(topic)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     private static void targetJob(JdbcTemplate jdbc, String type, UUID feed, UUID actor, UUID recipient,
             UUID registration) {
         jdbc.update("""
