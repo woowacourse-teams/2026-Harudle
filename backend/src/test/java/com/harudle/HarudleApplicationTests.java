@@ -93,6 +93,7 @@ class HarudleApplicationTests extends ServiceIntegrationTestSupport {
                 "categories",
                 "comments",
                 "daily_generation_usage",
+                "daily_topics",
                 "diaries",
                 "diary_generations",
                 "feed_likes",

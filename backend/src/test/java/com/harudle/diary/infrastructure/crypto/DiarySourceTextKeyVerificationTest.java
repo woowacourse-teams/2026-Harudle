@@ -3,6 +3,7 @@ package com.harudle.diary.infrastructure.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.harudle.support.RequiresPosixFileSystem;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -31,6 +32,7 @@ class DiarySourceTextKeyVerificationTest {
     private Path directory;
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("처음 등록한 환경별 검증 자료로 암호화 키와 HMAC 지문을 검증한다")
     void initializeAndVerifyPublicCanaries() throws IOException {
         Path file = file();
@@ -50,6 +52,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("일반 검증은 읽기 전용 파일을 변경하거나 잠금 파일을 만들지 않는다")
     void verifyIsReadOnly() throws IOException {
         Path file = file();
@@ -68,6 +71,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("같은 키 ID에 다른 32바이트 키를 넣으면 검증과 추가 등록이 모두 실패한다")
     void rejectChangedMaterialUnderExistingKeyId() throws IOException {
         Path file = file();
@@ -82,6 +86,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("초기화는 이미 존재하는 검증 파일을 덮어쓰지 않는다")
     void initializeNeverOverwritesExistingEvidence() throws IOException {
         Path file = file();
@@ -105,6 +110,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("신규 키는 명시적 등록 전에는 거절하고 등록 후에도 이전 검증 자료를 보존한다")
     void registerOnlyAddsNewKeysAndAllowsActiveKeyRotation() throws IOException {
         Path file = file();
@@ -123,6 +129,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("신키로 저장한 실제 암호문은 구키만 가진 앱에서 읽을 수 없어 등록 키 일부만 허용하지 않는다")
     void registeredSupersetDoesNotMakeOldReadersCompatibleWithNewCiphertext() {
         Path file = file();
@@ -148,6 +155,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("기존 키를 삭제하거나 변조한 상태에서는 신규 키를 등록하지 못한다")
     void rejectRemovedOrChangedExistingKeysBeforeAddingNewOnes() throws IOException {
         Path file = file();
@@ -163,6 +171,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("등록할 신규 키가 없으면 기존 파일과 수정 시각을 유지한다")
     void registrationWithoutNewKeysIsIdempotent() throws IOException {
         Path file = file();
@@ -178,6 +187,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("원자적으로 추가 등록한 파일도 기존 소유자와 그룹 및 접근 권한을 유지한다")
     void preservePermissionsAndOwnershipWhenReplacingManifest() throws IOException {
         Path file = file();
@@ -198,6 +208,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("동시 변경 잠금이 있으면 등록을 거절하지만 읽기 검증은 계속 수행한다")
     void rejectConcurrentMutationWithoutBlockingReadOnlyVerification() throws IOException {
         Path file = file();
@@ -214,6 +225,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("환경이 다르거나 환경 이름만 고친 검증 자료도 인증 실패로 거절한다")
     void bindEvidenceToEnvironmentInMetadataAndAuthenticatedContext() throws IOException {
         Path file = file();
@@ -241,6 +253,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("암호문이 유효해도 알려진 검증 문구나 HMAC 지문이 다르면 거절한다")
     void verifyKnownPlaintextAndExpectedFingerprint() throws IOException {
         Path file = file();
@@ -261,6 +274,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("키 이름과 암호문의 키 식별자가 다르면 검증 자료를 거절한다")
     void rejectRelabeledCiphertext() throws IOException {
         Path file = file();
@@ -273,6 +287,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("깨진 JSON과 중복 필드 및 지원하지 않는 구조는 파일 내용을 예외에 넣지 않고 거절한다")
     void rejectMalformedAndAmbiguousManifestWithoutLeakingItsContents() throws IOException {
         Path file = file();
@@ -297,6 +312,7 @@ class DiarySourceTextKeyVerificationTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("비어 있거나 너무 큰 파일 및 심볼릭 링크는 거절한다")
     void rejectEmptyOversizedOrSymbolicLinkFiles() throws IOException {
         Path file = file();

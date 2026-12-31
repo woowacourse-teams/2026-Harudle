@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 class JdbcPushDeliveryQueue {
 
     private static final Duration LEASE = Duration.ofMinutes(5);
-    private static final Duration DEADLINE = Duration.ofHours(24);
+    static final Duration DEADLINE = Duration.ofHours(24);
     private static final String CLAIM = """
             WITH candidate AS (
                 SELECT o.id FROM notification_outbox o
@@ -115,6 +116,20 @@ class JdbcPushDeliveryQueue {
               )
               AND
             """ + ValidPushRegistrationSql.CONDITION_AT_PARAMETER;
+    private static final String DAILY_TOPIC_TARGET = """
+            SELECT r.recipient_value, r.version, topic.topic_date, topic.message
+            FROM notification_outbox o
+            JOIN push_registrations r ON r.id = o.push_registration_id AND r.user_id = o.recipient_user_id
+            """ + ValidPushRegistrationSql.JOINS + """
+            JOIN daily_topics topic ON topic.id = o.event_id
+            WHERE o.id = ? AND o.event_type = 'DAILY_TOPIC' AND o.status = 'PROCESSING'
+              AND o.lock_token = ? AND o.locked_until > ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM moderation_states m
+                  WHERE m.target_type = 'USER' AND m.target_id = push_user.id AND m.restricted
+              )
+              AND
+            """ + ValidPushRegistrationSql.CONDITION_AT_PARAMETER;
     private static final String EXPIRING = """
             o.deadline_base_at <= :deadline
               AND (o.status = 'PENDING' OR (o.status = 'PROCESSING' AND o.locked_until <= :now))
@@ -189,6 +204,10 @@ class JdbcPushDeliveryQueue {
             return jdbc.query(FOLLOW_TARGET, (rs, row) -> followTarget(rs, claim.expiresAt()),
                     claim.id(), claim.lockToken(), time(now), time(now)).stream().findFirst();
         }
+        if (claim.eventType() == PushEventType.DAILY_TOPIC) {
+            return jdbc.query(DAILY_TOPIC_TARGET, (rs, row) -> dailyTopicTarget(rs, claim.expiresAt()),
+                    claim.id(), claim.lockToken(), time(now), time(now)).stream().findFirst();
+        }
         return jdbc.query(TARGET, (rs, row) -> feedTarget(rs),
                 claim.id(), claim.lockToken(), time(now), time(now)).stream().findFirst();
     }
@@ -240,6 +259,7 @@ class JdbcPushDeliveryQueue {
             case LIKE_DIGEST -> new LikeDigestContent(rs.getInt("like_count"),
                     rs.getObject("latest_actor_user_id", UUID.class), rs.getBoolean("nickname_usable"));
             case FOLLOW_CREATED -> throw new IllegalStateException("팔로우 푸시는 회원 대상으로 조회해야 합니다.");
+            case DAILY_TOPIC -> throw new IllegalStateException("추천 주제 푸시는 주제 대상으로 조회해야 합니다.");
         };
         return new Target(fid, version, content);
     }
@@ -250,11 +270,20 @@ class JdbcPushDeliveryQueue {
         return new Target(rs.getString("recipient_value"), rs.getLong("version"), content);
     }
 
+    private static Target dailyTopicTarget(ResultSet rs, Instant expiresAt) throws SQLException {
+        DailyTopicContent content = new DailyTopicContent(rs.getObject("topic_date", LocalDate.class),
+                rs.getString("message"), expiresAt);
+        return new Target(rs.getString("recipient_value"), rs.getLong("version"), content);
+    }
+
     private static Timestamp time(Instant instant) {
         return Timestamp.from(instant);
     }
 
-    /** 재시도 기한의 기준은 게시, 댓글, 팔로우 생성 시각 또는 좋아요 묶음 발송 예정 시각이다. */
+    /**
+     * 재시도 기한의 기준은 게시, 댓글, 팔로우 생성 시각 또는 좋아요 묶음 발송 예정 시각이다.
+     * 추천 주제는 발송 종료 시각에 만료되도록 당겨 저장한 시각이다.
+     */
     record Claim(UUID id, UUID eventId, @Nullable UUID feedId, UUID registrationId, UUID lockToken, Instant lockedUntil,
                  int attemptCount, Instant deadlineBaseAt, PushEventType eventType) {
         Instant expiresAt() {
@@ -265,7 +294,8 @@ class JdbcPushDeliveryQueue {
     /** 발송 직전에 다시 읽은 기기 FID와 이벤트별 메시지 재료다. */
     record Target(String fid, long version, Content content) { }
 
-    sealed interface Content permits FeedPublishedContent, CommentContent, LikeDigestContent, FollowContent { }
+    sealed interface Content permits FeedPublishedContent, CommentContent, LikeDigestContent, FollowContent,
+            DailyTopicContent { }
 
     record FeedPublishedContent() implements Content { }
 
@@ -277,4 +307,6 @@ class JdbcPushDeliveryQueue {
 
     record FollowContent(UUID actorUserId, UUID recipientUserId, String actorNickname, Instant expiresAt)
             implements Content { }
+
+    record DailyTopicContent(LocalDate date, String message, Instant expiresAt) implements Content { }
 }
