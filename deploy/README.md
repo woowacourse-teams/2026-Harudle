@@ -1113,7 +1113,7 @@ DELETE FROM daily_topics WHERE topic_date = DATE '2027-01-05' AND dispatched_at 
 발송에 걸린 시간은 다음 SQL로 확인합니다.
 
 ```sql
-SELECT event_id, status, count(*), max(sent_at) - min(available_at) AS elapsed
+SELECT event_id, status, count(*), max(sent_at) - min(created_at) AS elapsed
 FROM notification_outbox
 WHERE event_type = 'DAILY_TOPIC'
 GROUP BY event_id, status;
