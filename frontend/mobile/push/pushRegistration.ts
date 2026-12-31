@@ -86,7 +86,7 @@ export const handlePushMessage = async (
     try {
       if (Platform.OS === 'android') {
         await setNotificationChannelAsync('feed', {
-          name: '새 네컷만화',
+          name: '하루들 알림',
           importance: AndroidImportance.DEFAULT,
         });
       }

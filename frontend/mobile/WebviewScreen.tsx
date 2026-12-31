@@ -8,6 +8,10 @@ import {
   type FeedNotificationOpen,
 } from './push/feedNotification';
 import {
+  createFollowNotificationHandoff,
+  type FollowNotificationOpen,
+} from './push/followNotification';
+import {
   refreshPushRegistration,
   stopPushListener,
 } from './push/pushRegistration';
@@ -57,13 +61,26 @@ export default function WebViewScreen() {
       sendMessage({ type: 'push.feedOpened', payload }),
     [sendMessage],
   );
+  const [followNotification] = useState(createFollowNotificationHandoff);
+  const sendFollowNotification = useCallback(
+    (payload: FollowNotificationOpen): void =>
+      sendMessage({ type: 'push.followOpened', payload }),
+    [sendMessage],
+  );
 
   useEffect(
     (): (() => void) =>
+      // 각 처리기는 자기 종류가 아닌 알림을 무시한다.
       subscribeToNotificationOpens((data): void => {
         feedNotification.open(data, sendFeedNotification);
+        followNotification.open(data, sendFollowNotification);
       }),
-    [feedNotification, sendFeedNotification],
+    [
+      feedNotification,
+      sendFeedNotification,
+      followNotification,
+      sendFollowNotification,
+    ],
   );
 
   useEffect((): (() => void) => {
@@ -118,8 +135,10 @@ export default function WebViewScreen() {
           (result): void =>
             sendMessage({ type: 'push.registrationResult', payload: result }),
           WEB_ORIGIN,
-          (message): void =>
-            feedNotification.receive(message, sendFeedNotification),
+          (message): void => {
+            feedNotification.receive(message, sendFeedNotification);
+            followNotification.receive(message, sendFollowNotification);
+          },
         );
       }}
       onLoad={handleLoad}

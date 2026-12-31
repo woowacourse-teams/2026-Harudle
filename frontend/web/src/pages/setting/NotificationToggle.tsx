@@ -16,7 +16,9 @@ const NotificationToggle = ({
       <img css={iconStyle} src={notificationIcon} alt="" aria-hidden="true" />
       <div>
         <span id="push-notification-label">푸시 알림</span>
-        <p css={descriptionStyle}>이 기기에서 새 네컷만화 알림을 받아요.</p>
+        <p css={descriptionStyle}>
+          이 기기에서 새 만화, 댓글, 좋아요, 팔로우 알림을 받아요.
+        </p>
       </div>
       <button
         type="button"

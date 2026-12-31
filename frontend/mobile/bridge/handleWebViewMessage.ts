@@ -36,7 +36,7 @@ export const handleWebViewMessage = async (
   onImageResult: (result: ImageActionResult) => void,
   onPushResult: (result: PushRegistrationResult) => void,
   webOrigin: string,
-  onFeedNotificationMessage: (message: BridgeMessage) => void,
+  onNotificationMessage: (message: BridgeMessage) => void,
 ): Promise<void> => {
   let message: unknown;
   try {
@@ -50,9 +50,11 @@ export const handleWebViewMessage = async (
 
   switch (message.type) {
     case 'push.feedReady':
-    case 'push.feedHandled': {
+    case 'push.feedHandled':
+    case 'push.followReady':
+    case 'push.followHandled': {
       if (!isTrustedOrigin(event.nativeEvent.url, webOrigin)) return;
-      onFeedNotificationMessage(message);
+      onNotificationMessage(message);
       return;
     }
     case 'push.register':
