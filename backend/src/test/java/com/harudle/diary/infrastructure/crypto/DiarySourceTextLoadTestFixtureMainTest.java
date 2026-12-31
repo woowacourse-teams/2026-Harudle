@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.harudle.diary.domain.DiarySourceTextCipher;
 import com.harudle.generation.diary.service.RequestFingerprintGenerator;
 import com.harudle.generation.diary.service.dto.GenerateDiaryImageCommand;
+import com.harudle.support.RequiresPosixFileSystem;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -63,6 +64,7 @@ class DiarySourceTextLoadTestFixtureMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("고정 합성 일기를 실제 앱 암호화와 요청 지문 생성기로 보호하고 제한한 필드만 출력한다")
     void encryptFixedSyntheticTextWithApplicationCore() {
         assertThat(execute(input())).isZero();
@@ -83,6 +85,7 @@ class DiarySourceTextLoadTestFixtureMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("같은 합성 일기를 다시 준비해도 암호문 nonce는 새로 생성한다")
     void encryptAgainWithFreshNonce() {
         assertThat(execute(input())).isZero();
@@ -93,6 +96,7 @@ class DiarySourceTextLoadTestFixtureMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("상위 설정으로 위장해도 실제 prod 환경과 다른 DB 또는 S3 대상은 거절한다")
     void rejectRawEnvironmentOutsideDevTarget() {
         for (String field : new String[]{"DEPLOY_ENV", "DB_NAME", "S3_BUCKET", "S3_GENERATED_PREFIX"}) {
@@ -104,6 +108,7 @@ class DiarySourceTextLoadTestFixtureMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("reader 정책이나 기록한 키 검증 자료와 다른 설정이면 암호화 결과를 만들지 않는다")
     void rejectReaderOrUnverifiedKeys() {
         raw.put("DIARY_SOURCE_TEXT_RELEASE_MODE", "reader");
@@ -123,6 +128,7 @@ class DiarySourceTextLoadTestFixtureMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("원문 입력과 중복 필드 또는 식별자 및 잘못된 JSON은 출력 없이 거절한다")
     void rejectUnexpectedOrMalformedInput() {
         String row = input().substring(1, input().length() - 1);
@@ -137,6 +143,7 @@ class DiarySourceTextLoadTestFixtureMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("입력 바이트와 행 수가 제한을 넘으면 전체 결과를 거절한다")
     void rejectUnboundedInput() {
         assertRejected(" ".repeat(262_145));

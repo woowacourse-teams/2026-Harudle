@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 
 import com.harudle.diary.infrastructure.migration.DiarySourceTextReadiness;
+import com.harudle.support.RequiresPosixFileSystem;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -40,6 +41,7 @@ class DiarySourceTextReadinessMainTest {
     private Path directory;
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("완료 전용 CLI는 키를 검증하고 메타데이터 확인 뒤 정확한 성공 JSON 하나만 출력한다")
     void reportsOneExactReadinessResultWithoutDataCounts(CapturedOutput output) throws SQLException {
         MockEnvironment environment = verifiedEnvironment();
@@ -83,6 +85,7 @@ class DiarySourceTextReadinessMainTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(booleans = {false, true})
     @DisplayName("검증 자료 누락과 동일 ID의 다른 키는 DB 연결 전에 고정된 키 오류로 거절한다")
     void verifiesCanaryBeforeConnecting(boolean missingFile, CapturedOutput output) {
@@ -101,6 +104,7 @@ class DiarySourceTextReadinessMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("배포 작성 정책이 다르면 키 확인이나 DB 연결 전에 설정 오류로 중단한다")
     void requiresArtifactWritePolicy(CapturedOutput output) {
         MockEnvironment environment = verifiedEnvironment();
@@ -112,6 +116,7 @@ class DiarySourceTextReadinessMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("DB 접속 실패는 접속 정보와 원인을 출력하지 않고 실패 단계만 알린다")
     void hidesDatabaseConnectionDiagnostics(CapturedOutput output) {
         MockEnvironment environment = verifiedEnvironment();
@@ -124,6 +129,7 @@ class DiarySourceTextReadinessMainTest {
     }
 
     @ParameterizedTest
+    @RequiresPosixFileSystem
     @ValueSource(booleans = {false, true})
     @DisplayName("완료 검사나 연결 종료 실패에는 성공 JSON을 출력하지 않는다")
     void reportsNoSuccessWhenCheckOrCloseFails(boolean closeFails, CapturedOutput output) throws SQLException {
@@ -146,6 +152,7 @@ class DiarySourceTextReadinessMainTest {
     }
 
     @Test
+    @RequiresPosixFileSystem
     @DisplayName("예상하지 못한 Error와 suppressed 원인은 고정된 오류 코드 밖으로 노출하지 않는다")
     void hidesFatalErrors(CapturedOutput output) {
         MockEnvironment environment = verifiedEnvironment();
