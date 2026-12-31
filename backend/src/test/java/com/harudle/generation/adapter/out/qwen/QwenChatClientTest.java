@@ -13,6 +13,7 @@ import com.harudle.generation.adapter.out.storyboard.StoryboardJsonCodec;
 import com.harudle.generation.adapter.out.storyboard.StoryboardResponseMapper;
 import com.harudle.generation.adapter.out.storyboard.StoryboardTestFixtures;
 import com.harudle.generation.diary.service.port.dto.StoryboardGenerationRequest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.time.Duration;
@@ -42,7 +43,7 @@ class QwenChatClientTest {
     private final Call call = mock(Call.class);
     private final QwenChatClient client = new QwenChatClient(calls, mapper, "sk-sp-client-test");
     private final QwenChatClient.Request request = new QwenStoryboardRequestFactory(QwenStoryboardSettings.defaults(),
-            new StoryboardJsonCodec(mapper, new StoryboardResponseMapper()))
+            new StoryboardJsonCodec(mapper, new StoryboardResponseMapper(), new SimpleMeterRegistry()))
             .create(new StoryboardGenerationRequest("일기", "JSON storyboard"));
 
     @Test

@@ -24,7 +24,7 @@ import com.harudle.feed.service.FeedDeletionService;
 import com.harudle.feed.service.exception.FeedNotFoundException;
 import com.harudle.profile.service.DefaultPublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader;
-import com.harudle.push.service.port.FeedPushOutbox;
+import com.harudle.support.FeedInteractionPersistenceTestSupport;
 import jakarta.servlet.http.Cookie;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -58,7 +58,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -67,13 +66,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers(disabledWithoutDocker = true)
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {
-        "harudle.generation.adapters.enabled=false",
-        "harudle.profile.image-base-url=https://test.example.com/profiles"
-})
-@AutoConfigureMockMvc
-class CommentPersistenceTest {
+class CommentPersistenceTest extends FeedInteractionPersistenceTestSupport {
 
     private static final String CSRF_TOKEN = "comment-cookie-and-header-value";
     private static final Instant FIXTURE_TIME = Instant.parse("2026-10-12T03:00:00Z");
@@ -103,16 +96,7 @@ class CommentPersistenceTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockitoSpyBean
-    private DefaultPublicProfileReader profileReader;
-
     private final ProfileReadProbe profiles = new ProfileReadProbe();
-
-    @MockitoBean
-    private JwtDecoder jwtDecoder;
-
-    @MockitoBean
-    private FeedPushOutbox outbox;
 
     private final List<UUID> fixtureUsers = new ArrayList<>();
     private UUID feedAuthorId;
@@ -405,7 +389,8 @@ class CommentPersistenceTest {
                 .andExpect(jsonPath("$.nextCursor").value((Object) null));
         assertThat(profiles.callCount()).isEqualTo(2);
         assertThat(profiles.lastRequestedIds()).containsExactly(activeCommenter);
-        assertState(4, 4);
+        // 피드 작성자 4건과, 앞서 댓글을 단 참여자에게 간 스레드 알림 3건이다.
+        assertState(4, 7);
         assertThat(jdbc.queryForList("SELECT id FROM comments WHERE feed_id = ? AND deleted_at IS NULL "
                 + "ORDER BY created_at, id", UUID.class, feedId)).containsExactlyElementsOf(commentIds);
         assertThat(jdbc.queryForList("SELECT id FROM notifications WHERE feed_id = ? ORDER BY id", UUID.class, feedId))
@@ -476,7 +461,7 @@ class CommentPersistenceTest {
         assertThat(profiles.lastRequestedIds()).containsExactlyInAnyOrder(commenterId, activeCommenter);
         assertThat(intValue("SELECT count(*) FROM users WHERE id = ? AND deleted_at IS NOT NULL", commenterId))
                 .isEqualTo(1);
-        assertState(2, 2);
+        assertState(2, 3);
 
         mockMvc.perform(bearer(get(commentsPath())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(2)))
@@ -489,7 +474,7 @@ class CommentPersistenceTest {
                 .andExpect(jsonPath("$.items[1].author.id").value(activeCommenter.toString()));
         assertThat(profiles.callCount()).isEqualTo(2);
         assertThat(profiles.lastRequestedIds()).containsExactly(activeCommenter);
-        assertState(2, 2);
+        assertState(2, 3);
     }
 
     @Test
@@ -593,17 +578,20 @@ class CommentPersistenceTest {
         var external = service.create(commenterId, feedId, "타인의 댓글");
         var own = service.create(feedAuthorId, feedId, "자기 댓글");
 
-        assertState(2, 1);
-        assertThat(uuidValue("SELECT source_action_id FROM notifications WHERE feed_id = ?", feedId))
-                .isEqualTo(external.id());
-        assertThat(uuidValue("SELECT recipient_user_id FROM notifications WHERE feed_id = ?", feedId))
+        // 피드 작성자는 자기 댓글 알림을 받지 않고, 앞서 댓글을 단 참여자가 스레드 알림을 받는다.
+        assertState(2, 2);
+        assertThat(uuidValue("SELECT recipient_user_id FROM notifications WHERE source_action_id = ?", external.id()))
                 .isEqualTo(feedAuthorId);
-        assertThat(uuidValue("SELECT actor_user_id FROM notifications WHERE feed_id = ?", feedId))
+        assertThat(uuidValue("SELECT actor_user_id FROM notifications WHERE source_action_id = ?", external.id()))
                 .isEqualTo(commenterId);
-        assertThat(jdbc.queryForObject("SELECT type FROM notifications WHERE feed_id = ?", String.class, feedId))
-                .isEqualTo("COMMENT");
+        assertThat(uuidValue("SELECT recipient_user_id FROM notifications WHERE source_action_id = ?", own.id()))
+                .isEqualTo(commenterId);
+        assertThat(intValue("SELECT count(*) FROM notifications WHERE feed_id = ? AND recipient_user_id = ? "
+                + "AND actor_user_id = ?", feedId, feedAuthorId, feedAuthorId)).isZero();
+        assertThat(jdbc.queryForList("SELECT DISTINCT type FROM notifications WHERE feed_id = ?", String.class, feedId))
+                .containsExactly("COMMENT");
         service.delete(commenterId, external.id());
-        assertState(1, 1);
+        assertState(1, 2);
         assertThat(service.list(feedId, null, null, 20).items().getFirst().id()).isEqualTo(own.id());
     }
 

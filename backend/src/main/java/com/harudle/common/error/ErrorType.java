@@ -13,6 +13,16 @@ public enum ErrorType {
             "Validation failed",
             "요청 값이 올바르지 않습니다."
     ),
+    DIARY_SOURCE_TEXT_WRITE_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Diary source text write unavailable",
+            "일기 내용을 안전하게 저장할 수 없습니다."
+    ),
+    DIARY_SOURCE_TEXT_READ_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Diary source text read unavailable",
+            "일기 내용을 불러올 수 없습니다."
+    ),
     INVALID_CURSOR(
             HttpStatus.BAD_REQUEST,
             "Invalid cursor",
@@ -193,6 +203,16 @@ public enum ErrorType {
             "Block unavailable",
             "차단한 회원 정보를 조회할 수 없습니다."
     ),
+    INVALID_FOLLOW(
+            HttpStatus.BAD_REQUEST,
+            "Invalid follow",
+            "팔로우 대상이 올바르지 않습니다."
+    ),
+    FOLLOW_TARGET_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "Follow target not found",
+            "회원을 찾을 수 없습니다."
+    ),
     COMMENT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "Comment not found",
@@ -238,10 +258,40 @@ public enum ErrorType {
             "Category name already used",
             "이미 사용 중인 카테고리 이름입니다."
     ),
+    CHARACTER_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "Character not found",
+            "캐릭터를 찾을 수 없습니다."
+    ),
+    CHARACTER_LIMIT_EXCEEDED(
+            HttpStatus.CONFLICT,
+            "Character limit exceeded",
+            "등록할 수 있는 캐릭터 수를 초과했습니다."
+    ),
+    CHARACTER_NAME_ALREADY_USED(
+            HttpStatus.CONFLICT,
+            "Character name already used",
+            "다른 캐릭터가 이미 사용 중인 이름이나 별칭입니다."
+    ),
+    CHARACTER_PROTAGONIST_ALREADY_EXISTS(
+            HttpStatus.CONFLICT,
+            "Protagonist already exists",
+            "주인공 캐릭터는 한 명만 등록할 수 있습니다."
+    ),
+    CHARACTER_VERSION_CONFLICT(
+            HttpStatus.CONFLICT,
+            "Character version conflict",
+            "캐릭터가 다른 요청에서 먼저 수정되었습니다. 최신 정보를 불러온 뒤 다시 시도해 주세요."
+    ),
     FEED_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Feed unavailable",
             "피드 연동 기능이 아직 구성되지 않았습니다."
+    ),
+    SEARCH_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Search unavailable",
+            "검색을 준비하고 있습니다. 잠시 후 다시 시도해 주세요."
     ),
     SHARE_NOT_FOUND(
             HttpStatus.NOT_FOUND,
@@ -287,6 +337,21 @@ public enum ErrorType {
             HttpStatus.CONFLICT,
             "Guest trial already used",
             "로그인 전 무료 사용 기회를 이미 사용했습니다."
+    ),
+    GUEST_DIARY_CLAIM_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "Guest diary claim not found",
+            "가져올 수 있는 체험 일기를 찾을 수 없습니다."
+    ),
+    GUEST_DIARY_ALREADY_CLAIMED(
+            HttpStatus.CONFLICT,
+            "Guest diary already claimed",
+            "다른 계정에서 이미 가져간 체험 일기입니다."
+    ),
+    GUEST_DIARY_CLAIM_LIMIT_EXCEEDED(
+            HttpStatus.CONFLICT,
+            "Guest diary claim limit exceeded",
+            "체험 일기는 계정당 한 번만 가져올 수 있습니다."
     ),
     DAILY_GENERATION_LIMIT_EXCEEDED(
             HttpStatus.TOO_MANY_REQUESTS,
@@ -357,6 +422,11 @@ public enum ErrorType {
             HttpStatus.SERVICE_UNAVAILABLE,
             "Generation pending timeout",
             "생성 대기 시간이 초과되었습니다."
+    ),
+    FEED_PREVIEW_CAPACITY_EXCEEDED(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Feed preview capacity exceeded",
+            "공유 미리보기 이미지를 처리 중입니다. 잠시 후 다시 시도해 주세요."
     ),
     IMAGE_STORAGE_ERROR(
             HttpStatus.SERVICE_UNAVAILABLE,

@@ -24,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -243,6 +244,50 @@ class WithdrawalDatabaseServiceTest extends ServiceIntegrationTestSupport {
 
         withdrawal.completeAppleRevocation("apple-user", Instant.now().plusSeconds(5));
         assertThat(count("users", "id")).isZero();
+    }
+
+    @Test
+    void retriesWithdrawalWhenItIsChosenAsDeadlockVictim() throws Exception {
+        insertUserAndTask();
+        jdbc.update("INSERT INTO oauth_accounts (user_id, provider, provider_subject) VALUES (?, 'APPLE', 'apple-user')",
+                userId);
+        CountDownLatch taskLocked = new CountDownLatch(1);
+        AtomicInteger otherPid = new AtomicInteger();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            // 상대는 정리 작업 행을 먼저 잠근 뒤 회원 행을 기다린다. 탈퇴는 회원 행을 잠근 뒤 정리 작업 행을 지우려 한다.
+            // 상대의 교착 감지를 늦춰 DB 기본값(1초)을 쓰는 탈퇴 쪽이 중단되게 한다.
+            var other = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.execute("SET LOCAL deadlock_timeout = '10s'");
+                otherPid.set(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                jdbc.queryForList("SELECT object_key FROM profile_image_cleanup_tasks WHERE user_id = ? FOR UPDATE",
+                        String.class, userId);
+                taskLocked.countDown();
+                waitForWithdrawalBlockedBy(otherPid.get());
+                jdbc.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, userId);
+            }));
+            assertThat(taskLocked.await(5, TimeUnit.SECONDS)).isTrue();
+
+            withdrawal.completeAppleRevocation("apple-user", Instant.now().plusSeconds(5));
+            other.get(10, TimeUnit.SECONDS);
+        }
+
+        assertThat(count("users", "id")).isZero();
+        assertThat(count("profile_image_cleanup_tasks", "user_id")).isZero();
+        assertThat(pendingImageKeys()).containsExactlyInAnyOrder(currentProfileKey, oldProfileKey);
+    }
+
+    private void waitForWithdrawalBlockedBy(int blockerPid) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            Integer blocked = jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))", Integer.class,
+                    blockerPid);
+            if (blocked != null && blocked > 0) {
+                return;
+            }
+            Thread.onSpinWait();
+        }
+        throw new IllegalStateException("탈퇴 트랜잭션이 정리 작업 행을 기다리지 않습니다.");
     }
 
     @Test

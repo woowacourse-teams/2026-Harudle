@@ -7,11 +7,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.harudle.common.persistence.DeadlockRetryProperties;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class AuthServiceTest {
 
@@ -25,7 +28,8 @@ class AuthServiceTest {
     void setUp() {
         refreshTokenService = mock(RefreshTokenService.class);
         accessTokenService = mock(AccessTokenService.class);
-        authService = new AuthService(refreshTokenService, accessTokenService);
+        authService = new AuthService(refreshTokenService, accessTokenService,
+                new DeadlockRetryingTransactions(mock(PlatformTransactionManager.class), DeadlockRetryProperties.defaults()));
     }
 
     @Test

@@ -118,7 +118,7 @@ class BlockedPushDeliveryPersistenceTest extends BlockDatabaseTestSupport {
         Instant now = Instant.now();
         var claim = queue.claim(now).orElseThrow();
 
-        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target("block-test-fid-" + recipient, 0));
+        assertThat(queue.target(claim, now)).contains(new JdbcPushDeliveryQueue.Target("block-test-fid-" + recipient, 0, new JdbcPushDeliveryQueue.FeedPublishedContent()));
     }
 
     @Test

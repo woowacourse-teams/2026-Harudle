@@ -83,6 +83,61 @@ class StoryPanelTest {
                 .hasMessageContaining("소품");
     }
 
+    @Test
+    @DisplayName("등장인물 ID 목록이 없으면 빈 목록으로 생성한다")
+    void normalizeMissingCastIdsToEmptyList() {
+        StoryPanel panel = createPanelWithCastIds(null);
+
+        assertThat(panel.castIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("등장인물 ID의 앞뒤 공백을 제거하고 변경할 수 없는 목록으로 보관한다")
+    void normalizeCastIds() {
+        ArrayList<String> castIds = new ArrayList<>(List.of(" p1 ", "p2"));
+
+        StoryPanel panel = createPanelWithCastIds(castIds);
+        castIds.clear();
+
+        assertThat(panel.castIds()).containsExactly("p1", "p2");
+        assertThatThrownBy(() -> panel.castIds().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("등장인물 ID 형식이 올바르지 않으면 생성할 수 없다")
+    void rejectInvalidCastIdFormat() {
+        assertThatThrownBy(() -> createPanelWithCastIds(List.of("c1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("p1부터 p99");
+        assertThatThrownBy(() -> createPanelWithCastIds(List.of("p0")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("p1부터 p99");
+    }
+
+    @Test
+    @DisplayName("한 패널에 같은 등장인물 ID를 중복 지정할 수 없다")
+    void rejectDuplicateCastIds() {
+        assertThatThrownBy(() -> createPanelWithCastIds(List.of("p1", "p1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("중복");
+    }
+
+    @Test
+    @DisplayName("등장인물 ID 목록에 null을 포함할 수 없다")
+    void rejectNullCastId() {
+        ArrayList<String> castIds = new ArrayList<>();
+        castIds.add(null);
+
+        assertThatThrownBy(() -> createPanelWithCastIds(castIds))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("null");
+    }
+
+    private StoryPanel createPanelWithCastIds(List<String> castIds) {
+        return new StoryPanel(1, "캡션", "장면", "주인공", "기대감", List.of(), castIds);
+    }
+
     private StoryPanel createPanel(int panelNumber, String caption, List<String> props) {
         return new StoryPanel(
                 panelNumber,

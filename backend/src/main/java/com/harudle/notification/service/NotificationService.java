@@ -13,6 +13,7 @@ import com.harudle.notification.service.exception.NotificationNotFoundException;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -80,6 +81,13 @@ public class NotificationService {
         }
     }
 
+    @Transactional
+    public void markAllRead(UUID recipientId) {
+        Instant readAt = clock.instant();
+        validateMember(recipientId);
+        repository.markAllRead(recipientId, readAt);
+    }
+
     private void validateMember(UUID recipientId) {
         if (recipientId == null || !repository.isActiveMember(recipientId)) {
             throw new AuthenticationRequiredException();
@@ -110,7 +118,7 @@ public class NotificationService {
         String prefix = actor == null ? "탈퇴한 회원이 " : actor.nickname() + "님이 ";
         String action = switch (notification.type()) {
             case LIKE -> "좋아요를 눌렀습니다.";
-            case COMMENT -> "댓글을 남겼습니다.";
+            case COMMENT -> notification.recipientIsFeedAuthor() ? "댓글을 남겼습니다." : "참여한 피드에 댓글을 남겼습니다.";
         };
         return new NotificationResult(notification.id(), notification.type(), notification.feedId(), actor,
                 prefix + action, notification.createdAt(), notification.readAt() != null);

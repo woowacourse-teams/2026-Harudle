@@ -17,10 +17,12 @@ import com.harudle.auth.infrastructure.OAuthAccountRepository;
 import com.harudle.auth.infrastructure.WithdrawalImageRepository.ImageTargets;
 import com.harudle.auth.infrastructure.oauth.SocialUnlinkResolver;
 import com.harudle.auth.infrastructure.oauth.SocialUnlinkResult;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.generation.diary.service.DiaryGenerationStatusQueryService;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
@@ -129,10 +131,12 @@ class WithdrawalServiceTest {
         private final OAuth2AuthenticationToken authentication = mock(OAuth2AuthenticationToken.class);
         private final OAuth2AuthorizedClient client = mock(OAuth2AuthorizedClient.class);
         private final OAuthAccount account = mock(OAuthAccount.class);
-        private final WithdrawalService service =
-                new WithdrawalService(accounts, generations, unlink, database, images, authorizedClients);
+        private final DeadlockRetryingTransactions transactions = mock(DeadlockRetryingTransactions.class);
+        private final WithdrawalService service = new WithdrawalService(accounts, generations, unlink, database,
+                images, authorizedClients, transactions);
 
         private Fixture() {
+            when(transactions.execute(any(), any())).thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
             when(account.getProvider()).thenReturn(OAuthProvider.GOOGLE);
             when(accounts.findByUser_Id(userId)).thenReturn(Optional.of(account));
         }

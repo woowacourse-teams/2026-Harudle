@@ -14,7 +14,6 @@ import {
   clearLoginAttemptProvider,
   getLoginAttemptProvider,
   rememberSuccessfulLogin,
-  takeLoginReturnPath,
 } from './loginHistory';
 
 // 서버 인증 후 쿠키를 받은 브라우저가 기존 CSRF/refresh 절차를 마무리한다.
@@ -69,7 +68,7 @@ const AuthCallbackPage = () => {
         setViewerCache(null);
         rememberSuccessfulLogin(provider);
         void identifyCurrentUser(data.accessToken);
-        navigate(takeLoginReturnPath(), { replace: true });
+        navigate('/', { replace: true });
       } catch (error: unknown) {
         if (!isActive) return;
         clearLoginAttemptProvider();

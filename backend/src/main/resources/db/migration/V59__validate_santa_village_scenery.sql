@@ -1,0 +1,1 @@
+ALTER TABLE santa_villages VALIDATE CONSTRAINT ck_santa_villages_scenery_object;

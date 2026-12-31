@@ -10,18 +10,24 @@ import com.harudle.comment.service.dto.CommentResult;
 import com.harudle.comment.service.exception.CommentAccessDeniedException;
 import com.harudle.comment.service.exception.CommentIntegrationUnavailableException;
 import com.harudle.comment.service.exception.CommentNotFoundException;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.feed.service.exception.FeedNotFoundException;
 import com.harudle.feed.service.port.FeedInteractionPort;
 import com.harudle.feed.service.port.FeedInteractionPort.CounterChange;
 import com.harudle.feed.service.port.FeedInteractionPort.CounterKind;
 import com.harudle.feed.service.port.FeedInteractionPort.Target;
 import com.harudle.notification.service.port.InAppNotificationRecorder;
-import com.harudle.notification.service.port.InAppNotificationRecorder.Interaction;
+import com.harudle.notification.service.port.InAppNotificationRecorder.Broadcast;
 import com.harudle.notification.service.port.InAppNotificationRecorder.Type;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.profile.service.port.PublicProfileReader.Profile;
+import com.harudle.push.service.port.FeedPushPublicationGuard;
+import com.harudle.push.service.port.ReactionPushOutbox;
+import com.harudle.push.service.port.ReactionPushOutbox.CommentCreated;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,6 +49,9 @@ public class CommentService {
     private final InAppNotificationRecorder notificationRecorder;
     private final ObjectProvider<PublicProfileReader> publicProfileReaders;
     private final CommentCursorCodec cursorCodec;
+    private final FeedPushPublicationGuard publicationGuard;
+    private final ReactionPushOutbox pushOutbox;
+    private final DeadlockRetryingTransactions transactions;
     private final Clock clock;
 
     public CommentService(
@@ -51,6 +60,9 @@ public class CommentService {
             InAppNotificationRecorder notificationRecorder,
             ObjectProvider<PublicProfileReader> publicProfileReaders,
             CommentCursorCodec cursorCodec,
+            FeedPushPublicationGuard publicationGuard,
+            ReactionPushOutbox pushOutbox,
+            DeadlockRetryingTransactions transactions,
             @Qualifier("serviceClock") Clock clock
     ) {
         this.commentRepository = Objects.requireNonNull(commentRepository);
@@ -58,11 +70,18 @@ public class CommentService {
         this.notificationRecorder = Objects.requireNonNull(notificationRecorder);
         this.publicProfileReaders = Objects.requireNonNull(publicProfileReaders);
         this.cursorCodec = Objects.requireNonNull(cursorCodec);
+        this.publicationGuard = Objects.requireNonNull(publicationGuard);
+        this.pushOutbox = Objects.requireNonNull(pushOutbox);
+        this.transactions = Objects.requireNonNull(transactions);
         this.clock = Objects.requireNonNull(clock);
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    /** 교착 상태로 중단되면 READ COMMITTED 트랜잭션 전체를 다시 실행한다. */
     public CommentResult create(UUID actorId, UUID feedId, String content) {
+        return transactions.execute(Isolation.READ_COMMITTED, () -> createInTransaction(actorId, feedId, content));
+    }
+
+    private CommentResult createInTransaction(UUID actorId, UUID feedId, String content) {
         validateMember(actorId);
         Objects.requireNonNull(feedId, "피드 ID는 필수입니다.");
         String normalized = CommentContent.normalize(content);
@@ -71,8 +90,22 @@ public class CommentService {
         Instant now = clock.instant();
         CommentSnapshot comment = commentRepository.create(UUID.randomUUID(), feedId, actorId, normalized, now);
         feedInteractionPort.adjustCounter(feedId, CounterKind.COMMENT, CounterChange.ADDED);
-        notificationRecorder.record(new Interaction(comment.id(), Type.COMMENT, feedId, actorId, target.authorId(), now));
+        // 피드 잠금(1) 뒤 회원 쌍 가드(2)를 얻고 수신자를 계산해야 차단 저장이 미커밋 댓글 예약을 놓치지 않는다.
+        publicationGuard.lockForPublication(new HashSet<>(List.of(actorId, target.authorId())));
+        Set<UUID> recipients = recipients(feedId, actorId, target.authorId());
+        notificationRecorder.recordAll(new Broadcast(comment.id(), Type.COMMENT, feedId, actorId, recipients, now));
+        pushOutbox.enqueueComment(new CommentCreated(comment.id(), feedId, actorId, recipients, now));
         return toResult(comment, profile, actorId);
+    }
+
+    // 피드 작성자는 참여자 조회와 별개로 항상 받는다. 피드 작성자와 댓글 작성자의 차단은 피드 잠금 단계에서 이미 막힌다.
+    private Set<UUID> recipients(UUID feedId, UUID actorId, UUID feedAuthorId) {
+        Set<UUID> recipients = new LinkedHashSet<>();
+        if (!feedAuthorId.equals(actorId)) {
+            recipients.add(feedAuthorId);
+        }
+        recipients.addAll(commentRepository.findPushParticipants(feedId, actorId, feedAuthorId));
+        return recipients;
     }
 
     // 작성자 상태와 프로필을 같은 DB 스냅샷으로 읽어, 조회 도중 탈퇴를 프로필 장애로 오인하지 않는다.
@@ -103,8 +136,12 @@ public class CommentService {
         return new CommentPageResult(items, nextCursor, hasNext);
     }
 
-    @Transactional
+    /** 교착 상태로 중단되면 READ COMMITTED 트랜잭션 전체를 다시 실행한다. */
     public void delete(UUID actorId, UUID commentId) {
+        transactions.run(Isolation.READ_COMMITTED, () -> deleteInTransaction(actorId, commentId));
+    }
+
+    private void deleteInTransaction(UUID actorId, UUID commentId) {
         validateMember(actorId);
         Objects.requireNonNull(commentId, "댓글 ID는 필수입니다.");
         CommentSnapshot initial = commentRepository.findActiveById(commentId).orElseThrow(CommentNotFoundException::new);
@@ -124,6 +161,8 @@ public class CommentService {
             throw new CommentNotFoundException();
         }
         feedInteractionPort.adjustCounter(current.feedId(), CounterKind.COMMENT, CounterChange.REMOVED);
+        // 피드 잠금(1) 뒤 작업(5)만 잠근다. 인앱 COMMENT 알림은 지우지 않는다.
+        pushOutbox.cancelUnsentByComment(commentId);
     }
 
     private void validateMember(UUID actorId) {

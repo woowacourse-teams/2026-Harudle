@@ -19,7 +19,9 @@ import cleanup
 import cleanup_stopped
 import ec2
 import prepare
+import push
 import transfer
+from fixture_test_support import encrypted_test_rows
 
 
 class ReusableMembersTest(unittest.TestCase):
@@ -49,7 +51,7 @@ class ReusableMembersTest(unittest.TestCase):
 
     def reset(self, name):
         directory = self.root / name
-        ec2.reset_run(directory, self.group, self.settings, self.sql, True)
+        ec2.reset_run(directory, self.group, self.settings, self.sql, True, encrypted_test_rows)
         return directory
 
     def test_same_members_data_and_images_are_reused_with_new_idempotency_keys(self):
@@ -70,7 +72,7 @@ class ReusableMembersTest(unittest.TestCase):
         group = self.root / 'large-members'
         ec2.prepare_run(group, self.settings, Mock(), 1200)
         run = self.root / 'large-run'
-        ec2.reset_run(run, group, self.settings, self.sql, True)
+        ec2.reset_run(run, group, self.settings, self.sql, True, encrypted_test_rows)
         fixture = assets.load_fixture(run)
         self.assertEqual(len(fixture['members']), 1200)
         self.assertEqual(len(prepare.diary_ids(fixture)), 2400)
@@ -96,7 +98,7 @@ class ReusableMembersTest(unittest.TestCase):
         encrypted = transfer.export_members(group, (local / 'recipient.pem').read_text())
         transfer.receive_members(local, encrypted.encode())
         remote_run = self.root / 'mixed-run'
-        ec2.reset_run(remote_run, group, self.settings, self.sql, True)
+        ec2.reset_run(remote_run, group, self.settings, self.sql, True, encrypted_test_rows)
         client, _, _ = prepare.write_fixture(local.parent / 'mixed-run', accounts=assets.load_fixture(local))
         self.assertEqual(client, assets.load_fixture(remote_run))
 
@@ -149,7 +151,7 @@ class ReusableMembersTest(unittest.TestCase):
 
         self.delete.side_effect = lambda *args: steps.append('s3-cleanup')
         self.upload.side_effect = lambda *args: steps.append('upload')
-        ec2.reset_run(self.root / 'peak1', self.group, self.settings, sql, True)
+        ec2.reset_run(self.root / 'peak1', self.group, self.settings, sql, True, encrypted_test_rows)
         self.assertEqual(steps, ['db-cleanup', 'login'])
         self.upload.assert_called_once()
         self.delete.assert_not_called()
@@ -164,7 +166,7 @@ class ReusableMembersTest(unittest.TestCase):
             return self.sql(sql)
 
         with self.assertRaises(subprocess.CalledProcessError):
-            ec2.reset_run(self.root / 'peak1', self.group, self.settings, sql, True)
+            ec2.reset_run(self.root / 'peak1', self.group, self.settings, sql, True, encrypted_test_rows)
         self.delete.assert_not_called()
         self.upload.assert_not_called()
         self.assertTrue((directory / 'cleanup.json').exists())
@@ -217,7 +219,8 @@ class ReusableMembersTest(unittest.TestCase):
     def test_failed_seed_can_be_cleaned_and_retried_with_new_run_name(self):
         with self.assertRaises(subprocess.CalledProcessError):
             ec2.reset_run(self.root / 'smoke1', self.group, self.settings,
-                          Mock(side_effect=['t', '', subprocess.CalledProcessError(1, 'psql')]), True)
+                          Mock(side_effect=['t', '', subprocess.CalledProcessError(1, 'psql')]),
+                          True, encrypted_test_rows)
         self.assertFalse((self.group / 'baseline' / '.ready').exists())
         self.reset('smoke2')
         self.purge.assert_called_once()
@@ -250,20 +253,24 @@ class ReusableMembersTest(unittest.TestCase):
 @unittest.skipUnless(os.environ.get('LOAD_TEST_POSTGRES_TEST') == '1',
                      'Set LOAD_TEST_POSTGRES_TEST=1 to verify SQL in an isolated local PostgreSQL')
 class ReusableMembersPostgresTest(unittest.TestCase):
-    def sql(self, sql):
-        return subprocess.run(['docker', 'exec', '-i', self.container, 'psql', '-U', 'postgres',
-                               '-d', 'harudle_dev', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+    @classmethod
+    def sql(cls, sql, database='harudle_dev'):
+        return subprocess.run(['docker', 'exec', '-i', cls.container, 'psql', '-U', 'postgres',
+                               '-d', database, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
                               input=sql, capture_output=True, text=True, check=True).stdout.strip()
 
-    def setUp(self):
-        self.container = 'harudle-reuse-test-' + uuid.uuid4().hex[:12]
-        subprocess.run(['docker', 'run', '-d', '--rm', '--name', self.container, '--network', 'none',
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.container = 'harudle-reuse-test-' + uuid.uuid4().hex[:12]
+        subprocess.run(['docker', 'run', '-d', '--rm', '--name', cls.container, '--network', 'none',
                         '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', '-e', 'POSTGRES_DB=harudle_dev',
                         'postgres:18-alpine'], check=True, capture_output=True)
-        self.addCleanup(lambda: subprocess.run(['docker', 'rm', '-f', self.container], capture_output=True, check=True))
+        cls.addClassCleanup(lambda: subprocess.run(['docker', 'rm', '-f', cls.container],
+                                                   capture_output=True, check=True))
         for attempt in range(60):
             try:
-                self.sql('SELECT 1;')
+                cls.sql('SELECT 1;')
                 break
             except subprocess.CalledProcessError:
                 if attempt == 59:
@@ -271,9 +278,24 @@ class ReusableMembersPostgresTest(unittest.TestCase):
                 time.sleep(0.25)
         migrations = Path(__file__).resolve().parents[1] / 'src/main/resources/db/migration'
         for path in sorted(migrations.glob('V*__*.sql'), key=lambda path: int(path.name.split('__')[0][1:])):
-            self.sql(path.read_text())
-        self.sql("INSERT INTO generation_prompts (storyboard_prompt_text, image_style_prompt_text, image_asset_object_key) "
+            configuration = path.with_name(path.name + '.conf')
+            nontransactional = (configuration.is_file()
+                                and 'executeInTransaction=false' in configuration.read_text().replace(' ', ''))
+            sql = path.read_text()
+            # Match Flyway: V25's ON COMMIT DROP temp table spans several statements;
+            # V29's explicitly nontransactional concurrent index must stay outside a transaction.
+            cls.sql(sql if nontransactional else 'BEGIN;\n' + sql + '\nCOMMIT;')
+        cls.sql("INSERT INTO generation_prompts (storyboard_prompt_text, image_style_prompt_text, image_asset_object_key) "
                  "VALUES ('test', 'test', 'test');")
+
+        cls.sql('CREATE DATABASE harudle_reuse_template TEMPLATE harudle_dev;', database='postgres')
+        cls.sql('ALTER DATABASE harudle_reuse_template ALLOW_CONNECTIONS false;', database='postgres')
+
+    def setUp(self):
+        # unittest runs this class sequentially. Each method gets the original schema and data,
+        # including sequences and functions, while the PostgreSQL process is shared for the class.
+        self.sql('DROP DATABASE harudle_dev;', database='postgres')
+        self.sql('CREATE DATABASE harudle_dev TEMPLATE harudle_reuse_template;', database='postgres')
 
     def add_generation(self, fixture, idempotency_key):
         diary, generation = str(uuid.uuid4()), str(uuid.uuid4())
@@ -292,14 +314,201 @@ class ReusableMembersPostgresTest(unittest.TestCase):
         settings = {'PGHOST': 'isolated', 'PGPORT': '5432', 'PGDATABASE': 'harudle_dev'}
         ec2.prepare_run(group, settings, self.sql)
         with patch.object(ec2, 'upload'):
-            ec2.reset_run(root / 'peak1', group, settings, self.sql, True)
+            ec2.reset_run(root / 'peak1', group, settings, self.sql, True, encrypted_test_rows)
         return assets.load_fixture(root / 'peak1')
+
+    def push_run(self, root):
+        group = root / 'members1200'
+        settings = {'PGHOST': 'isolated', 'PGPORT': '5432', 'PGDATABASE': 'harudle_dev'}
+        ec2.prepare_run(group, settings, self.sql, 1200)
+        with patch.object(ec2, 'upload'):
+            ec2.reset_run(root / 'push1', group, settings, self.sql, True, encrypted_test_rows)
+        return settings, assets.load_fixture(root / 'push1')
+
+    def register_device(self, user_id, fid):
+        session, registration = uuid.uuid4(), uuid.uuid4()
+        self.sql(f"INSERT INTO auth_sessions (id, user_id) VALUES ('{session}', '{user_id}'); "
+                 "INSERT INTO refresh_tokens (user_id, token_hash, expires_at, session_id) VALUES "
+                 f"('{user_id}', '{uuid.uuid4().hex * 2}', CURRENT_TIMESTAMP + INTERVAL '1 day', '{session}'); "
+                 "INSERT INTO push_registrations (id, user_id, device_id, recipient_value, session_id) VALUES "
+                 f"('{registration}', '{user_id}', '{uuid.uuid4()}', '{fid}', '{session}');")
+        return registration
+
+    def push_job(self, feed, recipient, registration, status, event_type='FEED_PUBLISHED', event=None):
+        sent = "'SENT', CURRENT_TIMESTAMP + INTERVAL '2 seconds', NULL, NULL" if status == 'SENT' else \
+            "'PROCESSING', NULL, gen_random_uuid(), CURRENT_TIMESTAMP + INTERVAL '1 minute'" \
+            if status == 'PROCESSING' else "'PENDING', NULL, NULL, NULL"
+        self.sql("INSERT INTO notification_outbox (id, event_id, event_type, feed_id, recipient_user_id, "
+                 "push_registration_id, status, sent_at, lock_token, locked_until) SELECT gen_random_uuid(), "
+                 f"'{event or feed}', '{event_type}', '{feed}', '{recipient}', '{registration}', {sent};")
+
+    def react(self, feed, fixture, devices, author_device):
+        """5번과 6번 회원이 차례로 댓글을 달고 좋아요를 누른 결과를 저장한다."""
+        author, first, second = (fixture['members'][index]['id'] for index in (0, 5, 6))
+        comments = [uuid.uuid4(), uuid.uuid4()]
+        for offset, (comment, user) in enumerate(zip(comments, (first, second))):
+            self.sql(f"INSERT INTO comments (id, feed_id, author_id, content, created_at) VALUES ('{comment}', "
+                     f"'{feed}', '{user}', '반응 {offset}', CURRENT_TIMESTAMP + INTERVAL '{offset} seconds'); "
+                     f"INSERT INTO feed_likes (id, feed_id, user_id) VALUES (gen_random_uuid(), '{feed}', '{user}');")
+        # 첫 댓글은 피드 작성자에게, 두 번째 댓글은 피드 작성자와 첫 댓글 작성자에게 간다.
+        self.push_job(feed, author, author_device, 'SENT', 'COMMENT_CREATED', comments[0])
+        self.push_job(feed, author, author_device, 'SENT', 'COMMENT_CREATED', comments[1])
+        self.push_job(feed, first, devices[0], 'SENT', 'COMMENT_CREATED', comments[1])
+        digest = uuid.uuid4()
+        self.sql("INSERT INTO like_push_digests (id, recipient_user_id, feed_id, window_started_at, scheduled_at, "
+                 f"status, like_count, latest_actor_user_id, closed_at) VALUES ('{digest}', '{author}', '{feed}', "
+                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 minute', 'SENT', 2, "
+                 f"'{second}', CURRENT_TIMESTAMP + INTERVAL '1 minute');")
+        self.push_job(feed, author, author_device, 'SENT', 'LIKE_DIGEST', digest)
+
+    def test_push_run_reports_delivery_and_cleanup_removes_devices_and_burst_feeds(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(cleanup, 'delete_images'):
+            settings, fixture = self.push_run(Path(temporary))
+            directory = Path(temporary) / 'push1'
+            ids = ', '.join(f"'{member['id']}'" for member in fixture['members'])
+            for _ in range(2):
+                ec2.prepare_push_tokens(directory, settings, self.sql)
+            self.assertEqual(self.sql(f'SELECT COUNT(*) FROM refresh_tokens WHERE user_id IN ({ids});'), '2400')
+            second = hashlib.sha256(push.device_token(fixture, 7).encode()).hexdigest()
+            self.assertEqual(self.sql(f"SELECT user_id FROM refresh_tokens WHERE token_hash = '{second}';"),
+                             fixture['members'][7]['id'])
+
+            outsider = str(uuid.uuid4())
+            self.sql(f"INSERT INTO users (id, name) VALUES ('{outsider}', 'dev 사용자');")
+            outsider_device = self.register_device(outsider, 'real-dev-device')
+            devices = [self.register_device(fixture['members'][index]['id'], f'load-test-{index}')
+                       for index in (5, 6)]
+            feeds_before = self.sql('SELECT COUNT(*) FROM feeds;')
+            feed = uuid.uuid4()
+            self.sql(f"INSERT INTO feeds (id, diary_id, category_id, published_at) SELECT '{feed}', "
+                     f"'{fixture['members'][0]['diaryId']}', id, CURRENT_TIMESTAMP FROM categories "
+                     f"WHERE name = '{fixture['categoryName']}';")
+            self.push_job(feed, fixture['members'][5]['id'], devices[0], 'SENT')
+            self.push_job(feed, fixture['members'][6]['id'], devices[1], 'PROCESSING')
+            self.push_job(feed, outsider, outsider_device, 'PENDING')
+            self.react(feed, fixture, devices, self.register_device(fixture['members'][0]['id'], 'load-test-0'))
+
+            ec2.report_push(directory, settings, self.sql)
+            report = json.loads((directory / 'push-report.json').read_text())
+            self.assertEqual(len(report), 1)
+            self.assertEqual({key: report[0][key] for key in ['feedId', 'jobs', 'sent', 'pending', 'processing']},
+                             {'feedId': str(feed), 'jobs': 3, 'sent': 1, 'pending': 1, 'processing': 1})
+            self.assertEqual(report[0]['sentWithinTarget'], 1)
+            self.assertIn('within60s=no', push.summarize(report))
+            comments, likes = report[0]['comments'], report[0]['likes']
+            self.assertEqual({key: comments[key] for key in ['comments', 'jobs', 'expectedJobs', 'mismatchedComments',
+                                                              'sent']},
+                             {'comments': 2, 'jobs': 3, 'expectedJobs': 3, 'mismatchedComments': 0, 'sent': 3})
+            self.assertEqual({key: likes[key] for key in ['likes', 'digests', 'digestLikes', 'jobs', 'expectedJobs']},
+                             {'likes': 2, 'digests': 1, 'digestLikes': 2, 'jobs': 1, 'expectedJobs': 1})
+            self.assertIn('recipients=ok', push.summarize(report))
+            self.assertIn('digest=ok', push.summarize(report))
+
+            with self.assertRaises(subprocess.CalledProcessError) as refused:
+                ec2.cleanup_run(directory, settings, self.sql, True)
+            self.assertIn('Push delivery is still processing', refused.exception.stderr)
+            self.assertEqual(self.sql(f"SELECT COUNT(*) FROM feeds WHERE id = '{feed}';"), '1')
+
+            self.sql("UPDATE notification_outbox SET status = 'PENDING', lock_token = NULL, locked_until = NULL "
+                     "WHERE status = 'PROCESSING';")
+            ec2.cleanup_run(directory, settings, self.sql, True)
+            self.assertEqual(self.sql(f"SELECT COUNT(*) FROM feeds WHERE id = '{feed}';"), '0')
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM feeds;'), str(int(feeds_before)))
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM notification_outbox;'), '0')
+            self.assertEqual(self.sql('SELECT COUNT(*) FROM like_push_digests;'), '0')
+            for table in ['comments', 'feed_likes']:
+                self.assertEqual(self.sql(f"SELECT COUNT(*) FROM {table} WHERE feed_id = '{feed}';"), '0', table)
+            for table in ['auth_sessions', 'refresh_tokens', 'push_registrations']:
+                self.assertEqual(self.sql(f'SELECT COUNT(*) FROM {table} WHERE user_id IN ({ids});'), '0', table)
+                self.assertEqual(self.sql(f"SELECT COUNT(*) FROM {table} WHERE user_id = '{outsider}';"), '1', table)
+
+    def test_push_tokens_require_the_active_push_run(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temporary)
+            settings, _ = self.push_run(root)
+            with patch.object(ec2, 'upload'):
+                ec2.reset_run(root / 'push2', root / 'members1200', settings, self.sql, True, encrypted_test_rows)
+            with self.assertRaises(ValueError):
+                ec2.prepare_push_tokens(root / 'push1', settings, self.sql)
+            run = self.stopped_run(root)
+            with self.assertRaises(ValueError):
+                ec2.prepare_push_tokens(root / run['runName'], settings, self.sql)
 
     def unfinished_generation(self, fixture, key, status='PENDING', usage_date='CURRENT_DATE'):
         record = self.add_generation(fixture, key)
         self.sql(f"UPDATE diary_generations SET status = '{status}', image_object_key = NULL, "
                  f"completed_at = NULL, usage_date = {usage_date} WHERE id = '{record['id']}';")
         return record
+
+    def test_failed_run_registration_recovers_after_a_later_run_and_allows_baseline_purge(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temporary)
+            group, failed, completed = root / 'members', root / 'failed', root / 'completed'
+            settings = {'PGHOST': 'isolated', 'PGPORT': '5432', 'PGDATABASE': 'harudle_dev'}
+            ec2.prepare_run(group, settings, self.sql)
+            with patch.object(ec2, 'upload'), patch.object(cleanup, 'delete_images') as delete, \
+                    patch.object(ec2, 'delete_images') as purge:
+                with patch.object(ec2, 'set_active_run', side_effect=OSError('public registration interruption')):
+                    with self.assertRaises(OSError):
+                        ec2.reset_run(failed, group, settings, self.sql, True, encrypted_test_rows)
+                ec2.reset_run(completed, group, settings, self.sql, True, encrypted_test_rows)
+                completed_fixture = assets.load_fixture(completed)
+                generated = self.add_generation(completed_fixture, completed_fixture['members'][0]['idempotencyKey'])
+                snapshot = """SELECT jsonb_build_object(
+                    'diaries', (SELECT jsonb_agg(d ORDER BY id) FROM diaries d),
+                    'generations', (SELECT jsonb_agg(g ORDER BY id) FROM diary_generations g),
+                    'feeds', (SELECT jsonb_agg(f ORDER BY id) FROM feeds f),
+                    'tokens', (SELECT count(*) FROM refresh_tokens));"""
+                before = self.sql(snapshot)
+                members = (group / 'members.json').read_bytes()
+                delete.reset_mock()
+                ec2.cleanup_run(failed, settings, self.sql, True)
+                self.assertEqual(self.sql(snapshot), before)
+                self.assertTrue((failed / '.cleaned').is_file())
+                self.assertEqual((group / 'active-run').read_text(), completed.name)
+                self.assertEqual((group / 'members.json').read_bytes(), members)
+                delete.assert_not_called()
+                purge.assert_not_called()
+                ec2.cleanup_run(completed, settings, self.sql, True)
+                self.assertEqual(self.sql(f"SELECT COUNT(*) FROM diary_generations WHERE id = '{generated['id']}';"), '0')
+                ec2.purge_baseline(group, settings, self.sql, True)
+                self.assertEqual(self.sql('SELECT COUNT(*) FROM diaries;'), '0')
+                self.assertEqual(self.sql('SELECT COUNT(*) FROM users;'), '200')
+                self.assertEqual((group / 'members.json').read_bytes(), members)
+
+    def test_recovery_detects_work_in_every_status_even_for_deleted_diary_or_changed_owner(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temporary)
+            group, failed = root / 'members', root / 'failed'
+            settings = {'PGHOST': 'isolated', 'PGPORT': '5432', 'PGDATABASE': 'harudle_dev'}
+            ec2.prepare_run(group, settings, self.sql)
+            with patch.object(ec2, 'upload'), patch.object(cleanup, 'delete_images') as delete:
+                with patch.object(ec2, 'set_active_run', side_effect=OSError('public registration interruption')):
+                    with self.assertRaises(OSError):
+                        ec2.reset_run(failed, group, settings, self.sql, True, encrypted_test_rows)
+                fixture = assets.load_fixture(failed)
+                record = self.add_generation(fixture, fixture['members'][0]['idempotencyKey'])
+                for status in ('PENDING', 'PROCESSING', 'FAILED', 'SUCCEEDED'):
+                    self.sql(f"UPDATE diary_generations SET status = '{status}' WHERE id = '{record['id']}';")
+                    with self.subTest(status=status), self.assertRaises(ValueError):
+                        ec2.cleanup_run(failed, settings, self.sql, True)
+                    proof = json.loads(self.sql(cleanup.preparation_recovery_sql(fixture)))
+                    self.assertTrue(proof['membersValid'])
+                    self.assertTrue(proof['workExists'])
+                outsider = str(uuid.uuid4())
+                self.sql(f"INSERT INTO users (id, name, nickname, profile_image_code, role) VALUES "
+                         f"('{outsider}', '다른회원', '복구검증다른회원', 1, 'USER'); "
+                         f"UPDATE diaries SET user_id = '{outsider}', deleted_at = CURRENT_TIMESTAMP "
+                         f"WHERE id = (SELECT diary_id FROM diary_generations WHERE id = '{record['id']}');")
+                with self.assertRaises(ValueError):
+                    ec2.cleanup_run(failed, settings, self.sql, True)
+                proof = json.loads(self.sql(cleanup.preparation_recovery_sql(fixture)))
+                self.assertTrue(proof['membersValid'])
+                self.assertTrue(proof['workExists'])
+                self.assertEqual(self.sql(f"SELECT COUNT(*) FROM diary_generations WHERE id = '{record['id']}';"), '1')
+                self.assertFalse((failed / '.cleaned').exists())
+                delete.assert_not_called()
 
     def test_stopped_cleanup_removes_only_run_unfinished_work_and_refunds_each_usage_date_once(self):
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
@@ -404,7 +613,7 @@ class ReusableMembersPostgresTest(unittest.TestCase):
                     record['id'] for record in assets.seed_records(fixture)))
 
             with patch.object(ec2, 'upload') as upload, patch.object(cleanup, 'delete_images', side_effect=s3_deleted) as delete:
-                ec2.reset_run(root / 'smoke1', group, settings, self.sql, True)
+                ec2.reset_run(root / 'smoke1', group, settings, self.sql, True, encrypted_test_rows)
                 first = assets.load_fixture(root / 'smoke1')
                 snapshot = """SELECT jsonb_build_object(
                     'diaries', (SELECT jsonb_agg(d ORDER BY id) FROM diaries d),
@@ -434,7 +643,7 @@ class ReusableMembersPostgresTest(unittest.TestCase):
                          f"('{account['id']}', '{'a' * 64}', CURRENT_TIMESTAMP + INTERVAL '1 day'); "
                          f"INSERT INTO daily_generation_usage (user_id, usage_date, used_count, limit_count) "
                          f"VALUES ('{account['id']}', CURRENT_DATE, 3, 3);")
-                ec2.reset_run(root / 'peak1', group, settings, self.sql, True)
+                ec2.reset_run(root / 'peak1', group, settings, self.sql, True, encrypted_test_rows)
                 self.assertEqual(delete.call_count, 1)
                 self.assertIn(generated, delete.call_args.args[1])
                 upload.assert_called_once()
@@ -463,7 +672,7 @@ class ReusableMembersPostgresTest(unittest.TestCase):
             ec2.prepare_run(group, settings, self.sql)
             with patch.object(ec2, 'upload'), patch.object(cleanup, 'delete_images') as delete:
                 directory = root / 'peak1'
-                ec2.reset_run(directory, group, settings, self.sql, True)
+                ec2.reset_run(directory, group, settings, self.sql, True, encrypted_test_rows)
                 fixture = assets.load_fixture(directory)
                 unknown = self.add_generation(fixture, str(uuid.uuid4()))
                 with self.assertRaises(subprocess.CalledProcessError):

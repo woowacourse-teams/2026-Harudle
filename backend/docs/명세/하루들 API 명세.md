@@ -103,6 +103,8 @@ Idempotency-Key: 7e5cc251-fdde-4cc0-a54e-2c8142750609
 
 ### 3.1 인증 및 사용자
 
+회원 프로필, 작성자별 게시물과 팔로우 관계 API는 [회원 프로필과 팔로우 API 명세](<회원 프로필과 팔로우 API 명세.md>)를 따른다.
+
 | Method | Endpoint | 인증 | 설명 |
 | --- | --- | ---: | --- |
 | `GET` | `/oauth2/authorization/kakao` | 불필요 | Kakao OAuth 로그인 시작 |
@@ -129,6 +131,7 @@ Idempotency-Key: 7e5cc251-fdde-4cc0-a54e-2c8142750609
 | `GET` | `/api/v1/guest/diaries/{diaryId}` | 게스트 세션 | 게스트 세션에 연결된 일기 생성 결과 조회 |
 | `GET` | `/api/v1/diary-generations/{generationId}` | 필요 | 본인의 생성 작업 상태 조회 |
 | `GET` | `/api/v1/guest/diary-generations/{generationId}` | 게스트 세션 | 현재 게스트 세션의 생성 작업 상태 조회 |
+| `POST` | `/api/v1/guest/diary-claim` | 필요 + 게스트 세션 | 게스트 체험 일기를 가입한 회원에게 옮기기 |
 | `GET` | `/api/v1/me/generation-usage` | 필요 | 오늘 생성 사용량 조회 |
 | `GET` | `/api/v1/diaries` | 필요 | 연·월 기준 내 일기 조회 |
 | `GET` | `/api/v1/diaries/{diaryId}` | 필요 | 일기·생성 결과 및 연결된 활성 피드 ID 상세 조회 |
@@ -185,6 +188,74 @@ Idempotency-Key: 7e5cc251-fdde-4cc0-a54e-2c8142750609
 - 빈 요청과 명시적인 `null`은 `400 VALIDATION_ERROR`, 없는 ID는 `404 CATEGORY_NOT_FOUND`, 이름 중복은 `409 CATEGORY_NAME_ALREADY_USED`다.
 - 비활성화 후에도 기존 피드의 카테고리 조회는 유지되며 새 게시만 거부한다. `active=true`로 다시 활성화할 수 있다.
 - 수정은 카테고리 행을 잠그고 같은 행의 게시 검증과 순서대로 처리한다. 삭제 API는 제공하지 않는다.
+
+### 3.5 관리자 회원 목록과 통계
+
+| Method | Endpoint | 인증 | 설명 |
+| --- | --- | ---: | --- |
+| `GET` | `/api/v1/admin/users` | ADMIN | 회원 검색, 정렬과 페이지 조회 |
+| `GET` | `/api/v1/admin/users/{userId}` | ADMIN | 회원 상세와 최근 생성 이력 조회 |
+| `GET` | `/api/v1/admin/stats` | ADMIN | 현재 회원 수와 오늘 가입 수 |
+
+세 API는 비로그인 요청에 `401`, 일반 회원 요청에 `403`을 반환한다. 게스트 사용자는 목록과 통계에 포함하지 않는다.
+
+회원 목록의 Query Parameter는 다음과 같다.
+
+| 이름 | 기본값 | 설명 |
+| --- | --- | --- |
+| `query` | 빈 값 | 이름이나 닉네임의 일부(대소문자 무시) 또는 정확한 사용자 ID. 빈 값이면 전체 조회 |
+| `sort` | `CREATED_AT` | `NAME`, `CREATED_AT`, `REMAINING_COUNT` 중 하나 |
+| `direction` | `DESC` | `ASC` 또는 `DESC` |
+| `page` | `0` | 0부터 시작하는 페이지 번호 |
+| `size` | `20` | 1~100 |
+
+- `sort`와 `direction`은 대문자 값만 허용한다. 알 수 없는 값은 `400 VALIDATION_ERROR`다.
+- `NAME`은 실명을 DB 기본 정렬 규칙으로 정렬한다. `REMAINING_COUNT`는 한국 시간 오늘의 남은 생성 횟수로 정렬한다.
+  오늘 사용량 기록이 없는 회원은 사용자별 일일 한도 전체를 남은 횟수로 계산한다.
+- 정렬 값이 같으면 사용자 ID를 같은 방향으로 정렬한다.
+
+```json
+{
+  "content": [
+    {
+      "id": "08d69a34-6d70-4d42-a158-671bc67733c9",
+      "name": "김하루",
+      "nickname": "SunnyHaru",
+      "status": "ACTIVE",
+      "createdAt": "2026-08-25T01:00:00Z",
+      "lastLoginAt": "2026-08-25T01:00:10Z",
+      "generationUsage": {
+        "usageDate": "2026-08-25",
+        "usedCount": 2,
+        "limitCount": 3,
+        "remainingCount": 1
+      },
+      "generatedDiaryCount": 12
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1,
+  "hasNext": false
+}
+```
+
+- `nickname`은 공개 프로필을 배정하기 전이면 `null`이다.
+- `generatedDiaryCount`는 생성에 성공한 일기 수다. 회원이 삭제한 일기도 포함하며 실패하거나 진행 중인 생성은 세지 않는다.
+
+회원 상세 응답은 목록 항목의 `id`, `name`, `nickname`, `status`, `createdAt`, `lastLoginAt`, `generationUsage`와
+최근 생성 이력 5건인 `recentGenerations`를 반환한다. `nickname`은 목록과 같이 공개 프로필을 배정하기 전이면 `null`이다.
+
+통계 응답은 다음과 같다.
+
+```json
+{ "memberCount": 1520, "todaySignupCount": 7 }
+```
+
+- `memberCount`는 탈퇴하지 않은 회원 수다. 이용 정지 회원과 관리자도 포함한다.
+- `todaySignupCount`는 `memberCount`에 포함되는 회원 중 한국 시간 오늘 0시 이후에 가입한 회원 수다.
+  회원 탈퇴는 회원 행을 삭제하므로 오늘 가입한 뒤 탈퇴한 회원은 세지 않는다.
 
 ## 4. 인증 및 사용자 API
 
@@ -644,6 +715,7 @@ Content-Type: application/json
 6. 트랜잭션을 커밋한 뒤 이미지 생성을 기다리지 않고 접수 결과를 반환합니다. 이미지는 작업 처리기가 생성합니다.
 7. 사용한 세션의 동일한 키와 동일한 요청은 기존 결과를 반환하고 다시 생성하지 않습니다.
 8. 사용한 세션에서 새로운 키로 생성하면 `409 GUEST_TRIAL_ALREADY_USED`를 반환합니다.
+9. 회원이 일기를 가져간 세션이면 같은 키와 같은 요청이어도 기존 결과를 반환하지 않고 `409 GUEST_TRIAL_ALREADY_USED`를 반환합니다.
 
 게스트 사용권은 AI 호출 완료 시점이 아니라 일기 생성을 선점한 시점에 사용됩니다. 외부 생성이 실패하더라도 다른 키로 두
 번째 일기를 만들 수 없으며, 동일한 키의 재요청은 저장된 실패 결과를 반환합니다.
@@ -697,6 +769,55 @@ Cache-Control: no-store
 ```
 
 응답 본문은 게스트 생성 응답과 동일합니다.
+
+### 5.3.1 게스트 체험 일기 가져오기
+
+로그인 전에 작성한 게스트 체험 일기를 가입한 회원에게 옮깁니다. 요청 본문은 없습니다.
+
+```http
+POST /api/v1/guest/diary-claim
+Authorization: Bearer {accessToken}
+Cookie: guest_session={guestToken}; XSRF-TOKEN={csrfToken}
+X-XSRF-TOKEN: {csrfToken}
+```
+
+- 회원 Access Token과 CSRF Header가 필요합니다. 대상 게스트 세션은 `guest_session` Cookie로 식별합니다.
+- 약관 동의 검사 대상입니다. 현재 약관에 동의하지 않은 회원은 `403 TERMS_ACCEPTANCE_REQUIRED`를 받습니다.
+- 게스트 세션 Cookie가 없거나, 저장된 세션과 일치하지 않거나, 만료되었으면 `401`이 아닌
+  `404 GUEST_DIARY_CLAIM_NOT_FOUND`를 반환합니다. 클라이언트가 Access Token 만료로 오인하지 않게 하기 위함입니다.
+
+동작:
+
+1. 회원 행을 잠그고, 게스트 세션을 쓰기 잠금으로 조회합니다.
+2. 회원 ID가 게스트 사용자 ID와 같으면 `403 FORBIDDEN`을 반환합니다.
+3. 같은 회원이 이미 가져간 세션이면 처음 결과를 그대로 `200 OK`로 반환합니다.
+4. 다른 회원이 가져간 세션이면 `409 GUEST_DIARY_ALREADY_CLAIMED`를 반환합니다.
+5. 회원이 다른 게스트 세션을 이미 가져갔으면 `409 GUEST_DIARY_CLAIM_LIMIT_EXCEEDED`를 반환합니다. 회원당 한 번만 가져올 수 있습니다.
+6. 이미지 생성이 끝난(`SUCCEEDED`) 일기만 옮깁니다. 일기가 없거나 삭제되었거나, 생성이 아직 끝나지 않았으면(`PENDING`, `PROCESSING`)
+   `404 GUEST_DIARY_CLAIM_NOT_FOUND`를 반환합니다. 생성에 실패한 일기는 이미 숨겨져 있으므로 이에 해당합니다.
+7. 일기 작성자를 회원으로 바꾸고 세션에 가져간 회원과 시각을 기록합니다. 동시 요청으로 회원당 1회 제한에 걸리면 `409 GUEST_DIARY_CLAIM_LIMIT_EXCEEDED`를 반환합니다.
+8. 성공하면 게스트 세션 Cookie를 만료합니다. 실패하면 Cookie를 유지합니다.
+   서버의 게스트 세션은 남지만, 가져간 세션으로 게스트 생성 요청을 다시 보내면 `409 GUEST_TRIAL_ALREADY_USED`로 거절합니다.
+
+생성 도중에 가입한 경우의 체험 일기는 옮기지 않습니다. 정상 흐름에서는 게스트 결과 화면에서 생성 완료를 확인한 뒤 가입하므로
+가져오는 시점에 생성이 끝나 있습니다.
+
+```http
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Set-Cookie: guest_session=; Path=/api/v1/guest; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax
+```
+
+```json
+{
+  "diaryId": "593363cb-1dc3-46bc-a858-5926f7601ca9",
+  "diaryDate": "2026-08-20",
+  "generationStatus": "SUCCEEDED",
+  "claimedAt": "2026-08-20T09:05:00+09:00"
+}
+```
+
+`generationStatus`는 생성이 끝난 일기만 가져오므로 항상 `SUCCEEDED`입니다.
 
 ### 5.4 오늘 생성 사용량 조회
 
@@ -975,8 +1096,16 @@ GET /api/v1/feeds/{feedId}
 공개 응답에는 만화 이미지·공개 작성자 정보·카테고리·반응 수·게시 시각·`shareUrl`이 포함됩니다.
 개인 일기 원문·제목·이메일·OAuth 정보는 포함하지 않습니다.
 
-`shareUrl`은 환경별 프론트 도메인의 `/feeds/{feedId}` 주소입니다.
-FE는 이 주소를 복사하거나 Web Share API로 공유합니다. SNS별 백엔드 API나 별도 공유 링크 생성 API는 제공하지 않습니다.
+`shareUrl`은 환경별 프론트 도메인의 `/feeds/{feedId}` 주소를 유지합니다.
+FE는 이 주소를 그대로 복사하거나 Web Share API로 공유합니다. 별도 공유 링크 생성 요청은 필요하지 않습니다.
+알려진 공유 수집기는 Nginx 내부 프록시를 통해 `/api/v1/public/feeds/{feedId}`의 피드별 OG HTML을 받습니다.
+일반 브라우저는 기존 React 피드 화면을 받습니다. HTML API에 직접 접속하면 원래 피드로 이동합니다.
+미리보기 이미지는 `/api/v1/public/feeds/{feedId}/image`에서 만료 시각 없는 고정 주소의 JPEG로 제공합니다.
+두 경로 모두 매 요청마다 현재 익명 공개 범위를 검사하며 삭제·숨김 상태에서는 `404 FEED_NOT_FOUND`입니다.
+미리보기 이미지의 처리 한도를 넘으면 `503 FEED_PREVIEW_CAPACITY_EXCEEDED`와 `Retry-After: 5`를 반환합니다.
+저장소 또는 변환 실패는 `503 IMAGE_STORAGE_ERROR`이며, HTML과 이미지의 실패 응답도 `no-store`입니다.
+개인 일기와 일반 피드 `imageUrl`의 서명·만료 정책은 유지합니다.
+선택 CDN 설정과 자세한 동작은 [피드 공유 미리보기](../feed-open-graph.md)를 따릅니다.
 피드나 원본 일기가 삭제됐거나 공개 작성자를 조회할 수 없으면 `404 FEED_NOT_FOUND`를 반환합니다.
 
 기존 `PUT /api/v1/diaries/{diaryId}/share-link`와 `GET /api/v1/public/shares/{shareId}`는 제거합니다.
@@ -1084,6 +1213,7 @@ Retry-After: 13800
 | `404` | `API_NOT_FOUND` | 존재하지 않는 API 경로 요청 |
 | `404` | `DIARY_NOT_FOUND` | 상세 조회·피드 게시 대상 일기가 없거나 삭제됨 |
 | `404` | `GENERATION_NOT_FOUND` | 생성 작업이 없거나 본인 소유 또는 게스트 세션 연결 조건에 맞지 않음 |
+| `404` | `GUEST_DIARY_CLAIM_NOT_FOUND` | 가져올 게스트 세션이나 생성이 끝난 체험 일기가 없음. 세션 Cookie 누락·만료, 생성 중 포함 |
 | `404` | `FEED_NOT_FOUND` | 공개 피드가 없거나 피드/원본 일기가 삭제됨 |
 | `404` | `CATEGORY_NOT_FOUND` | 게시하거나 목록을 조회할 카테고리가 없음 |
 | `405` | `METHOD_NOT_ALLOWED` | 지원하지 않는 HTTP 메서드 요청 |
@@ -1095,6 +1225,8 @@ Retry-After: 13800
 | `503` | `FEED_UNAVAILABLE` | 필요한 카테고리·프로필·좋아요 포트가 아직 연결되지 않음 |
 | `409` | `IDEMPOTENCY_KEY_CONFLICT` | 동일 키를 다른 요청 본문에 사용 |
 | `409` | `GUEST_TRIAL_ALREADY_USED` | 게스트 세션의 로그인 전 1회 사용권을 이미 사용함 |
+| `409` | `GUEST_DIARY_ALREADY_CLAIMED` | 다른 회원이 이미 가져간 게스트 체험 일기 |
+| `409` | `GUEST_DIARY_CLAIM_LIMIT_EXCEEDED` | 회원이 게스트 체험 일기를 이미 한 번 가져감 |
 | `413` | `PAYLOAD_TOO_LARGE` | 허용 크기를 초과한 요청 본문 |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 미디어 타입 |
 | `429` | `DAILY_GENERATION_LIMIT_EXCEEDED` | KST 기준 일일 생성 3회 초과 |

@@ -1,7 +1,7 @@
 const SPEC = /^e2e\/(.+\.spec\.ts)$/;
 const ROOT_SOURCE = /^src\/[^/]+$/;
 
-// 'src/pages/feed/FeedPage.tsx' → 'pages/feed', 'src/events/santa-village/x.ts' → 'events'
+// 'src/pages/feed/FeedPage.tsx' → 'pages/feed', 'src/events/winter/x.ts' → 'events'
 export const toArea = (file) => {
   const page = /^src\/(pages\/[^/]+)\//.exec(file);
   if (page) return page[1];

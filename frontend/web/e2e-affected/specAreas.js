@@ -49,7 +49,6 @@ export const SPEC_AREAS = {
   'login.spec.ts': ['pages/feed', 'pages/login', 'pages/profile'],
   'notifications.spec.ts': ['pages/feed', 'pages/feed-detail', 'pages/profile'],
   'profile.spec.ts': ['pages/feed', 'pages/profile'],
-  'santa-village-entry.spec.ts': ['events', 'pages/feed'],
   'setting.spec.ts': [
     'pages/account',
     'pages/feed',

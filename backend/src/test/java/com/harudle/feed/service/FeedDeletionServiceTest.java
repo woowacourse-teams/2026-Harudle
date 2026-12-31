@@ -15,6 +15,7 @@ import com.harudle.feed.service.exception.FeedNotFoundException;
 import com.harudle.feed.service.port.FeedLikeReader;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.push.service.port.FeedPushOutbox;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,6 +38,7 @@ class FeedDeletionServiceTest {
     @Mock private FeedDeletionRepository deletions;
     @Mock private FeedCollaborators collaborators;
     @Mock private FeedPushOutbox outbox;
+    @Mock private FeedSearchOutbox searchOutbox;
     private FeedDeletionService service;
 
     @BeforeEach
@@ -49,10 +51,12 @@ class FeedDeletionServiceTest {
         Feed feed = ownedFeed();
         feed.increaseLikeCount();
         when(collaborators.pushOutbox()).thenReturn(outbox);
+        when(collaborators.searchOutbox()).thenReturn(searchOutbox);
         service.delete(AUTHOR, feed.getId());
         assertThat(feed.getDeletedAt()).isEqualTo(NOW);
         assertThat(feed.getLikeCount()).isEqualTo(1);
         verify(outbox).cancelUnsentByFeed(feed.getId());
+        verify(searchOutbox).enqueueDelete(feed.getId());
         verifyNoInteractions(deletions);
     }
 
@@ -120,10 +124,12 @@ class FeedDeletionServiceTest {
         Feed feed = Feed.publish(UUID.randomUUID(), 1, NOW.minusSeconds(60));
         when(deletions.findActiveByDiaryIdForUpdate(feed.getDiaryId())).thenReturn(Optional.of(feed));
         when(collaborators.pushOutbox()).thenReturn(outbox);
+        when(collaborators.searchOutbox()).thenReturn(searchOutbox);
         Instant diaryDeletionTime = NOW.minusSeconds(30);
         service.deleteByDiary(feed.getDiaryId(), diaryDeletionTime);
         assertThat(feed.getDeletedAt()).isEqualTo(diaryDeletionTime);
         verify(outbox).cancelUnsentByFeed(feed.getId());
+        verify(searchOutbox).enqueueDelete(feed.getId());
         verifyNoInteractions(feeds);
     }
 
@@ -157,7 +163,7 @@ class FeedDeletionServiceTest {
         var beans = new DefaultListableBeanFactory();
         return new FeedCollaborators(beans.getBeanProvider(CategoryReader.class),
                 beans.getBeanProvider(PublicProfileReader.class), beans.getBeanProvider(FeedLikeReader.class),
-                beans.getBeanProvider(FeedPushOutbox.class));
+                beans.getBeanProvider(FeedPushOutbox.class), beans.getBeanProvider(FeedSearchOutbox.class));
     }
 
     private Feed ownedFeed() {

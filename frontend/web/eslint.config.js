@@ -113,7 +113,6 @@ export default tseslint.config(
             'harudle.push.deviceId',
             'harudle.last-login-provider',
             'harudle.login-attempt-provider',
-            'harudle.login-return-path',
           ],
         },
       ],

@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -30,6 +31,16 @@ class FeedCursorCodecTest {
     @Test
     void acceptsMissingCursorForFirstPage() {
         assertThat(codec.decode(null, FeedSort.LATEST, null)).isNull();
+    }
+
+    @Test
+    @DisplayName("기존 홈 피드 커서를 배포 후에도 같은 형식으로 읽고 쓴다")
+    void keepsExistingHomeCursorFormat() {
+        String previousCursor = "AAAAAQAGTEFURVNUAAAAAABqyt-QB1vKAP8AAAAAAAAAAAAAAAAAAAEAAAAA";
+        FeedCursor boundary = cursor(FeedSort.LATEST, null);
+
+        assertThat(codec.decode(previousCursor, FeedSort.LATEST, null)).isEqualTo(boundary);
+        assertThat(codec.encode(boundary)).isEqualTo(previousCursor);
     }
 
     @Test
@@ -54,7 +65,7 @@ class FeedCursorCodecTest {
     void rejectsUnknownVersionTrailingDataAndOversizedCursor() {
         byte[] bytes = Base64.getUrlDecoder().decode(codec.encode(cursor(FeedSort.LATEST, null)));
         byte[] unknownVersion = bytes.clone();
-        unknownVersion[3] = 2;
+        unknownVersion[3] = 3;
         for (String invalid : Arrays.asList(Base64.getUrlEncoder().encodeToString(unknownVersion),
                 Base64.getUrlEncoder().encodeToString(Arrays.copyOf(bytes, bytes.length + 1)), "a".repeat(129))) {
             assertThatThrownBy(() -> codec.decode(invalid, FeedSort.LATEST, null))

@@ -11,6 +11,7 @@ import com.harudle.feed.service.exception.ContentRestrictedException;
 import com.harudle.feed.service.exception.DiaryAlreadyPublishedException;
 import com.harudle.profile.service.port.PublicProfileReader;
 import com.harudle.push.service.port.FeedPushOutbox;
+import com.harudle.search.service.port.FeedSearchOutbox;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Set;
@@ -60,6 +61,7 @@ public class FeedPublicationService {
         }
         lockTimeout.apply();
         FeedPushOutbox pushOutbox = collaborators.pushOutbox();
+        FeedSearchOutbox searchOutbox = collaborators.searchOutbox();
         CategoryReader categories = collaborators.categories();
         PublicProfileReader profiles = collaborators.profiles();
         DiaryPublicationReader.PublishableDiary diary = diaryPublicationReader.lockAndRead(actorId, diaryId);
@@ -79,6 +81,7 @@ public class FeedPublicationService {
         pushOutbox.enqueuePublished(new FeedPushOutbox.FeedPublished(
                 UUID.randomUUID(), feed.getId(), feed.getPublishedAt()
         ));
+        searchOutbox.enqueueIndex(feed.getId());
         recordPublicationAfterCommit();
         return new FeedResult(
                 feed.getId(), author, category, diary.imageObjectKey(), feed.getPublishedAt(),

@@ -25,7 +25,10 @@ Gradle은 별도로 설치할 필요가 없습니다. 저장소에 포함된 Gra
 ## 문서
 
 - [백엔드 문서와 ADR 목록](docs/README.md)
+- [릴리스 절차](docs/releases.md)와 [버전별 변경 내역](CHANGELOG.md)
 - [API 명세](<docs/명세/하루들 API 명세.md>)
+- [일기 원문 암호화와 키 관리](docs/diary-source-text-encryption.md)
+- [피드별 OG 공유 미리보기와 선택 CDN 연결](docs/feed-open-graph.md)
 
 ## 도메인 패키지
 
@@ -46,6 +49,7 @@ com.harudle
 | `generation` | 일일 생성 횟수, 멱등성, AI 생성 상태, 실패 및 고아 작업 복구 | `daily_generation_usage`, `generation_prompts`, `comic_generations` |
 | `feed` | 완성된 만화의 공개 게시·상세 조회와 피드 주소 공유 | `feeds` |
 | `share` | 기존 공유 링크 데이터와 일기 삭제 시 정리 코드 | `share_links` |
+| `event.santavillage` | 2026 크리스마스 산타마을 이벤트. 이벤트가 끝나면 패키지와 테이블을 지운다 | `santa_villages`, `santa_village_letters` |
 
 각 도메인은 구현 규모에 따라 `domain`, `application`, `presentation`, `infrastructure` 하위 패키지로 확장합니다.
 AI와 S3 같은 외부 시스템 연동은 독립 도메인으로 만들지 않고 `generation.infrastructure`의 어댑터로 둡니다. 보안 설정,
@@ -283,13 +287,68 @@ Firebase 프로젝트를 만들기 전에는 기본값으로 SDK 초기화를 �
 HARUDLE_PUSH_FCM_ENABLED=true
 FIREBASE_PROJECT_ID=your-firebase-project-id
 GOOGLE_APPLICATION_CREDENTIALS=/var/run/harudle/gcp-wif.json
+HARUDLE_PUSH_WORKER_COUNT=4
 ```
+
+`HARUDLE_PUSH_WORKER_COUNT`는 동시에 FCM 발송 작업을 처리하는 워커 수입니다. 기본값은 `4`이며 1 이상이어야 합니다.
+푸시 스케줄러 스레드 수도 같은 값을 씁니다. 값을 바꾸면 백엔드를 다시 시작합니다.
+
+`HARUDLE_PUSH_SENDER=fake`로 두면 Firebase를 초기화하지 않고, `HARUDLE_PUSH_FAKE_LATENCY_MIN`부터
+`HARUDLE_PUSH_FAKE_LATENCY_MAX`(기본 `400ms`~`600ms`) 사이를 기다린 뒤 성공으로 처리하는 가짜 발송기를 씁니다.
+dev 부하 테스트 전용이며 `DEPLOY_ENV=dev`가 아니면 앱 시작에 실패합니다. 기본값은 `fcm`입니다.
 
 `GOOGLE_APPLICATION_CREDENTIALS`는 Google 기본 인증 정보(ADC)를 읽을 수 있도록 백엔드 프로세스에
 설정합니다. EC2에서는 위에서 마운트한 WIF 파일을 사용하고, 연결된 서비스 계정에 FCM 전송 권한이
 있어야 합니다. 로컬에서는 `gcloud auth application-default login`으로 만든 ADC도 사용할 수 있습니다.
 인증 파일과 비밀 키는 저장소에 커밋하지 않습니다. 웹 클라이언트의 Firebase 설정, VAPID 키와
 알림 권한 요청은 별도로 준비해야 합니다. 현재 SDK 설정만으로는 실제 푸시가 발송되지 않습니다.
+
+### 좋아요와 댓글 푸시
+
+새 피드 푸시와 같은 `notification_outbox`와 워커 4개로 좋아요와 댓글 푸시를 보냅니다. 인앱 알림은 그대로 기록하며,
+푸시 발송 결과와 인앱 알림의 읽음 상태는 서로 영향을 주지 않습니다.
+
+- **좋아요**: 인앱 LIKE가 새로 기록되면 `(피드 작성자, 피드)`의 `like_push_digests` 묶음에 넣습니다. 열린 묶음이 없으면
+  첫 좋아요 시각부터 `harudle.push.like-digest.window`(기본 `10m`) 뒤로 기기별 `LIKE_DIGEST` 작업을 예약합니다.
+  워커가 처음 점유할 때 개수와 가장 최근 작성자를 고정하고 묶음을 `SENT` 또는 `SKIPPED`로 닫습니다.
+  취소된 좋아요, 탈퇴 회원, 수신자와 차단 관계인 회원, 수신자 본인의 좋아요는 세지 않습니다.
+  `harudle.push.fcm.enabled=false`면 묶음과 작업을 만들지 않습니다.
+- **댓글**: 피드 작성자와 유효한 댓글을 단 참여자 모두에게 인원 제한 없이
+  인앱 COMMENT와 기기별 `COMMENT_CREATED` 작업을 댓글마다 예약합니다. 댓글 작성자 본인, 탈퇴 회원,
+  댓글 작성자나 피드 작성자와 차단 관계인 회원은 뺍니다. 참여자에게 보이는 인앱 문구는 `참여한 피드에 댓글을 남겼습니다.`입니다.
+  수신자 목록은 UUID 배열 하나(`= ANY(...)`)로 보내므로 JDBC 바인드 값 한도(65,535)와 무관합니다.
+  `harudle.push.fcm.enabled=false`면 인앱 알림만 저장하고 푸시 작업은 만들지 않습니다.
+- 푸시에는 제목과 본문, `data`의 `type`, `eventId`, `feedId`(좋아요는 `likeCount`)만 넣습니다. 댓글 내용과 일기 원문은 넣지 않으며,
+  닉네임은 발송할 때 `PublicNicknameReader`로 닉네임만 다시 읽습니다. 좋아요에서 닉네임을 쓸 수 없으면 여러 명은
+  `3명이 좋아요를 눌렀어요.`처럼 인원만 적고, 한 명이면 보내지 않습니다. 댓글 닉네임이 비어 있으면 보내지 않고
+  `NICKNAME_UNAVAILABLE`로 다시 시도합니다. 닉네임 조회 중 오류가 나면 알림 종류와 관계없이 `NICKNAME_LOOKUP_FAILED`로
+  다시 시도합니다. 프로필 이미지 서명 주소는 만들지 않습니다.
+- 재시도 기한 24시간의 기준은 `notification_outbox.deadline_base_at`입니다. 새 피드는 게시 시각, 댓글은 댓글 시각,
+  좋아요는 묶음 발송 예정 시각입니다. 점유한 작업이 발송 전에 기한을 넘겨도 주기 만료와 같은 경로로 끝내며,
+  `LIKE_DIGEST`면 열린 묶음도 닫습니다.
+- 끝난 작업과 닫힌 좋아요 묶음은 `FinishedPushCleanupScheduler`가 매일 05:00(KST)에 지웁니다. 끝난 지
+  `harudle.push.cleanup.retention`(기본 `7d`)이 지난 행만 1,000행씩 나눠 지우고, 보내지 않은 작업이 남은 묶음은 남깁니다.
+  `harudle.push.cleanup.cron`을 `-`로 두면 끕니다.
+- 피드와 회원 쌍 가드 잠금은 서비스가 얻고, 푸시 저장소는 좋아요 묶음과 작업만 잠급니다. 취소 시각과 묶음 종료 시각은
+  서비스와 같은 `serviceClock`에서 정합니다.
+- 여러 트랜잭션은 피드 → 회원 쌍 가드 → 세션과 기기 등록 → 좋아요 묶음 → 작업 순서로만 잠급니다. 탈퇴의 FK 연쇄 삭제처럼
+  순서를 통제할 수 없는 교착 상태(`40P01`)는 `DeadlockRetryingTransactions`가 좋아요, 댓글, 차단, 기기 등록 해제,
+  로그아웃, 묶음 고정, 기한 만료, 탈퇴 DB 삭제 트랜잭션을 처음부터 최대 3번 실행해 처리합니다. 이미 트랜잭션 안에서 부르면 다시 실행하지 않습니다.
+- 잠금 대기 제한 `INTERACTION_LOCK_TIMEOUT`(기본 `2s`)은 PostgreSQL `deadlock_timeout`(기본 `1s`)보다 길게 둡니다.
+  같거나 짧으면 교착 상태가 `40P01` 대신 잠금 시간 초과(`55P03`, `503 DATABASE_LOCK_TIMEOUT`)로 끝나 재시도되지 않습니다.
+
+배포 전 확인과 이전 배포본으로 되돌리는 절차는 [배포 안내](../deploy/README.md#좋아요와-댓글-푸시)를 따릅니다.
+
+### 팔로우 푸시
+
+`HARUDLE_PUSH_FCM_ENABLED=true`와 `HARUDLE_PUSH_FOLLOW_ENABLED=true`일 때 새 팔로우의 수신 기기에
+`FOLLOW_CREATED` 작업을 예약합니다. `HARUDLE_PUSH_FOLLOW_ENABLED`의 기본값은 `false`입니다.
+이미 처리에 들어간 같은 방향의 작업이 최근 10분 안에 갱신됐다면 새 관계만 저장합니다. 워커는 발송 직전에 팔로우 관계와
+발신자 정지 상태를 확인합니다. 팔로우 시각을 기준으로 24시간까지 재시도하며 Android, iOS, 웹에도 전달 대기 기한을
+지정합니다. 모바일과 웹의 알림 탭 지원을 배포하고 실기기 검증을 마친 뒤, 지원 버전에서 알림을 눌러 프로필을 열 수 있습니다.
+
+자세한 동작은 [팔로우 알림 ADR](<docs/adr/푸시 알림/2026-12-05-팔로우 알림을 어떻게 푸시로 보낼 것인가-아이큐.md>)과
+[배포 안내](../deploy/README.md#팔로우-푸시)를 따릅니다.
 
 ## Qwen 스토리보드 어댑터
 
@@ -312,7 +371,7 @@ JSON 해석에 실패하면 기존 HTTP 오류 분류를 유지합니다. 오류
 메인·보조 역할별 요청 제한 시간은 기본 60초입니다. `QwenStoryboardSettings`로 모델명, 추론 예산과 출력
 한도를 변경합니다. `json_object`에서는 기존 시스템 프롬프트 뒤에 공통 출력 스키마를 붙입니다.
 
-스토리보드 Provider는 `STORYBOARD_PROVIDER`로 선택합니다. 값은 소문자 `gemini` 또는 `qwen`이며
+스토리보드 Provider는 `STORYBOARD_PROVIDER`로 선택합니다. 값은 소문자 `gemini`, `qwen`, `openai` 중 하나이며
 기본값은 `gemini`입니다. dev에서 Qwen 스토리보드와 기존 Gemini 이미지 생성을 연결하려면 서버의
 `.env`에 다음 값을 설정하고 변경된 백엔드로 컨테이너를 재생성합니다.
 
@@ -347,9 +406,51 @@ Qwen 스토리보드 생성 시간을 각각 비교할 수 있습니다. 종료 
 
 보조 없이 Qwen만 선택할 수도 있고, 아래 설정으로 메인 실패 시 다른 Provider를 한 번 호출할 수도 있습니다.
 
+### OpenAI 스토리보드 어댑터
+
+`OpenAiStoryboardGenerator`도 같은 `StoryboardGenerator`를 구현합니다. Qwen과 같은 공통 프롬프트, 응답 스키마와
+검증을 사용하며 Qwen 전용 캡션 지침은 붙이지 않습니다. `OpenAiChatClient`가
+`POST https://api.openai.com/v1/chat/completions`를 SSE 스트리밍으로 한 번 호출합니다. API 키로 직접 호출하며
+이미지 대체 생성과 같은 `OPENAI_API_KEY`를 사용합니다. 요청에는 `store: false`를 넣어 OpenAI에 응답 저장을
+요청하지 않습니다.
+
+기본 설정은 `gpt-6-luna`, `reasoning_effort=medium`, `max_completion_tokens=8192`, `json_object`입니다.
+공통 `StoryboardResponseSchema`는 OpenAI 엄격 모드의 조건(모든 객체의 `additionalProperties: false`)을
+만족하지 않으므로 `json_schema` 대신 `json_object`를 사용하고 시스템 프롬프트 뒤에 출력 스키마를 붙입니다.
+엄격 모드를 쓰려면 공통 스키마를 먼저 바꿔야 합니다.
+
+```dotenv
+STORYBOARD_PROVIDER=gemini
+STORYBOARD_FALLBACK_PROVIDER=openai
+STORYBOARD_PRIMARY_TIMEOUT=60s
+STORYBOARD_FALLBACK_TIMEOUT=60s
+OPENAI_API_KEY=<서버에만 저장하는 API 키>
+OPENAI_STORYBOARD_MODEL=gpt-6-luna
+OPENAI_STORYBOARD_REASONING_EFFORT=medium
+OPENAI_STORYBOARD_MAX_OUTPUT_TOKENS=8192
+```
+
+OpenAI를 메인 또는 보조로 선택했을 때만 OpenAI 스토리보드 설정을 검증합니다. 키가 비어 있거나 공백·제어 문자를
+포함하면 시작 시 거절합니다. 선택하지 않으면 키가 비어 있어도 시작에 영향이 없습니다. `OPENAI_STORYBOARD_REQUEST_TIMEOUT`은
+Qwen의 같은 속성처럼 바인딩만 유지하며, 서버의 호출에는 역할별 `STORYBOARD_PRIMARY_TIMEOUT`·`STORYBOARD_FALLBACK_TIMEOUT`이
+적용됩니다. 2026-11-17 로컬에서 `gpt-6-luna`로 실제 호출 1회를 시험했으며 4컷 스토리보드가 공통 검증을 통과했고
+약 29초가 걸렸습니다. 긴 일기나 응답 지연을 고려해 보조 제한 시간을 정합니다.
+
+HTTP 400 응답과 스트림 오류의 `error.code`가 `content_policy_violation` 또는 `content_filter`이면
+`AI_CONTENT_BLOCKED`로 분류합니다. 모델의 거절 응답(`refusal`)과 `finish_reason=content_filter`도 같습니다.
+`finish_reason=length`는 `OUTPUT_TRUNCATED`이며, 그 밖의 HTTP 상태와 통신 오류는 Qwen과 같은 기준으로
+`AiGenerationErrorType`과 상세 실패 유형으로 변환합니다. 오류 응답과 거절 문구 원문은 예외와 로그에 남기지 않습니다.
+OpenAI의 `completion_tokens`에는 추론 토큰이 포함되므로 최종 답변 토큰은 그 차이로 계산합니다.
+
+호출은 `generation_stage_completed` 로그에 `provider=openai`, `stage=storyboard`, 모델, 결과와 토큰,
+HTTP 헤더·첫 최종 답변·완료 수신 시간을 기록합니다. OpenAI는 추론 과정을 스트리밍하지 않으므로 첫 추론 시간은 없습니다.
+지표는 `harudle.openai.stage.calls`, `harudle.openai.stage.duration`, `harudle.openai.tokens`,
+`harudle.openai.response.duration`입니다. 이미지 대체 생성 지표(`harudle.image.*`)와 이름이 겹치지 않습니다.
+CloudWatch 수집 대상인 호출 결과와 소요 시간 계열은 첫 호출이 증가분 집계에서 빠지지 않도록 시작 시 0으로 등록합니다.
+
 ### 스토리보드 대체 설정과 오류 분류
 
-메인 Provider는 기존 `STORYBOARD_PROVIDER`로 선택합니다. 보조 선택값은 `none`, `gemini`, `qwen`이며
+메인 Provider는 기존 `STORYBOARD_PROVIDER`로 선택합니다. 보조 선택값은 `none`, `gemini`, `qwen`, `openai`이며
 기본값 `none`은 보조를 사용하지 않는 설정입니다. 메인과 보조를 같은 Provider로 지정하면 시작 시 거절합니다.
 
 ```dotenv
@@ -364,7 +465,7 @@ QWEN_TOKEN_PLAN_API_KEY=<sk-sp- 전용 키>
 합이고, 단독 선택에서는 메인 제한 시간만 사용합니다.
 
 `ClaimedDiaryGenerationService`가 `StoryboardGenerationService`를 통해 메인과 선택적인 보조를 호출합니다.
-Gemini·Qwen 스토리보드 Client는 메인일 때 `STORYBOARD_PRIMARY_TIMEOUT`, 보조일 때
+Gemini·Qwen·OpenAI 스토리보드 Client는 메인일 때 `STORYBOARD_PRIMARY_TIMEOUT`, 보조일 때
 `STORYBOARD_FALLBACK_TIMEOUT`과 내부 재시도 없는 설정을 사용합니다. Gemini 이미지 Client는 기존
 `GEMINI_REQUEST_TIMEOUT`·`GEMINI_RETRY_ATTEMPTS`를 유지합니다. 기존 `QWEN_REQUEST_TIMEOUT` 속성은
 호환성을 위해 바인딩을 유지하지만 서버의 스토리보드 호출에는 역할별 제한 시간이 우선합니다.
@@ -393,7 +494,7 @@ Gemini·Qwen 스토리보드 Client는 메인일 때 `STORYBOARD_PRIMARY_TIMEOUT
 전체 제한 시간 이후 도착한 결과도 거절합니다. 메인과 보조 설정에 맞는 구현체가 필요하며 같은 구현체를 중복
 주입하면 조합을 거절합니다.
 
-`StoryboardGenerationConfiguration`은 `geminiStoryboardGenerator`·`qwenStoryboardGenerator` Bean 이름으로
+`StoryboardGenerationConfiguration`은 `geminiStoryboardGenerator`·`qwenStoryboardGenerator`·`openaiStoryboardGenerator` Bean 이름으로
 메인과 보조 포트를 선택합니다. 선택한 Provider만 스토리보드 어댑터를 초기화하며, 보조가 `none`이면 메인만
 사용합니다. 조합 서비스의 성공 결과를 기존 이미지 생성·저장·완료 처리에 전달하고, 대체 호출까지 실패했을 때
 최종 오류를 DB에 저장합니다. 이미지 생성 실패는 스토리보드 대체 호출을 유발하지 않습니다.
@@ -453,9 +554,10 @@ Express와 Vertex 모두 같은 인증 팩토리에 전용 HTTP 옵션을 전달
 컨텍스트의 남은 시간을 밀리초로 올림해 넣으며, 0ms가 무제한으로 처리되지 않도록 최소 1ms를 사용합니다.
 
 Qwen은 `QwenChatClient`가 만든 Call에 취소 함수를 등록하고 남은 시간을 해당 Call의 timeout에 적용합니다.
+OpenAI의 `OpenAiChatClient`도 같은 방식으로 취소 함수와 남은 시간을 연결합니다.
 본문·SSE 읽기가 끝나거나 실패하면 등록을 해제합니다. 직접 생성하는 클라이언트의 컨텍스트 없는 호출은
 생성자에 전달한 HTTP Client의 제한 시간을 사용합니다. 서버에서는 역할별 제한 시간으로 Client를 구성합니다.
-두 Provider 모두 취소 컨텍스트의 `TIMEOUT`·`CANCELLED`를 유지하며, 늦은 응답의 검증 오류가
+세 Provider 모두 취소 컨텍스트의 `TIMEOUT`·`CANCELLED`를 유지하며, 늦은 응답의 검증 오류가
 응답 처리 오류로 덮어쓰지 않도록 검사합니다.
 
 `SingleAttemptHttpTransport`는 연결 재시도와 리디렉션을 비활성화하고 요청 본문을 재전송하지 않도록 표시합니다.
@@ -481,11 +583,59 @@ FROM withdrawal_image_cleanup_tasks
 GROUP BY storage;
 ```
 
+### 피드 S3 이미지 주소 캐시
+
+`S3_URL_CACHE_ENABLED=true`로 설정하고 백엔드를 다시 시작하면 피드 목록과 상세의 S3 서명 주소를
+백엔드 프로세스에서 재사용합니다. 기본값은 `false`입니다. 피드 데이터와 접근 권한은 매번 기존대로
+조회합니다. R2 대체 조회가 설정된 환경에서는 응답마다 첫 이미지의 S3 존재를 확인하며 R2 주소는
+요청마다 발급합니다. 피드 게시, 일기와 관리자 조회는 기존 발급 방식을 사용합니다.
+
+- 환경과 버킷이 고정된 인스턴스에서 이미지 키별로 Caffeine에 최대 500개를 보관합니다. 약 8MB는
+  부하 시험에서 관찰할 메모리 예산입니다.
+- 응답 만료는 서명과 같은 자격의 만료 중 이른 시각입니다. 남은 시간이 1분과 시계 오차 여유 5초의
+  합 이하이면 갱신합니다. 자격 만료를 모르면 주소를 발급하되 보관하지 않습니다.
+  보관한 주소는 각각의 만료 5초 전에 캐시에서 제거합니다. 조회는 제거 시점을 연장하지 않습니다.
+  `S3_ACCESS_URL_TTL`이 65초 이하이면 캐시를 켜도 기존 S3 발급 경로를 사용합니다.
+- 같은 키의 갱신은 하나만 실행합니다. 발급에 실패하면 같은 키의 재시도를 5초간 쉬고, 갱신이 실패하거나
+  대기가 끝났을 때 시계 오차 여유를 빼고도 유효한 이전 주소가 있으면 반환합니다.
+- 기본 상한은 서명 실행 4개, 실행 대기열 64개, 응답 대기 요청 64개입니다. 실패 대기 상태도 제한합니다.
+  캐시가 적용된 피드 응답은 S3 존재 확인, R2 조회와 서명 대기에 `S3_URL_CACHE_WAIT_TIMEOUT`을
+  한 번만 적용합니다. 기본 `1s`는 기능 검증용 상한이며, 주소를 준비하면 즉시 반환합니다.
+  같은 설정만큼 대기열에서 기다린 작업은 서명 전에 건너뜁니다. 응답 대기가 끝나도 이미 시작한
+  발급은 계속 진행합니다. 조회 응답에서 주소를 발급하지 못한 사진의 주소와 만료 시각은 `null`입니다.
+
+재시작하면 빈 캐시에서 요청을 받습니다. 배포 전 실제 자격 만료 제공 여부와 빈 캐시의 초기 응답을 확인하고,
+첫 페이지 반복과 여러 페이지 순환을 각각 같은 조건에서 캐시 전후로 측정해 대기 상한을 정합니다.
+[지표 확인 방법](../deploy/monitoring/README.md#피드-s3-주소-캐시-지표)을 참고합니다.
+
+### 관리자 엽서 인쇄 이미지
+
+관리자 생성 이력에서 고른 만화를 행사용 엽서 프레임과 합성해 인쇄할 수 있도록
+`GET /api/v1/admin/generations/{generationId}/postcard-image`가 이미지 접근 주소와 만화 제목을 반환합니다.
+합성과 인쇄는 관리자 브라우저에서 하며 백엔드는 이미지를 처리하지 않습니다.
+
+- 생성에 성공했고 일기가 삭제되지 않은 경우에만 응답합니다. 그 밖에는 `404 GENERATION_NOT_FOUND`입니다.
+- 인쇄 화질을 위해 같은 폴더의 원본(`image.png`, `image.jpg`, `image.webp` 순)을 저장소에서 확인해
+  있으면 원본 주소를, 없으면 상세 이미지 주소를 발급합니다. 응답에 저장소 키는 담지 않습니다.
+- 관리자는 이 경로로 신고되지 않은 사용자의 만화도 볼 수 있습니다. 행사 운영 목적 밖에서는 사용하지 않습니다.
+
 ## 테스트
 
 ```shell
 ./gradlew test
 ```
+
+일반 `test`와 서버 `bootJar`는 기존 원문 전환 도구를 컴파일하지 않습니다. 전환 도구를 빌드하고
+검증할 때만 `backend/`에서 다음 명령을 별도로 실행합니다.
+
+```shell
+./gradlew maintenanceJar maintenanceTest
+```
+
+도구 코드는 `src/maintenance/java`, 전용 테스트는 `src/maintenanceTest/java`에 있습니다.
+산출물은 `build/maintenance/harudle-diary-source-maintenance.jar`입니다. 전용 DB 테스트도 Docker가 필요합니다.
+서버에는 완료 검사와 공통 암호화 코드를 유지하고, 수동 전환 코드는 넣지 않습니다.
+[유지보수 이미지 준비와 실행](../deploy/README.md#기존-원문지문의-온라인-전환-423)을 따릅니다.
 
 통합 테스트는 Testcontainers가 PostgreSQL 컨테이너를 실행하므로 Docker가 필요합니다. Docker를 사용할 수 없는
 환경에서는 `@Testcontainers(disabledWithoutDocker = true)`가 설정된 테스트만 자동으로 건너뛰어집니다.
@@ -495,11 +645,23 @@ Spring 통합 테스트는 `TestcontainersConfiguration`을 `@Import`하여 Post
 사용합니다. 컨텍스트 설정이 같은 테스트 클래스는 캐시된 Spring 컨텍스트와 컨테이너를 함께 재사용합니다.
 컨테이너는 컨텍스트가 종료될 때 다른 Bean이 정리된 뒤 종료됩니다. 테스트별 mock, 프로필 또는 추가 설정이
 다르면 별도 컨텍스트와 컨테이너가 생성됩니다.
+암호화 저장 테스트도 `ServiceIntegrationTestSupport`의 기본 실행 환경을 공유합니다. 외부 AI와 이미지 저장소의
+대역은 실제 생성 검증 메서드 안에서만 만들고, 전용 실행기는 검증이 끝나면 종료합니다. reader의 작성 차단
+설정 검증은 별도 컨텍스트를 사용하고, DB 전체를 초기화하는 키 최초 준비와 스키마 변경 검증은 격리를 유지합니다.
 
 일반 서비스 통합 테스트는 `ServiceIntegrationTestSupport`의 공통 JWT mock을 사용합니다. 실제 Bean을 사용한
 MockMvc 통합 테스트는 `@MockMvcIntegrationTest`로 프로필 이미지 URL과 MVC 설정을 공유합니다. 카테고리 JPA
 테스트는 `CategoryJpaTestConfiguration`에 실제 생성·조회·수정 서비스를 함께 등록하여 컨텍스트를 재사용합니다.
-추가 mock, spy 또는 고정 Clock이 필요한 테스트는 해당 설정을 유지합니다.
+목적이 같은 테스트는 `support` 패키지의 공통 지원 클래스를 사용합니다.
+
+| 지원 클래스 | 대상 |
+| --- | --- |
+| `FeedInteractionPersistenceTestSupport` | 댓글·알림·좋아요 영속성 테스트 (MockMvc, 프로필 조회 spy, 푸시 예약 mock) |
+| `FeedPersistenceTestSupport` | 피드 게시·조회·삭제 영속성 테스트 (카테고리·프로필·좋아요 조회와 푸시 예약 mock) |
+| `AuthJpaTestSupport` | 회원·인증·프로필 `@DataJpaTest` (외부 경계만 mock) |
+
+추가 mock, spy 또는 고정 Clock이 필요한 테스트는 해당 설정을 유지합니다. 설정을 묶은 그룹은
+`IntegrationTestContextConfigurationTest`가 같은 컨텍스트 캐시 키를 쓰는지 확인합니다.
 
 같은 MVC 컨텍스트를 공유하는 테스트는 실제 CSRF Cookie와 Header를 사용합니다. Spring Security 테스트의
 `csrf()` post-processor는 공유 필터의 토큰 저장소를 세션 방식으로 바꿀 수 있어 Cookie 기반 테스트에 영향을 줍니다.
@@ -507,6 +669,17 @@ MockMvc 통합 테스트는 `@MockMvcIntegrationTest`로 프로필 이미지 URL
 DB를 공유하는 테스트는 트랜잭션 롤백 또는 명시적인 fixture 삭제로 데이터를 정리해야 합니다. 다른 스레드에서
 커밋하는 동시성 테스트도 생성한 데이터를 정리합니다. `Flyway.clean()`이나 이전 스키마를 검증하는 테스트는
 공통 컨테이너 대신 클래스별 컨테이너를 사용하여 Spring 통합 테스트의 DB와 격리합니다.
+이런 테스트가 매번 같은 상태의 DB를 준비한다면 `MigrationTemplateDatabase`를 사용합니다. 상태별로 처음 한 번만
+준비 코드를 실행해 PostgreSQL 템플릿 DB로 저장하고, 다음 테스트부터는 템플릿을 복사해 같은 상태에서 시작합니다.
+Flyway 이력까지 복사되며, role처럼 클러스터 전체에 속한 객체는 복사되지 않으므로 테스트가 직접 정리합니다.
+
+테스트 클래스를 여러 JVM에 나눠 동시에 실행하려면 `testMaxParallelForks`를 지정합니다. JVM마다 컨텍스트 캐시와
+DB 컨테이너를 따로 가지므로 테스트 간 DB 격리는 같고, 메모리와 Docker 사용량은 JVM 수만큼 늘어납니다.
+지정하지 않으면 JVM 하나로 실행하며, PR CI는 `2`를 사용합니다.
+
+```shell
+./gradlew test -PtestMaxParallelForks=2
+```
 
 로컬 메모리가 부족하면 다음처럼 테스트 JVM의 컨텍스트 캐시 크기를 줄이고 필요한 그룹만 실행할 수 있습니다.
 캐시에서 제거된 컨텍스트는 연결된 컨테이너도 종료합니다. 작은 캐시는 재초기화 횟수를 늘릴 수 있으므로,
@@ -518,7 +691,7 @@ DB를 공유하는 테스트는 트랜잭션 롤백 또는 명시적인 fixture 
   --tests 'com.harudle.category.service.DefaultCategoryReaderTest'
 ```
 
-`testContextCacheMaxSize`는 양의 정수여야 합니다. Docker 엔진이 준비되어 있는지는 테스트 전에 `docker info`로
+`testContextCacheMaxSize`와 `testMaxParallelForks`는 양의 정수여야 합니다. Docker 엔진이 준비되어 있는지는 테스트 전에 `docker info`로
 확인합니다. Docker Desktop 자체가 시작 단계에서 종료되는 경우에는 테스트 실행과 별도로 Desktop 로그를 확인합니다.
 
 Testcontainers의 PostgreSQL로 애플리케이션을 직접 실행하려면 다음 명령을 사용합니다.
@@ -536,8 +709,16 @@ PR CI는 `gradle/actions/setup-gradle`로 Gradle 실행 파일, 의존성과 컴
 PR 검증과 수동 테스트는 다음 명령을 실행합니다.
 
 ```shell
-./gradlew --no-daemon --console=plain --build-cache test --rerun
+./gradlew --no-daemon --console=plain --build-cache test --rerun -PtestMaxParallelForks=2
 ```
+
+PR CI는 테스트 클래스를 JVM 2개에 나눠 실행합니다. 수동 실행에서 메모리가 부족하면 이 옵션을 빼고 실행합니다.
+PR CI는 위 일반 테스트 외에 `maintenanceTest`도 별도로 실행합니다.
+일기 원문 암호화 배포 검사는 일반 테스트와 의존 관계가 없으므로 `Backend Crypto Checks` Job에서 동시에 실행합니다.
+이 Job은 키 사전 검사와 배포 선택 스크립트, 부하 테스트 도구의 PostgreSQL 복구 테스트, 서버 JAR과 전환 도구 JAR의
+실제 실행 검증을 수행합니다. Gradle 캐시는 `Backend Test` Job만 저장하고 이 Job은 읽기만 합니다.
+두 JAR의 실제 실행 검증을 통과하면 전환 도구 JAR, 체크섬과 실제 빌드 및 PR 원본 커밋 정보를 다운로드 산출물로
+제공합니다. 다운로드 기간이 끝나면 사라질 수 있으므로 복구에 필요한 원본과 이미지는 별도 보관해야 합니다.
 
 `--build-cache`는 입력이 같은 컴파일 결과를 재사용합니다. `test --rerun`은 테스트를 매번 실행하게 하며,
 컴파일 작업은 다시 실행하도록 강제하지 않습니다. 소스나 의존성이 바뀌면 필요한 컴파일을 다시 수행합니다.

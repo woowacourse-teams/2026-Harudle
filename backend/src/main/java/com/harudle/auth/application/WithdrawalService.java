@@ -8,6 +8,7 @@ import com.harudle.auth.infrastructure.WithdrawalImageRepository.ImageTargets;
 import com.harudle.auth.infrastructure.oauth.SocialUnlinkCredentials;
 import com.harudle.auth.infrastructure.oauth.SocialUnlinkResolver;
 import com.harudle.auth.infrastructure.oauth.SocialUnlinkResult;
+import com.harudle.common.persistence.DeadlockRetryingTransactions;
 import com.harudle.generation.diary.service.DiaryGenerationStatusQueryService;
 import java.time.Instant;
 import java.util.Locale;
@@ -18,6 +19,7 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,16 +35,18 @@ public class WithdrawalService {
     private final WithdrawalDatabaseService database;
     private final WithdrawalImageCleanupService images;
     private final OAuth2AuthorizedClientService authorizedClients;
+    private final DeadlockRetryingTransactions transactions;
 
     public WithdrawalService(OAuthAccountRepository accounts, DiaryGenerationStatusQueryService generations,
             SocialUnlinkResolver unlinkResolver, WithdrawalDatabaseService database, WithdrawalImageCleanupService images,
-            OAuth2AuthorizedClientService authorizedClients) {
+            OAuth2AuthorizedClientService authorizedClients, DeadlockRetryingTransactions transactions) {
         this.accounts = accounts;
         this.generations = generations;
         this.unlinkResolver = unlinkResolver;
         this.database = database;
         this.images = images;
         this.authorizedClients = authorizedClients;
+        this.transactions = transactions;
     }
 
     public SocialUnlinkResult begin(UUID userId) {
@@ -77,7 +81,9 @@ public class WithdrawalService {
         if (account.isEmpty()) {
             return;
         }
-        var targets = database.deleteAfterAppleRevocation(account.get().getUser().getId(), subject, eventTime);
+        UUID userId = account.get().getUser().getId();
+        var targets = transactions.execute(Isolation.READ_COMMITTED,
+                () -> database.deleteAfterAppleRevocation(userId, subject, eventTime));
         if (targets.isEmpty()) {
             LOGGER.info("event=apple_revocation_skipped reason=account_newer_or_missing");
             return;
@@ -92,7 +98,8 @@ public class WithdrawalService {
     }
 
     private void finish(UUID userId, OAuthAccount account) {
-        var targets = database.delete(userId);
+        // 소셜 연결 해제는 되돌릴 수 없으므로, 푸시 묶음 고정 같은 FK 연쇄 삭제와의 교착(40P01)은 DB 삭제를 다시 실행해 끝낸다.
+        var targets = transactions.execute(Isolation.READ_COMMITTED, () -> database.delete(userId));
         cleanUp(account, targets);
     }
 
