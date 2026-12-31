@@ -14,6 +14,7 @@ import com.harudle.feed.configuration.FeedUrlProperties;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
@@ -191,5 +192,47 @@ class FcmFeedPushSenderTest {
         Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
         assertThat(ReflectionTestUtils.getField(apns, "headers"))
                 .isEqualTo(Map.of("apns-expiration", "0"));
+    }
+
+    @Test
+    @DisplayName("추천 주제 푸시는 모든 플랫폼에 9시 기한을 설정하고 같은 주제의 이전 알림을 대체한다")
+    void sendsReplaceableDailyTopicWithDeadline() throws Exception {
+        FirebaseMessaging messaging = mock(FirebaseMessaging.class);
+        FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
+                new FeedUrlProperties(URI.create("https://www.harudle.com/feeds")), CLOCK);
+        UUID topicId = UUID.randomUUID();
+        Instant expiresAt = NOW.plusSeconds(3600);
+
+        sender.send("FID-1", PushMessageComposer.compose(PushEventType.DAILY_TOPIC, topicId, null,
+                new JdbcPushDeliveryQueue.DailyTopicContent(LocalDate.of(2026, 10, 14), "문구", expiresAt), null));
+
+        ArgumentCaptor<Message> captured = ArgumentCaptor.forClass(Message.class);
+        verify(messaging).send(captured.capture());
+        Message message = captured.getValue();
+        assertThat(ReflectionTestUtils.getField(message, "data")).isEqualTo(Map.of("type", "DAILY_TOPIC",
+                "eventId", topicId.toString(), "topicDate", "2026-10-14"));
+        Object android = ReflectionTestUtils.getField(message, "androidConfig");
+        assertThat(ReflectionTestUtils.getField(android, "ttl")).isEqualTo("3600s");
+        Object androidNotification = ReflectionTestUtils.getField(android, "notification");
+        assertThat(ReflectionTestUtils.getField(androidNotification, "tag")).isEqualTo(topicId.toString());
+        Object apns = ReflectionTestUtils.getField(message, "apnsConfig");
+        assertThat(ReflectionTestUtils.getField(apns, "headers")).isEqualTo(Map.of(
+                "apns-expiration", Long.toString(expiresAt.getEpochSecond()), "apns-collapse-id", topicId.toString()));
+        Object webpush = ReflectionTestUtils.getField(message, "webpushConfig");
+        assertThat(ReflectionTestUtils.getField(webpush, "headers")).isEqualTo(Map.of("TTL", "3600"));
+    }
+
+    @Test
+    @DisplayName("추천 주제 푸시도 기한이 되면 FCM을 호출하지 않는다")
+    void skipsDailyTopicAtDeadline() {
+        FirebaseMessaging messaging = mock(FirebaseMessaging.class);
+        FcmFeedPushSender sender = new FcmFeedPushSender(messaging,
+                new FeedUrlProperties(URI.create("https://www.harudle.com/feeds")), CLOCK);
+        PushMessage message = PushMessageComposer.compose(PushEventType.DAILY_TOPIC, UUID.randomUUID(), null,
+                new JdbcPushDeliveryQueue.DailyTopicContent(LocalDate.of(2026, 10, 14), "문구", NOW), null);
+
+        assertThatThrownBy(() -> sender.send("FID-1", message))
+                .isInstanceOf(PushSender.DeadlineExceededException.class);
+        verifyNoInteractions(messaging);
     }
 }
