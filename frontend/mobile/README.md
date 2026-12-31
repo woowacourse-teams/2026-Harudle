@@ -92,3 +92,6 @@ git push origin refs/tags/mobile-v1.2.0
   유지해야 하는 네이티브 설정은 `app.json`의 플러그인 설정으로 옮깁니다.
 - 앱은 `WebviewScreen.tsx`의 `WEB_URL`로 운영 웹을 엽니다. 웹에서 새 네이티브 기능을
   쓰는 변경은 해당 앱 버전이 출시된 뒤에 배포합니다.
+- 네이티브 모듈(`expo-sharing` 등)을 추가한 버전은 JS만 바꿔서는 동작하지 않으므로 새 네이티브 빌드로
+  스토어에 제출합니다. 웹은 `window.harudleBridgeFeatures`에 기능 이름(예: `share.open`)이 있는지 보고
+  해당 기능을 쓰고, 없으면 예전 앱으로 보고 대체 동작을 씁니다.
