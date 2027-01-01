@@ -34,6 +34,8 @@ import com.harudle.comment.service.exception.CommentIntegrationUnavailableExcept
 import com.harudle.comment.service.exception.CommentNotFoundException;
 import com.harudle.comment.service.exception.InvalidCommentCursorException;
 import com.harudle.common.validation.InvalidIdempotencyKeyException;
+import com.harudle.dailytopic.service.exception.DailyTopicAlreadyRegisteredException;
+import com.harudle.dailytopic.service.exception.DailyTopicRegistrationClosedException;
 import com.harudle.diary.infrastructure.crypto.DiarySourceTextCryptoException;
 import com.harudle.diary.service.exception.DiaryAccessDeniedException;
 import com.harudle.diary.service.exception.DiaryNotFoundException;
@@ -446,6 +448,16 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ) {
         apiExceptionLogger.error(ErrorType.COMMENT_UNAVAILABLE, exception, request);
         return createResponse(ErrorType.COMMENT_UNAVAILABLE, request);
+    }
+
+    @ExceptionHandler(DailyTopicAlreadyRegisteredException.class)
+    ResponseEntity<ProblemDetail> handleDailyTopicAlreadyRegistered(HttpServletRequest request) {
+        return createResponse(ErrorType.DAILY_TOPIC_ALREADY_REGISTERED, request);
+    }
+
+    @ExceptionHandler(DailyTopicRegistrationClosedException.class)
+    ResponseEntity<ProblemDetail> handleDailyTopicRegistrationClosed(HttpServletRequest request) {
+        return createResponse(ErrorType.DAILY_TOPIC_REGISTRATION_CLOSED, request);
     }
 
     @ExceptionHandler(NotificationNotFoundException.class)

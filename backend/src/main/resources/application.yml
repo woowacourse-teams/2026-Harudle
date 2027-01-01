@@ -160,12 +160,16 @@ harudle:
       active-key-id: ${DIARY_SOURCE_TEXT_ACTIVE_KEY_ID:primary}
       keys:
         primary: ${DIARY_SOURCE_TEXT_KEY_BASE64:}
+  daily-topic:
+    registration-token: ${DAILY_TOPIC_REGISTRATION_TOKEN:}
   push:
     fcm:
       enabled: ${HARUDLE_PUSH_FCM_ENABLED:false}
       project-id: ${FIREBASE_PROJECT_ID:}
     follow:
       enabled: ${HARUDLE_PUSH_FOLLOW_ENABLED:false}
+    daily-topic:
+      enabled: ${HARUDLE_PUSH_DAILY_TOPIC_ENABLED:false}
     worker:
       count: ${HARUDLE_PUSH_WORKER_COUNT:4}
     sender:

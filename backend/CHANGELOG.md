@@ -4,6 +4,17 @@
 버전의 기준은 이 디렉토리의 `build.gradle`에 있는 `version`이며, Git 태그는 `backend-vX.Y.Z` 형식을 사용합니다.
 항목을 작성한 것만으로 배포가 완료된 것은 아닙니다. 배포 완료 여부와 커밋은 GitHub Release의 배포 기록에서 확인합니다.
 
+## 1.3.0
+
+### 주요 기능
+
+- 매일 한국 시간 오후 8시에 그날의 추천 일기 주제를 푸시를 켠 모든 기기로 보냅니다. 등록된 주제가 없으면 예비 주제를 쓰고, 오후 9시부터는 보내지 않습니다. `HARUDLE_PUSH_DAILY_TOPIC_ENABLED`의 기본값은 꺼짐입니다.
+- 날짜별 추천 주제를 등록하는 `PUT /api/v1/internal/daily-topics/{date}`를 추가합니다. 회원 토큰 대신 `DAILY_TOPIC_REGISTRATION_TOKEN`으로 인증합니다.
+
+### 운영
+
+- 추천 주제를 담는 `daily_topics` 테이블을 추가하고, 푸시 작업에 `DAILY_TOPIC` 종류를 허용합니다(V60~V61).
+
 ## 1.2.2
 
 ### 운영
